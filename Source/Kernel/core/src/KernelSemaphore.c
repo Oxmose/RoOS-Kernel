@@ -62,6 +62,8 @@ typedef struct
   S_KernelQueueNode* pThreadNode;
   /** @brief Pointer to the semaphore */
   S_KernelSemaphore* pSemaphore;
+  /** @brief Flag indicating if the thread timed out */
+  bool timedOut;
 } S_SemaphoreMetadata;
 
 /*******************************************************************************
@@ -115,6 +117,7 @@ static void _TimeoutHandler(void* pArg)
 
   if (pThreadNode->pQueuePtr != NULL)
   {
+    pMetadata->timedOut = true;
     KQueueRemove(pSemaphore->pWaitingList, pThreadNode);
     SetThreadToReady(pThreadNode->pData);
   }
@@ -190,7 +193,6 @@ E_Return KernelSemaphoreWait(S_KernelSemaphore* pSemaphore,
   E_Return            error;
   S_KernelThread*     pCurThread;
   uint32_t            intState;
-  uint64_t            startTime;
   S_SemaphoreMetadata metadata;
   T_TimerHandle       timerHandle;
 
@@ -205,7 +207,8 @@ E_Return KernelSemaphoreWait(S_KernelSemaphore* pSemaphore,
     if (kTimeoutNs != INFINITE_TIME_VALUE)
     {
       metadata.pThreadNode = pCurThread->pThreadNode;
-      metadata.pSemaphore = pSemaphore;
+      metadata.pSemaphore  = pSemaphore;
+      metadata.timedOut     = false;
       timerHandle = TimerManagerAddTimeout(_TimeoutHandler,
                                            &metadata,
                                            kTimeoutNs,
@@ -215,27 +218,29 @@ E_Return KernelSemaphoreWait(S_KernelSemaphore* pSemaphore,
       {
         error = ERR_NO_MEMORY;
       }
-
-      startTime = TimeGetUptime();
+    }
+    else
+    {
+      timerHandle = NULL;
     }
 
     if (error == NO_ERROR)
     {
+      /* Add to list */
+      if ((pSemaphore->flags & KSEMAPHORE_FLAG_QUEUING_FIFO) ==
+          KSEMAPHORE_FLAG_QUEUING_FIFO)
+      {
+        SetCurrentThreadToWaiting(pSemaphore->pWaitingList, false);
+      }
+      else
+      {
+        SetCurrentThreadToWaitingWithPriority(pSemaphore->pWaitingList,
+                                              pCurThread->priority,
+                                              false);
+      }
+
       do
       {
-        /* Add to list */
-        if ((pSemaphore->flags & KSEMAPHORE_FLAG_QUEUING_FIFO) ==
-            KSEMAPHORE_FLAG_QUEUING_FIFO)
-        {
-          SetCurrentThreadToWaiting(pSemaphore->pWaitingList, false);
-        }
-        else
-        {
-          SetCurrentThreadToWaitingWithPriority(pSemaphore->pWaitingList,
-                                                pCurThread->priority,
-                                                false);
-        }
-
         /* Unlock semaphore and schedule */
         SpinlockReleaseISR(&pSemaphore->lock);
 
@@ -243,18 +248,9 @@ E_Return KernelSemaphoreWait(S_KernelSemaphore* pSemaphore,
 
         SpinlockAcquireISR(&pSemaphore->lock);
 
-        if (kTimeoutNs != INFINITE_TIME_VALUE)
+        if (kTimeoutNs != INFINITE_TIME_VALUE && metadata.timedOut == true)
         {
-          if ((TimeGetUptime() - startTime) >= kTimeoutNs)
-          {
-            /* Check if we just got released or just release the waiting */
-            if (pCurThread->pThreadNode->pQueuePtr != NULL)
-            {
-              KQueueRemove(pSemaphore->pWaitingList, pCurThread->pThreadNode);
-              error = ERR_TIMEOUT;
-            }
-            break;
-          }
+          error = ERR_TIMEOUT;
         }
       } while (pCurThread->pThreadNode->pQueuePtr != NULL);
 

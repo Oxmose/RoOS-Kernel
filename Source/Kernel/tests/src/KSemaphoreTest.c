@@ -620,15 +620,15 @@ static void _TestTimeout(void)
                            TEST_OS_KSEMAPHORE_ENABLED);
 
   startTime = TimeGetUptime();
-  error = KernelSemaphoreWait(&semTimeout, 1000000ULL);
+  error = KernelSemaphoreWait(&semTimeout, 100000000ULL);
   TEST_POINT_ASSERT_RCODE(TEST_KSEMAPHORE_TIMEOUT_TEST(3),
                           error == ERR_TIMEOUT,
                           ERR_TIMEOUT,
                           error,
                           TEST_OS_KSEMAPHORE_ENABLED);
   TEST_POINT_ASSERT_UDWORD(TEST_KSEMAPHORE_TIMEOUT_TEST(4),
-                           TimeGetUptime() - startTime >= 1000000ULL,
-                           1000000ULL,
+                           TimeGetUptime() - startTime >= 100000000ULL,
+                           100000000ULL,
                            TimeGetUptime() - startTime,
                            TEST_OS_KSEMAPHORE_ENABLED);
 
@@ -662,10 +662,11 @@ static void* _TestRoutine(void* args)
   _TestMultiplePostSemaphore();
 #else
   (void)_TestMutualExclusion;
+  _TestTimeout();
   (void)_TestPrioSemaphore;
   (void)_TestFIFOSemaphore;
   (void)_TestTryWaitSemaphore;
-  _TestMultiplePostSemaphore();
+  (void)_TestMultiplePostSemaphore;
 #endif
 
   TEST_FRAMEWORK_END();
