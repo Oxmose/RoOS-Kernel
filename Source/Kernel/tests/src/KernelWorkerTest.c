@@ -8,6 +8,7 @@
 #include <stdint.h>
 #include <Critical.h>
 #include <Scheduler.h>
+#include <TimerManager.h>
 #include <KernelSemaphore.h>
 #include <KernelWorker.h>
 
@@ -67,7 +68,7 @@ static void* _KernelWorkerTestRoutine(void* pArg)
 
   for (i = 0; i < KWORKER_TEST_TASK_COUNT; ++i)
   {
-    error = KernelSemaphoreWait(&completionSemaphore[i]);
+    error = KernelSemaphoreWait(&completionSemaphore[i], INFINITE_TIME_VALUE);
     TEST_POINT_ASSERT_RCODE(TEST_KWORKER_WAIT_ID(i),
                             error == NO_ERROR, NO_ERROR, error,
                             TEST_KWORKER_ENABLED);

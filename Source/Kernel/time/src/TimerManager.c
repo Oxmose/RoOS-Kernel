@@ -71,7 +71,7 @@
 /** @brief A node in the periodic task table. */
 typedef struct S_TimerPeriodicNode
 {
-  /** @brief Pointer to the task function. */
+  /** @brief Pointer to the task structure. */
   S_TimerPeriodicTask* pInfo;
   /** @brief Next release time of the task in nanoseconds. */
   uint64_t nextReleaseTime;
@@ -83,6 +83,27 @@ typedef struct S_TimerPeriodicNode
 } S_TimerPeriodicNode;
 
 
+/** @brief A node in the timeout task table. */
+typedef struct S_TimerTimeoutNode
+{
+  /** @brief Pointer to the task function. */
+  T_TimerTimeoutTask pTask;
+  /** @brief Pointer to the argument for the task function. */
+  void* pArg;
+  /** @brief Next release time of the task in nanoseconds. */
+  uint64_t nextReleaseTime;
+  /** @brief CPU ID where the task is running. */
+  uint32_t cpuId;
+  /** @brief Keepps track of the number of references */
+  uint32_t refCount;
+  /** @brief Tells if the node is linked in the timeout task table. */
+  bool isLinked;
+
+  /** @brief Pointer to the next node in the timeout task table. */
+  struct S_TimerTimeoutNode* pNext;
+  /** @brief Pointer to the previous node in the timeout task table. */
+  struct S_TimerTimeoutNode* pPrev;
+} S_TimerTimeoutNode;
 
 /*******************************************************************************
  * MACROS
@@ -229,6 +250,15 @@ static S_TimerPeriodicNode** spPeriodicTaskTable = NULL;
 /** @brief The lock for the periodic task table */
 static T_Spinlock* spPeriodicTaskTableLock;
 
+/** @brief The table of timeout tasks */
+static S_TimerTimeoutNode** spTimeoutTaskTable = NULL;
+
+/** @brief The lock for the timeout task table */
+static T_Spinlock* spTimeoutTaskTableLock;
+
+/** @brief The next timeout task release time per CPU */
+static volatile uint64_t* sNextTimeoutTaskReleaseTime;
+
 /*******************************************************************************
  * FUNCTIONS
  ******************************************************************************/
@@ -239,6 +269,8 @@ static bool _MainTimerHandler(void)
   uint64_t             currentTimeNs;
   S_TimerPeriodicTask* pTask;
   S_TimerPeriodicNode* pNode;
+  S_TimerTimeoutNode*  pTimeoutNode;
+
   cpuId = CPUGetId();
 
   /* Add a tick count */
@@ -262,6 +294,54 @@ static bool _MainTimerHandler(void)
     pNode = pNode->pNext;
   }
   SpinlockReleaseISR(&spPeriodicTaskTableLock[cpuId]);
+
+  /* Update the next timeout task release time */
+  if (sNextTimeoutTaskReleaseTime[cpuId] <= currentTimeNs)
+  {
+    SpinlockAcquireISR(&spTimeoutTaskTableLock[cpuId]);
+    while (spTimeoutTaskTable[cpuId] != NULL &&
+           spTimeoutTaskTable[cpuId]->nextReleaseTime <= currentTimeNs)
+    {
+      pTimeoutNode = spTimeoutTaskTable[cpuId];
+
+      /* Unlink the node */
+      spTimeoutTaskTable[cpuId] = pTimeoutNode->pNext;
+      if (spTimeoutTaskTable[cpuId] != NULL)
+      {
+        spTimeoutTaskTable[cpuId]->pPrev = NULL;
+      }
+
+      pTimeoutNode->isLinked = false;
+      pTimeoutNode->pNext = NULL;
+      pTimeoutNode->pPrev = NULL;
+
+      SpinlockReleaseISR(&spTimeoutTaskTableLock[cpuId]);
+
+      /* Call the task */
+      pTimeoutNode->pTask(pTimeoutNode->pArg);
+
+      SpinlockAcquireISR(&spTimeoutTaskTableLock[cpuId]);
+      --pTimeoutNode->refCount;
+      if (pTimeoutNode->refCount == 0)
+      {
+        SpinlockReleaseISR(&spTimeoutTaskTableLock[cpuId]);
+        KFree(pTimeoutNode);
+        SpinlockAcquireISR(&spTimeoutTaskTableLock[cpuId]);
+      }
+    }
+
+    if (spTimeoutTaskTable[cpuId] != NULL)
+    {
+      sNextTimeoutTaskReleaseTime[cpuId] =
+        spTimeoutTaskTable[cpuId]->nextReleaseTime;
+    }
+    else
+    {
+      sNextTimeoutTaskReleaseTime[cpuId] = INFINITE_TIME_VALUE;
+    }
+
+    SpinlockReleaseISR(&spTimeoutTaskTableLock[cpuId]);
+  }
 
   /* Call the main timer's tick manager */
   if (sSysMainTimer.pTickManager != NULL)
@@ -326,11 +406,23 @@ void TimeManagerInit(void)
   spPeriodicTaskTableLock = KMalloc(sizeof(T_Spinlock) * sCpuCount,
                                     KMALLOC_NO_FREE_POOL);
 
+  spTimeoutTaskTable = KMalloc(sizeof(S_TimerTimeoutNode*) * sCpuCount,
+                               KMALLOC_NO_FREE_POOL);
+  spTimeoutTaskTableLock = KMalloc(sizeof(T_Spinlock) * sCpuCount,
+                                   KMALLOC_NO_FREE_POOL);
+  sNextTimeoutTaskReleaseTime = KMalloc(sizeof(uint64_t) * sCpuCount,
+                                        KMALLOC_NO_FREE_POOL);
+
   /* Create the threads table */
   for (i = 0; i < sCpuCount; ++i)
   {
     spPeriodicTaskTable[i] = NULL;
     SPINLOCK_INIT(spPeriodicTaskTableLock[i]);
+    spTimeoutTaskTable[i] = NULL;
+    SPINLOCK_INIT(spTimeoutTaskTableLock[i]);
+    sNextTimeoutTaskReleaseTime[i] = INFINITE_TIME_VALUE;
+    spSysTickCount[i] = 0;
+    spActiveWait[i] = 0;
   }
 }
 
@@ -442,7 +534,10 @@ void TimeWaitNoScheduler(const uint64_t kNS)
       /* Use ticks */
       spActiveWait[cpuId] = kNS + spSysTickCount[cpuId] * 1000000000 /
                     sSysMainTimer.pGetFrequency(sSysMainTimer.pDriverCtrl);
-      while (spActiveWait[cpuId] > 0){}
+      while (spActiveWait[cpuId] > 0)
+      {
+        CPUPause();
+      }
     }
   }
   else
@@ -459,6 +554,7 @@ T_TimerHandle TimeManagerAddTask(S_TimerPeriodicTask* pTask,
                                  const uint32_t       kCpuId)
 {
   S_TimerPeriodicNode* pNode;
+  uint32_t             intState;
 
   pNode = KMalloc(sizeof(S_TimerPeriodicNode), KMALLOC_FREE_POOL);
 
@@ -467,10 +563,12 @@ T_TimerHandle TimeManagerAddTask(S_TimerPeriodicTask* pTask,
   pNode->nextReleaseTime = TimeGetUptime() + kPeriodNs;
   pNode->cpuId           = kCpuId;
 
-  SpinlockAcquire(&spPeriodicTaskTableLock[kCpuId]);
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  SpinlockAcquireISR(&spPeriodicTaskTableLock[kCpuId]);
   pNode->pNext = spPeriodicTaskTable[kCpuId];
   spPeriodicTaskTable[kCpuId] = pNode;
-  SpinlockRelease(&spPeriodicTaskTableLock[kCpuId]);
+  SpinlockReleaseISR(&spPeriodicTaskTableLock[kCpuId]);
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
 
   return pNode;
 }
@@ -480,11 +578,13 @@ void TimeManagerRemoveTask(T_TimerHandle taskHandle)
   S_TimerPeriodicNode* pNode;
   S_TimerPeriodicNode* pPrevious;
   uint32_t             cpuId;
+  uint32_t             intState;
 
   pNode = (S_TimerPeriodicNode*)taskHandle;
   cpuId = pNode->cpuId;
 
-  SpinlockAcquire(&spPeriodicTaskTableLock[cpuId]);
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  SpinlockAcquireISR(&spPeriodicTaskTableLock[cpuId]);
   if (pNode == spPeriodicTaskTable[cpuId])
   {
     spPeriodicTaskTable[cpuId] = pNode->pNext;
@@ -502,9 +602,151 @@ void TimeManagerRemoveTask(T_TimerHandle taskHandle)
       pPrevious->pNext = pNode->pNext;
     }
   }
-  SpinlockRelease(&spPeriodicTaskTableLock[cpuId]);
+  SpinlockReleaseISR(&spPeriodicTaskTableLock[cpuId]);
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
 
   KFree(pNode);
+}
+
+T_TimerHandle TimerManagerAddTimeout(T_TimerTimeoutTask pTask,
+                                    void*               pArg,
+                                    const uint64_t      kTimeoutNs,
+                                    const uint8_t       kCpuId)
+{
+  S_TimerTimeoutNode* pNode;
+  S_TimerTimeoutNode* pPrevious;
+  S_TimerTimeoutNode* pCurrent;
+  uint32_t            intState;
+  uint64_t            currentTime;
+
+  currentTime = TimeGetUptime();
+  pNode = KMalloc(sizeof(S_TimerTimeoutNode), KMALLOC_FREE_POOL);
+
+  pNode->pTask           = pTask;
+  pNode->pArg            = pArg;
+  pNode->nextReleaseTime = currentTime + kTimeoutNs;
+  pNode->cpuId           = kCpuId;
+  pNode->refCount        = 2;
+  pNode->isLinked        = true;
+
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  SpinlockAcquireISR(&spTimeoutTaskTableLock[kCpuId]);
+
+  if (sNextTimeoutTaskReleaseTime[kCpuId] > pNode->nextReleaseTime)
+  {
+    sNextTimeoutTaskReleaseTime[kCpuId] = pNode->nextReleaseTime;
+    pNode->pNext = spTimeoutTaskTable[kCpuId];
+    if (spTimeoutTaskTable[kCpuId] != NULL)
+    {
+      spTimeoutTaskTable[kCpuId]->pPrev = pNode;
+    }
+    pNode->pPrev = NULL;
+    spTimeoutTaskTable[kCpuId] = pNode;
+  }
+  else
+  {
+    pCurrent = spTimeoutTaskTable[kCpuId];
+    pPrevious = NULL;
+    while (pCurrent != NULL &&
+          pCurrent->nextReleaseTime <= pNode->nextReleaseTime)
+    {
+      pPrevious = pCurrent;
+      pCurrent  = pCurrent->pNext;
+    }
+
+    if (pPrevious != NULL)
+    {
+      /* Insert the new node after the previous node */
+      pNode->pNext = pPrevious->pNext;
+      pPrevious->pNext = pNode;
+      pNode->pPrev = pPrevious;
+      if (pNode->pNext != NULL)
+      {
+        pNode->pNext->pPrev = pNode;
+      }
+    }
+    else
+    {
+      /* Insert the new node at the beginning of the list */
+      if (spTimeoutTaskTable[kCpuId] != NULL)
+      {
+        spTimeoutTaskTable[kCpuId]->pPrev = pNode;
+      }
+      pNode->pPrev = NULL;
+      pNode->pNext = spTimeoutTaskTable[kCpuId];
+      spTimeoutTaskTable[kCpuId] = pNode;
+
+      sNextTimeoutTaskReleaseTime[kCpuId] = pNode->nextReleaseTime;
+    }
+  }
+  SpinlockReleaseISR(&spTimeoutTaskTableLock[kCpuId]);
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
+
+  return pNode;
+}
+
+void TimerManagerRemoveTimeout(T_TimerHandle timeoutHandle)
+{
+  S_TimerTimeoutNode* pNode;
+  S_TimerTimeoutNode* pPrevious;
+  uint32_t            cpuId;
+  uint32_t            intState;
+  bool                toFree;
+
+  pNode = (S_TimerTimeoutNode*)timeoutHandle;
+  cpuId = pNode->cpuId;
+
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  SpinlockAcquireISR(&spTimeoutTaskTableLock[cpuId]);
+
+  if (pNode->isLinked)
+  {
+    if (pNode == spTimeoutTaskTable[cpuId])
+    {
+      spTimeoutTaskTable[cpuId] = pNode->pNext;
+      if (spTimeoutTaskTable[cpuId] != NULL)
+      {
+        spTimeoutTaskTable[cpuId]->pPrev = NULL;
+        sNextTimeoutTaskReleaseTime[cpuId] =
+          spTimeoutTaskTable[cpuId]->nextReleaseTime;
+      }
+      else
+      {
+        sNextTimeoutTaskReleaseTime[cpuId] = INFINITE_TIME_VALUE;
+      }
+    }
+    else
+    {
+      pPrevious = pNode->pPrev;
+      if (pPrevious != NULL)
+      {
+        pPrevious->pNext = pNode->pNext;
+      }
+      if (pNode->pNext != NULL)
+      {
+        pNode->pNext->pPrev = pPrevious;
+      }
+    }
+
+    pNode->pNext = NULL;
+    pNode->pPrev = NULL;
+
+    pNode->isLinked = false;
+
+    --pNode->refCount;
+  }
+
+  --pNode->refCount;
+
+  toFree = (pNode->refCount == 0);
+
+  SpinlockReleaseISR(&spTimeoutTaskTableLock[cpuId]);
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
+
+  if (toFree == true)
+  {
+    KFree(pNode);
+  }
 }
 
 E_Return TimeManagerAddTimer(S_KernelTimer*    pTimer,
@@ -561,7 +803,7 @@ uint64_t TimeGetAuxTimeNs(const uint8_t kAuxTimerId)
   uint64_t           time;
 
   time = 0;
-  if (spAuxTimersQueue->pHead != NULL)
+  if (spAuxTimersQueue != NULL && spAuxTimersQueue->pHead != NULL)
   {
     pNode = spAuxTimersQueue->pHead;
     auxTimerCount = 0;

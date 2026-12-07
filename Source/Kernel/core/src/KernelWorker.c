@@ -27,6 +27,7 @@
 #include <Scheduler.h>
 #include <FastQueue.h>
 #include <KernelError.h>
+#include <TimerManager.h>
 #include <KernelSemaphore.h>
 
 /* Configuration files */
@@ -135,7 +136,7 @@ static void* _KernelWorkerThreadRoutine(void* pArgs)
   while (true)
   {
     /* Wait for a task to be submitted */
-    retCode = KernelSemaphoreWait(&sTaskSemaphore);
+    retCode = KernelSemaphoreWait(&sTaskSemaphore, INFINITE_TIME_VALUE);
     KWORKER_ASSERT(retCode == NO_ERROR,
                    "Failed to wait for task semaphore.",
                    retCode,

@@ -32,6 +32,7 @@
 #include <Interrupts.h>
 #include <KernelHeap.h>
 #include <KernelError.h>
+#include <TimerManager.h>
 #include <DriverManager.h>
 #include <KernelSemaphore.h>
 
@@ -653,7 +654,8 @@ static ssize_t _KeyboardRead(void*        pDrvCtrl,
     while (toRead != 0)
     {
       /* Copy if we can */
-      error = KernelSemaphoreWait(&sInputCtrl.inputBufferSem);
+      error = KernelSemaphoreWait(&sInputCtrl.inputBufferSem,
+                                  INFINITE_TIME_VALUE);
       KBD_ASSERT(error == NO_ERROR,
                   "Failed to wait keyboard semaphore",
                   error);
