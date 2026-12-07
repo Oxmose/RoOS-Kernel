@@ -32,6 +32,7 @@
 #include <Scheduler.h>
 #include <KernelQueue.h>
 #include <KernelError.h>
+#include <TimerManager.h>
 
 /* Configuration files */
 #include <config.h>
@@ -54,7 +55,14 @@
 /*******************************************************************************
  * STRUCTURES AND TYPES
  ******************************************************************************/
-/* None */
+/** @brief Semaphore metadata structure. */
+typedef struct
+{
+  /** @brief Pointer to the thread node in the waiting list */
+  S_KernelQueueNode* pThreadNode;
+  /** @brief Pointer to the semaphore */
+  S_KernelSemaphore* pSemaphore;
+} S_SemaphoreMetadata;
 
 /*******************************************************************************
  * MACROS
@@ -64,7 +72,16 @@
 /*******************************************************************************
  * STATIC FUNCTIONS DECLARATIONS
  ******************************************************************************/
-/* None */
+/**
+ * @brief Timeout handler for the semaphore wait.
+ *
+ * @details Timeout handler for the semaphore wait. This function is called when
+ * the timeout expires for a thread waiting on a semaphore. It removes the
+ * thread from the semaphore's waiting list and sets it to ready state.
+ *
+ * @param[in] pArg Pointer to the semaphore metadata structure.
+ */
+static void _TimeoutHandler(void* pArg);
 
 /*******************************************************************************
  * GLOBAL VARIABLES
@@ -82,6 +99,30 @@
 /*******************************************************************************
  * FUNCTIONS
  ******************************************************************************/
+static void _TimeoutHandler(void* pArg)
+{
+  S_SemaphoreMetadata* pMetadata;
+  S_KernelSemaphore*   pSemaphore;
+  S_KernelQueueNode*   pThreadNode;
+  uint32_t             intState;
+
+  pMetadata = (S_SemaphoreMetadata*)pArg;
+  pSemaphore = pMetadata->pSemaphore;
+  pThreadNode = pMetadata->pThreadNode;
+
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  SpinlockAcquireISR(&pSemaphore->lock);
+
+  if (pThreadNode->pQueuePtr != NULL)
+  {
+    KQueueRemove(pSemaphore->pWaitingList, pThreadNode);
+    SetThreadToReady(pThreadNode->pData);
+  }
+
+  SpinlockReleaseISR(&pSemaphore->lock);
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
+}
+
 E_Return KernelSemaphoreInit(S_KernelSemaphore* pSemaphore,
                              const uint32_t     kFlags,
                              const int32_t      kInitialValue)
@@ -143,11 +184,15 @@ E_Return KernelSemaphoreDestroy(S_KernelSemaphore* pSemaphore)
   return error;
 }
 
-E_Return KernelSemaphoreWait(S_KernelSemaphore* pSemaphore)
+E_Return KernelSemaphoreWait(S_KernelSemaphore* pSemaphore,
+                             const uint64_t     kTimeoutNs)
 {
-  E_Return        error;
-  S_KernelThread* pCurThread;
-  uint32_t        intState;
+  E_Return            error;
+  S_KernelThread*     pCurThread;
+  uint32_t            intState;
+  uint64_t            startTime;
+  S_SemaphoreMetadata metadata;
+  T_TimerHandle       timerHandle;
 
   KERNEL_ENTER_CRITICAL_LOCAL(intState);
   SpinlockAcquireISR(&pSemaphore->lock);
@@ -156,40 +201,79 @@ E_Return KernelSemaphoreWait(S_KernelSemaphore* pSemaphore)
 
   if (pSemaphore->lockState == 0)
   {
-    do
+    error = NO_ERROR;
+    if (kTimeoutNs != INFINITE_TIME_VALUE)
     {
-      /* Add to list */
-      if ((pSemaphore->flags & KSEMAPHORE_FLAG_QUEUING_FIFO) ==
-          KSEMAPHORE_FLAG_QUEUING_FIFO)
+      metadata.pThreadNode = pCurThread->pThreadNode;
+      metadata.pSemaphore = pSemaphore;
+      timerHandle = TimerManagerAddTimeout(_TimeoutHandler,
+                                           &metadata,
+                                           kTimeoutNs,
+                                           pCurThread->mappedCPU);
+
+      if (timerHandle == NULL)
       {
-        SetCurrentThreadToWaiting(pSemaphore->pWaitingList, false);
+        error = ERR_NO_MEMORY;
       }
-      else
+
+      startTime = TimeGetUptime();
+    }
+
+    if (error == NO_ERROR)
+    {
+      do
       {
-        SetCurrentThreadToWaitingWithPriority(pSemaphore->pWaitingList,
-                                              pCurThread->priority,
-                                              false);
+        /* Add to list */
+        if ((pSemaphore->flags & KSEMAPHORE_FLAG_QUEUING_FIFO) ==
+            KSEMAPHORE_FLAG_QUEUING_FIFO)
+        {
+          SetCurrentThreadToWaiting(pSemaphore->pWaitingList, false);
+        }
+        else
+        {
+          SetCurrentThreadToWaitingWithPriority(pSemaphore->pWaitingList,
+                                                pCurThread->priority,
+                                                false);
+        }
+
+        /* Unlock semaphore and schedule */
+        SpinlockReleaseISR(&pSemaphore->lock);
+
+        CPUSaveContextAndSchedule(pCurThread->pVCpu);
+
+        SpinlockAcquireISR(&pSemaphore->lock);
+
+        if (kTimeoutNs != INFINITE_TIME_VALUE)
+        {
+          if ((TimeGetUptime() - startTime) >= kTimeoutNs)
+          {
+            /* Check if we just got released or just release the waiting */
+            if (pCurThread->pThreadNode->pQueuePtr != NULL)
+            {
+              KQueueRemove(pSemaphore->pWaitingList, pCurThread->pThreadNode);
+              error = ERR_TIMEOUT;
+            }
+            break;
+          }
+        }
+      } while (pCurThread->pThreadNode->pQueuePtr != NULL);
+
+      if (kTimeoutNs != INFINITE_TIME_VALUE)
+      {
+        TimerManagerRemoveTimeout(timerHandle);
       }
-
-      /* Unlock semaphore and schedule */
-      SpinlockReleaseISR(&pSemaphore->lock);
-
-      CPUSaveContextAndSchedule(pCurThread->pVCpu);
-
-      SpinlockAcquireISR(&pSemaphore->lock);
-
-    } while (pCurThread->pThreadNode->pQueuePtr != NULL);
+    }
   }
   else
   {
     /* Acquire one value */
     --pSemaphore->lockState;
+    error = NO_ERROR;
   }
 
   SpinlockReleaseISR(&pSemaphore->lock);
   KERNEL_EXIT_CRITICAL_LOCAL(intState);
 
-  error = NO_ERROR;
 
   return error;
 }

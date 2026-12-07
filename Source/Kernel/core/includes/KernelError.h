@@ -53,7 +53,9 @@ typedef enum
   /** @brief Operation interrupted. */
   ERR_INTERRUPTED,
   /** @brief Invalid IO operation. */
-  ERR_IO_INVALID
+  ERR_IO_INVALID,
+  /** @brief Operation timeout. */
+  ERR_TIMEOUT
 } E_Return;
 
 /*******************************************************************************

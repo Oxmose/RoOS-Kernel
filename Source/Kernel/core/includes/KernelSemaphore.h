@@ -122,13 +122,15 @@ E_Return KernelSemaphoreDestroy(S_KernelSemaphore* pSemaphore);
  * block on this call until the semaphore is aquired.
  *
  * @param[in] pSemaphore The semaphore to wait on.
+ * @param[in] kTimeoutNs The timeout in nanoseconds.
  *
  * @return The success state or the error code.
  *
  * @warning Using a non-initialized or destroyed semaphore produces undefined
  * behavior.
  */
-E_Return KernelSemaphoreWait(S_KernelSemaphore* pSemaphore);
+E_Return KernelSemaphoreWait(S_KernelSemaphore* pSemaphore,
+                             const uint64_t     kTimeoutNs);
 
 /**
  * @brief Unlocks the semaphore given as parameter.

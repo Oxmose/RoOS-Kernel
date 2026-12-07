@@ -33,7 +33,7 @@
 /** @brief Panic test enabled flag */
 #define TEST_PANIC_ENABLED                        0
 #define TEST_OS_KMUTEX_ENABLED                    0
-#define TEST_OS_KSEMAPHORE_ENABLED                0
+#define TEST_OS_KSEMAPHORE_ENABLED                1
 #define TEST_KHEAP_ENABLED                        0
 #define TEST_DEVTREE_ENABLED                      0
 #define TEST_CRITICAL_ENABLED                     0
@@ -45,7 +45,7 @@
 #define TEST_OS_VECTOR_ENABLED                    0
 #define TEST_RAMDISK_ENABLED                      0
 #define TEST_USTARFS_ENABLED                      0
-#define TEST_STORAGE_ENABLED                      1
+#define TEST_STORAGE_ENABLED                      0
 #define TEST_KWORKER_ENABLED                      0
 #define TEST_OS_KQUEUE_ENABLED                    0
 #define TEST_OS_FAST_QUEUES_ENABLED               0
@@ -461,6 +461,7 @@
 #define TEST_KSEMAPHORE_FIFO_TEST(X)      (1000000 + X)
 #define TEST_KSEMAPHORE_TRYWAIT_TEST(X)   (10000000 + X)
 #define TEST_KSEMAPHORE_MULTIPLE_TEST(X)  (100000000 + X)
+#define TEST_KSEMAPHORE_TIMEOUT_TEST(X)   (1000000000 + X)
 
 /** @brief Current test name */
 #define TEST_FRAMEWORK_TEST_NAME "Kernel SATA storage"

@@ -28,6 +28,7 @@
 #include <Scheduler.h>
 #include <KernelError.h>
 #include <KernelOutput.h>
+#include <TimerManager.h>
 #include <KernelSemaphore.h>
 
 /* Configuration files */
@@ -78,6 +79,7 @@ static void* _TestFIFOSemaphoreRoutine(void* args);
 static void* _TestTryWaitSemaphoreRoutine(void* args);
 
 static void _TestMutualExclusion(void);
+static void _TestTimeout(void);
 static void _TestPrioSemaphore(void);
 static void _TestFIFOSemaphore(void);
 static void _TestTryWaitSemaphore(void);
@@ -100,7 +102,7 @@ static void* _TestMutualExclusionRoutine(void* args)
   error = NO_ERROR;
   for (i = 0; i < 100; ++i)
   {
-    error |= KernelSemaphoreWait(pSemaphore);
+    error |= KernelSemaphoreWait(pSemaphore, INFINITE_TIME_VALUE);
     for (j = 0; j < 10000; ++j)
     {
       ++sMutualExcValue;
@@ -128,7 +130,7 @@ static void* _TestPrioSemaphoreRoutine(void* args)
   pSemaphore = (S_KernelSemaphore*)args;
   pThread = GetCurrentThread();
 
-  error0 = KernelSemaphoreWait(pSemaphore);
+  error0 = KernelSemaphoreWait(pSemaphore, INFINITE_TIME_VALUE);
   getTid = sLastTid;
   sLastTid = pThread->tid;
   KPrintf("%d returned from core %d\n", pThread->tid, CPUGetId());
@@ -164,7 +166,7 @@ static void* _TestFIFOSemaphoreRoutine(void* args)
   pSemaphore = (S_KernelSemaphore*)args;
   pThread = GetCurrentThread();
 
-  error0 = KernelSemaphoreWait(pSemaphore);
+  error0 = KernelSemaphoreWait(pSemaphore, INFINITE_TIME_VALUE);
   if (sLastTid == pThread->tid + 1)
   {
       ++sOrderedTid;
@@ -205,7 +207,7 @@ static void* _TestTryWaitSemaphoreRoutine(void* args)
 
   initBase = KERNEL_LOWEST_PRIORITY / 2;
 
-  error0 = KernelSemaphoreWait(&pSemaphorees[1]);
+  error0 = KernelSemaphoreWait(&pSemaphorees[1], INFINITE_TIME_VALUE);
   errorTry = KernelSemaphoreTryWait(&pSemaphorees[0], &level);
   if (tid > initBase)
   {
@@ -344,7 +346,7 @@ static void _TestPrioSemaphore(void)
                           error,
                           TEST_OS_KSEMAPHORE_ENABLED);
 
-  error = KernelSemaphoreWait(&orderSemaphore);
+  error = KernelSemaphoreWait(&orderSemaphore, INFINITE_TIME_VALUE);
   TEST_POINT_ASSERT_RCODE(TEST_KSEMAPHORE_ORDER_TEST(1),
                           error == NO_ERROR,
                           NO_ERROR,
@@ -411,7 +413,7 @@ static void _TestFIFOSemaphore(void)
                           error,
                           TEST_OS_KSEMAPHORE_ENABLED);
 
-  error = KernelSemaphoreWait(&orderSemaphore);
+  error = KernelSemaphoreWait(&orderSemaphore, INFINITE_TIME_VALUE);
   TEST_POINT_ASSERT_RCODE(TEST_KSEMAPHORE_FIFO_TEST(1),
                           error == NO_ERROR,
                           NO_ERROR,
@@ -493,7 +495,7 @@ static void _TestTryWaitSemaphore(void)
                           NO_ERROR,
                           error,
                           TEST_OS_KSEMAPHORE_ENABLED);
-  error = KernelSemaphoreWait(&semaphores[1]);
+  error = KernelSemaphoreWait(&semaphores[1], INFINITE_TIME_VALUE);
   TEST_POINT_ASSERT_RCODE(TEST_KSEMAPHORE_TRYWAIT_TEST(2),
                           error == NO_ERROR,
                           NO_ERROR,
@@ -567,7 +569,7 @@ static void _TestMultiplePostSemaphore(void)
 
   for (i = 0; i < 100; ++i)
   {
-    error = KernelSemaphoreWait(&semMultiple);
+    error = KernelSemaphoreWait(&semMultiple, INFINITE_TIME_VALUE);
     TEST_POINT_ASSERT_RCODE(TEST_KSEMAPHORE_MULTIPLE_TEST(101 + i),
                             error == NO_ERROR,
                             NO_ERROR,
@@ -591,6 +593,53 @@ static void _TestMultiplePostSemaphore(void)
                           TEST_OS_KSEMAPHORE_ENABLED);
 }
 
+static void _TestTimeout(void)
+{
+  E_Return          error;
+  S_KernelSemaphore semTimeout;
+  uint64_t          startTime;
+
+  error = KernelSemaphoreInit(&semTimeout, KSEMAPHORE_FLAG_QUEUING_FIFO, 0);
+  TEST_POINT_ASSERT_RCODE(TEST_KSEMAPHORE_TIMEOUT_TEST(0),
+                          error == NO_ERROR,
+                          NO_ERROR,
+                          error,
+                          TEST_OS_KSEMAPHORE_ENABLED);
+
+  startTime = TimeGetUptime();
+  error = KernelSemaphoreWait(&semTimeout, 1000000000ULL);
+  TEST_POINT_ASSERT_RCODE(TEST_KSEMAPHORE_TIMEOUT_TEST(1),
+                          error == ERR_TIMEOUT,
+                          ERR_TIMEOUT,
+                          error,
+                          TEST_OS_KSEMAPHORE_ENABLED);
+  TEST_POINT_ASSERT_UDWORD(TEST_KSEMAPHORE_TIMEOUT_TEST(2),
+                           TimeGetUptime() - startTime >= 1000000000ULL,
+                           1000000000ULL,
+                           TimeGetUptime() - startTime,
+                           TEST_OS_KSEMAPHORE_ENABLED);
+
+  startTime = TimeGetUptime();
+  error = KernelSemaphoreWait(&semTimeout, 1000000ULL);
+  TEST_POINT_ASSERT_RCODE(TEST_KSEMAPHORE_TIMEOUT_TEST(3),
+                          error == ERR_TIMEOUT,
+                          ERR_TIMEOUT,
+                          error,
+                          TEST_OS_KSEMAPHORE_ENABLED);
+  TEST_POINT_ASSERT_UDWORD(TEST_KSEMAPHORE_TIMEOUT_TEST(4),
+                           TimeGetUptime() - startTime >= 1000000ULL,
+                           1000000ULL,
+                           TimeGetUptime() - startTime,
+                           TEST_OS_KSEMAPHORE_ENABLED);
+
+  error = KernelSemaphoreDestroy(&semTimeout);
+  TEST_POINT_ASSERT_RCODE(TEST_KSEMAPHORE_TIMEOUT_TEST(5),
+                          error == NO_ERROR,
+                          NO_ERROR,
+                          error,
+                          TEST_OS_KSEMAPHORE_ENABLED);
+}
+
 static void* _TestRoutine(void* args)
 {
   TEST_POINT_ASSERT_POINTER(TEST_KSEMAPHORE_CREATE_TEST(2),
@@ -601,6 +650,8 @@ static void* _TestRoutine(void* args)
 #if 1
   KPrintf("Mutual Exclusion Test\n");
   _TestMutualExclusion();
+  KPrintf("Timeout Test\n");
+  _TestTimeout();
   KPrintf("Try Wait Test\n");
   _TestTryWaitSemaphore();
   KPrintf("Priority Ordering Test\n");
@@ -656,6 +707,7 @@ void KernelSemaphoreTest(void)
 
   if (error != NO_ERROR)
   {
+    KPrintf("KernelSemaphoreTest: Failed to create test thread. Error code: %d\n", error);
     TEST_FRAMEWORK_END();
   }
 }

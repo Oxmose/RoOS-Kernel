@@ -34,7 +34,8 @@
 /*******************************************************************************
  * CONSTANTS
  ******************************************************************************/
-/* None */
+/** @brief Infinite time value. */
+#define INFINITE_TIME_VALUE 0xFFFFFFFFFFFFFFFFULL
 
 /*******************************************************************************
  * STRUCTURES AND TYPES
@@ -243,11 +244,24 @@ typedef struct
  * information for the timer manager. The task will be executed at every tick of
  * the timer in the timer ISR context. The task will be executed in the context
  * of the timer ISR, so it should be a short and fast operation. The task should
- * not block or perform any long operations. The
+ * not block or perform any long operations.
  *
  * @param[in] pArg The argument to pass to the task function.
  */
 typedef void (*T_TimerPeriodicTask)(void* pArg);
+
+/**
+ * @brief Timer timeout task structure.
+ *
+ * @details Timer timeout task structure. This structure is used to store the
+ * information for the timer manager. The task will be executed when the timer
+ * times out. The task will be executed in the context
+ * of the timer ISR, so it should be a short and fast operation. The task should
+ * not block or perform any long operations.
+ *
+ * @param[in] pArg The argument to pass to the task function.
+ */
+typedef void (*T_TimerTimeoutTask)(void* pArg);
 
 /** @brief Type for a timer handle. */
 typedef void* T_TimerHandle;
@@ -262,7 +276,6 @@ typedef struct
   /** @brief Period of the task in nanoseconds. */
   uint64_t periodNs;
 } S_TimerPeriodicTask;
-
 
 /*******************************************************************************
  * MACROS
@@ -375,6 +388,37 @@ T_TimerHandle TimeManagerAddTask(S_TimerPeriodicTask* pTask,
  * TimeManagerAddTask.
  */
 void TimeManagerRemoveTask(T_TimerHandle taskHandle);
+
+/**
+ * @brief Adds a timeout task to the timer manager.
+ *
+ * @details Adds a timeout task to the timer manager. The task will be executed
+ * when the timer times out. The task will be executed in the context of the
+ * timer ISR, so it should be a short and fast operation. The task should not
+ * block or perform any long operations.
+ *
+ * @param[in] pTask Pointer to the timeout task function.
+ * @param[in] pArg Pointer to the argument for the task function.
+ * @param[in] kTimeoutNs The timeout in nanoseconds.
+ * @param[in] kCpuId The CPU identifer of which to execute the task.
+ *
+ * @return A handle to the added task, which can be used to remove it later.
+ */
+T_TimerHandle TimerManagerAddTimeout(T_TimerTimeoutTask pTask,
+                                     void*              pArg,
+                                     const uint64_t     kTimeoutNs,
+                                     const uint8_t      kCpuId);
+
+/**
+ * @brief Removes a timeout task from the timer manager.
+ *
+ * @details Removes a timeout task from the timer manager. The task will no
+ * longer be executed when the timer times out.
+ *
+ * @param[in] timeoutHandle The handle of the task to remove, as returned by
+ * TimerManagerAddTimeout.
+ */
+void TimerManagerRemoveTimeout(T_TimerHandle timeoutHandle);
 
 /**
  * @brief Adds a timer to the timer manager.
