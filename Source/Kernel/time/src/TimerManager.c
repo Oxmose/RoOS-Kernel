@@ -32,6 +32,7 @@
 #include <KernelHeap.h>
 #include <KernelQueue.h>
 #include <KernelError.h>
+#include <KernelWorker.h>
 #include <DriverManager.h>
 
 /* Configuration files */
@@ -289,7 +290,7 @@ static bool _MainTimerHandler(void)
       pNode->nextReleaseTime = currentTimeNs + pTask->periodNs;
 
       /* Call the task */
-      pTask->pTask(pTask->pArg);
+      KWorkerSubmitTask(pTask->pTask, pTask->pArg, NULL);
     }
     pNode = pNode->pNext;
   }
@@ -823,5 +824,20 @@ uint64_t TimeGetAuxTimeNs(const uint8_t kAuxTimerId)
     }
   }
   return time;
+}
+
+uint32_t TimeGetDayTimestamp(void)
+{
+  S_DayTime time;
+  uint32_t  timestamp;
+
+  time = TimeGetDayTime();
+
+  timestamp = time.hours * SEC_PER_HOUR +
+              time.minutes * SEC_PER_MINUTES +
+              time.seconds;
+
+  return timestamp;
+
 }
 /************************************ EOF *************************************/

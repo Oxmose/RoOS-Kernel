@@ -196,7 +196,7 @@ void* PingPongRoutine(void* pParam)
   struct timespec remainingTime;
   value = (int)(unsigned long long)pParam;
 
-  while(1)
+  while (1)
   {
     if (value == 0)
     {

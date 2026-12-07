@@ -441,7 +441,7 @@ static E_Return _Attach(void)
   void*      mappedFrameBufferAddr;
   S_CPUMask  cpuMask;
   uint32_t   i;
-  const char threadName[THREAD_NAME_MAX_LENGTH] = "Vga-Display\0";
+  const char threadName[THREAD_NAME_MAX_LENGTH] = "Vga-Display";
 
   if (CONFIG_USE_VESA == 0)
   {

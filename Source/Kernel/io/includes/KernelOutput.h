@@ -63,14 +63,29 @@
 #endif
 
 #if KERNEL_LOG_LEVEL >= DEBUG_LOG_LEVEL
-#define KERNEL_DEBUG(ENABLED, MODULE, STR, ...)                     \
-do {                                                                \
-  if (ENABLED)                                                      \
-  {                                                                 \
-    KPrintfDebug(" " MODULE " | " __FILE__ ":%d - %s | " STR "\n",  \
-                 __LINE__, __FUNCTION__,  ##__VA_ARGS__);           \
-  }                                                                 \
-} while (0);
+// Dummy variadic function declaration (never called, needs no body)
+static inline void _KdbgUnused(const char *mod, const char *str, ...)
+{
+  (void)mod;
+  (void)str;
+}
+
+#define _KDBG_CONCAT(A, B) A##B
+#define _KDBG_EXPAND(A, B) _KDBG_CONCAT(A, B)
+
+#define _KERNEL_DEBUG_1(MODULE, STR, ...)                          \
+  do {                                                             \
+    KPrintfDebug(" " MODULE " | " __FILE__ ":%d - %s | " STR "\n", \
+                  __LINE__, __FUNCTION__, ##__VA_ARGS__);          \
+  } while (0)
+
+// Uses sizeof() on a function call: marks all args as used, zero code generated,
+// no comma operator
+#define _KERNEL_DEBUG_0(MODULE, STR, ...) \
+  ((void)sizeof(_KdbgUnused(MODULE, STR, ##__VA_ARGS__)))
+
+#define KERNEL_DEBUG(ENABLED, MODULE, STR, ...) \
+  _KDBG_EXPAND(_KERNEL_DEBUG_, ENABLED)(MODULE, STR, ##__VA_ARGS__)
 #else
 #define KERNEL_DEBUG(...)
 #endif

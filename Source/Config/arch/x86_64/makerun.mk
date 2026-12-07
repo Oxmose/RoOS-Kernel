@@ -10,7 +10,7 @@
 ################################################################################
 
 QEMUOPTS = -cpu host --enable-kvm -rtc base=localtime -m 1024M -vga std -global VGA.vgamem_mb=16  \
-			-smp 4 -serial stdio -machine q35 \
+			-smp 1 -serial stdio -machine q35 \
 			-drive if=none,format=raw,file=../Peripherals/hddmbr.img,id=disk0 \
 			-drive if=none,format=raw,file=../Peripherals/hddgpt.img,id=disk1 \
 			-device ahci,id=ahci0 \

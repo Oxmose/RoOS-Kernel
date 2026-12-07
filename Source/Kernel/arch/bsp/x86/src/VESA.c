@@ -766,7 +766,7 @@ static E_Return _GetVESAInformation(void)
       toMap     = KERNEL_PAGE_SIZE;
       addrToMap = ((sController.vbeInfo.oem >> 16) << 4) |
                    (sController.vbeInfo.oem & 0xFFFF);
-      if(((addrToMap + VESA_OEM_DATA_SIZE) & ~PAGE_SIZE_MASK) !=
+      if (((addrToMap + VESA_OEM_DATA_SIZE) & ~PAGE_SIZE_MASK) !=
         (addrToMap & ~PAGE_SIZE_MASK))
       {
           toMap += KERNEL_PAGE_SIZE;
@@ -779,7 +779,7 @@ static E_Return _GetVESAInformation(void)
                                  MEMMGR_MAP_KERNEL   |
                                  MEMMGR_MAP_HARDWARE,
                                  &retVal);
-      if(retVal == NO_ERROR && pOEMData != NULL)
+      if (retVal == NO_ERROR && pOEMData != NULL)
       {
         /* Copy the data to the OEM data */
         offset = sController.vbeInfo.oem & PAGE_SIZE_MASK;
@@ -797,7 +797,7 @@ static E_Return _GetVESAInformation(void)
         sController.vbeInfo.productName -= sController.vbeInfo.oem;
         sController.vbeInfo.vendor -= sController.vbeInfo.oem;
 
-        // KERNEL_DEBUG(VESA_DERIVER_DEBUG_ENABLED,
+        // KERNEL_DEBUG(VESA_DRIVER_DEBUG_ENABLED,
         //              MODULE_NAME,
         //              "\nVESA Get Info Table (initial location 0x%x):\n"
         //              "\tSignature: %c%c%c%c\n"
@@ -830,7 +830,7 @@ static E_Return _GetVESAInformation(void)
     }
     else
     {
-      KERNEL_DEBUG(VESA_DERIVER_DEBUG_ENABLED,
+      KERNEL_DEBUG(VESA_DRIVER_DEBUG_ENABLED,
                    MODULE_NAME,
                    "Incompatible VBE version: 0x%X | %c%c%c%c",
                    sController.vbeInfo.version,
@@ -843,7 +843,7 @@ static E_Return _GetVESAInformation(void)
   }
   else
   {
-    KERNEL_DEBUG(VESA_DERIVER_DEBUG_ENABLED,
+    KERNEL_DEBUG(VESA_DRIVER_DEBUG_ENABLED,
                  MODULE_NAME,
                  "VESA BIOS call failed with error code: 0x%X",
                  biosRegs.ax);
@@ -939,7 +939,7 @@ static E_Return _GetVESAModes(void)
         sController.pVBEModeInfo = pModeInfo;
 
         ++sController.modeCount;
-        KERNEL_DEBUG(VESA_DERIVER_DEBUG_ENABLED,
+        KERNEL_DEBUG(VESA_DRIVER_DEBUG_ENABLED,
                      MODULE_NAME,
                      "VESA Mode: 0x%X",
                      currentMode);
@@ -954,7 +954,7 @@ static E_Return _GetVESAModes(void)
 
   }
 
-  KERNEL_DEBUG(VESA_DERIVER_DEBUG_ENABLED,
+  KERNEL_DEBUG(VESA_DRIVER_DEBUG_ENABLED,
                MODULE_NAME,
                "VESA Modes: %d",
                sController.modeCount);
@@ -973,7 +973,7 @@ static E_Return _GetVESAModesInformation(void)
   retVal    = NO_ERROR;
   while (pModeInfo != NULL)
   {
-    KERNEL_DEBUG(VESA_DERIVER_DEBUG_ENABLED,
+    KERNEL_DEBUG(VESA_DRIVER_DEBUG_ENABLED,
                  MODULE_NAME,
                  "Getting VESA mode information for mode: 0x%X",
                  pModeInfo->modeId);
@@ -997,7 +997,7 @@ static E_Return _GetVESAModesInformation(void)
       if ((pModeInfo->modeInfo.attributes & VESA_ATTRIBUTE_SUPPORTED) != 0)
       {
         /* We only support linear buffer now */
-        if(((pModeInfo->modeInfo.attributes & VESA_ATTRIBUTE_LINEAR_FB) ==
+        if (((pModeInfo->modeInfo.attributes & VESA_ATTRIBUTE_LINEAR_FB) ==
            VESA_ATTRIBUTE_LINEAR_FB) &&
            pModeInfo->modeInfo.framebuffer != 0 &&
            (pModeInfo->modeInfo.memoryModel == VESA_MEMORY_MODEL_PACKED ||
@@ -1006,7 +1006,7 @@ static E_Return _GetVESAModesInformation(void)
         {
           pModeInfo->isSupported = true;
 
-          KERNEL_DEBUG(VESA_DERIVER_DEBUG_ENABLED,
+          KERNEL_DEBUG(VESA_DRIVER_DEBUG_ENABLED,
                       MODULE_NAME,
                       "VESA mode 0x%X information:\n"
                       "\tWidth: %d\n"
@@ -1024,7 +1024,7 @@ static E_Return _GetVESAModesInformation(void)
         }
         else
         {
-          KERNEL_DEBUG(VESA_DERIVER_DEBUG_ENABLED,
+          KERNEL_DEBUG(VESA_DRIVER_DEBUG_ENABLED,
                        MODULE_NAME,
                        "VESA mode 0x%X is not supported",
                        pModeInfo->modeId);
@@ -1032,7 +1032,7 @@ static E_Return _GetVESAModesInformation(void)
       }
       else
       {
-        KERNEL_DEBUG(VESA_DERIVER_DEBUG_ENABLED,
+        KERNEL_DEBUG(VESA_DRIVER_DEBUG_ENABLED,
                      MODULE_NAME,
                      "VESA mode 0x%X is not supported",
                      pModeInfo->modeId);
@@ -1040,7 +1040,7 @@ static E_Return _GetVESAModesInformation(void)
     }
     else
     {
-      KERNEL_DEBUG(VESA_DERIVER_DEBUG_ENABLED,
+      KERNEL_DEBUG(VESA_DRIVER_DEBUG_ENABLED,
                  MODULE_NAME,
                  "VESA BIOS call failed with error code: 0x%X",
                  biosRegs.ax);
@@ -1165,7 +1165,7 @@ static E_Return _SetVESAMode(const uint16_t kWidth,
 
             SPINLOCK_INIT(sController.bufferLock);
 
-            KERNEL_DEBUG(VESA_DERIVER_DEBUG_ENABLED,
+            KERNEL_DEBUG(VESA_DRIVER_DEBUG_ENABLED,
                         MODULE_NAME,
                         "VESA mode set to: %dx%d@%dHz %dbpp",
                         kWidth,
@@ -1186,7 +1186,7 @@ static E_Return _SetVESAMode(const uint16_t kWidth,
         }
         else
         {
-          KERNEL_DEBUG(VESA_DERIVER_DEBUG_ENABLED,
+          KERNEL_DEBUG(VESA_DRIVER_DEBUG_ENABLED,
                        MODULE_NAME,
                        "Failed to map framebuffer at 0x%X with size 0x%X",
                        sController.framebufferAddr,
@@ -1195,7 +1195,7 @@ static E_Return _SetVESAMode(const uint16_t kWidth,
       }
       else
       {
-        KERNEL_DEBUG(VESA_DERIVER_DEBUG_ENABLED,
+        KERNEL_DEBUG(VESA_DRIVER_DEBUG_ENABLED,
                      MODULE_NAME,
                      "VESA BIOS call failed with error code: 0x%X",
                      biosRegs.ax);
@@ -1211,7 +1211,7 @@ static E_Return _SetVESAMode(const uint16_t kWidth,
 
   if (pModeInfo == NULL)
   {
-    KERNEL_DEBUG(VESA_DERIVER_DEBUG_ENABLED,
+    KERNEL_DEBUG(VESA_DRIVER_DEBUG_ENABLED,
                  MODULE_NAME,
                  "VESA mode %dx%d@%dHz %dbpp not found",
                  kWidth,
@@ -1229,7 +1229,7 @@ static E_Return _SetVESAMode(const uint16_t kWidth,
 static E_Return _CreateDisplayThread(void)
 {
   E_Return   retVal;
-  const char threadName[THREAD_NAME_MAX_LENGTH] = "VESA-Display\0";
+  const char threadName[THREAD_NAME_MAX_LENGTH] = "VESA-Display";
   S_CPUMask  cpuMask;
   uint32_t   i;
 
@@ -1271,11 +1271,11 @@ static E_Return _Attach(void)
     pkCPUFlags = CPUIDGetFlags();
     if (pkCPUFlags != NULL)
     {
-      if(pkCPUFlags->avx == true && pkCPUFlags->osxsave == true)
+      if (pkCPUFlags->avx == true && pkCPUFlags->osxsave == true)
       {
         sController.memoryCapabilities = MEMORY_AVX_SUPPORTED;
       }
-      else if(pkCPUFlags->erms == true)
+      else if (pkCPUFlags->erms == true)
       {
         sController.memoryCapabilities = MEMORY_ERMS_SUPPORTED;
       }
@@ -1504,9 +1504,9 @@ static inline void _PrintChar(const uint32_t kLine,
   y = kLine * VESA_TEXT_CHAR_HEIGHT;
 
   pGlyph = sVesaFontBitmap + (kCharacter - 31) * 16;
-  for(cy = 0; cy < VESA_TEXT_CHAR_HEIGHT; ++cy)
+  for (cy = 0; cy < VESA_TEXT_CHAR_HEIGHT; ++cy)
   {
-    for(cx = 0; cx < VESA_TEXT_CHAR_WIDTH; ++cx)
+    for (cx = 0; cx < VESA_TEXT_CHAR_WIDTH; ++cx)
     {
       glyphLine[VESA_TEXT_CHAR_WIDTH - cx - 1] = (pGlyph[cy] & (1 << cx)) ?
                       skVGAColorTable[sController.screenScheme.foreground] :

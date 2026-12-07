@@ -313,8 +313,21 @@ void TestFrameworkInit(void)
 
 void TestFrameworkEnd(void)
 {
-  uint32_t    i;
-  S_TestItem* pTestCursor;
+  uint32_t        i;
+  S_TestItem*     pTestCursor;
+  uint32_t        intState;
+  S_IPIParameters params;
+
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+
+  params.function = IPI_FUNC_PANIC;
+
+  CPUSendIPI(CPU_IPI_BROADCAST_TO_OTHER, &params);
+
+  for (i = 0; i < 100000; ++i)
+  {
+    CPUPause();
+  }
 
   /* Print output header */
   KPrintf("\n#-------- TESTING SECTION START --------#\n");
@@ -360,6 +373,8 @@ void TestFrameworkEnd(void)
     CPUInterruptDisable();
     CPUHalt();
   }
+
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
 }
 
 void TestFrameworkAssertUint(const uint32_t kTestId,

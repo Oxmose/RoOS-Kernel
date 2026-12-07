@@ -499,6 +499,8 @@ void KernelPanic(const uint32_t kErrorCode,
   const S_VirtualCPU* kpVCPU;
   S_VirtualCPU        buildVCPU;
   S_IPIParameters     ipiParams;
+  S_KernelThread*     pThread;
+  S_KernelProcess*    pProcess;
 
   if (kIsProcess == false)
   {
@@ -537,6 +539,10 @@ void KernelPanic(const uint32_t kErrorCode,
 
     /* Print panic information */
     _PanicPrintf("\n                              ==== Information ====\n");
+    pThread = GetCurrentThread();
+    pProcess = GetCurrentProcess();
+
+    _PanicPrintf("Thread %s | Process %s\n", pThread->pName, pProcess->pName);
     if (skpPanicFile != NULL)
     {
       _PanicPrintf("%s at line %d\n", skpPanicFile, sPanicLine);
