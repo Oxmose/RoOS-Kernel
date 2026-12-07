@@ -50,8 +50,10 @@ global AtomicIncrement32
 global AtomicDecrement32
 global AtomicOr32
 global AtomicExchange32
+global AtomicLoad32
 global CPUMemoryFenceRelease
 global CPUMemoryFenceAcquire
+global CPUGetFirstBitToOne
 
 ;-------------------------------------------------------------------------------
 ; EXPORTED DATA
@@ -150,6 +152,17 @@ AtomicExchange32:
   ret
 
 ;-------------------------------------------------------------------------------
+; 32 Bits atomic load
+;
+; Param:
+;     Input: rdi: T_U32Atomic value to exchange
+; Return:
+;     Output: rax: atomic loaded value
+AtomicLoad32:
+  mov  eax, [rdi]
+  ret
+
+;-------------------------------------------------------------------------------
 ; CPU Memory acquire fence
 ;
 ; Param:
@@ -165,6 +178,20 @@ CPUMemoryFenceAcquire:
 ;     None
 CPUMemoryFenceRelease:
   mfence
+  ret
+
+;-------------------------------------------------------------------------------
+; CPU Get first bit to one
+;
+; Param:
+;     rdi: Input value to scan for the first bit set to one
+; Return:
+;     rax: Index of the first bit set to one (0-based).
+;          If input is zero, returns 64.
+CPUGetFirstBitToOne:
+  bsf  rax, rdi
+  mov  edx, 64
+  cmovz eax, edx
   ret
 
 ;-------------------------------------------------------------------------------

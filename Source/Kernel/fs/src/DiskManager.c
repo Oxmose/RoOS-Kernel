@@ -1031,7 +1031,7 @@ static E_Return _DetectAndAttachGPTPartitions(S_DiskDevice* pDevice)
                               (uint8_t*)&pGPTHeader.reserved1 -
                               (uint8_t*)&pGPTHeader);
         crc32Val = _GPTCrcEnd(crc32Val);
-        if(crc32Val == savedCrc &&
+        if (crc32Val == savedCrc &&
            pGPTHeader.partitionArrayEntrySize >= 128 &&
            pGPTHeader.partitionCount <= 1024)
         {
@@ -1160,7 +1160,7 @@ static inline uint32_t _GPTCrcAdd(uint32_t       oldCrcValue,
                                   const size_t   kSize)
 {
   size_t i;
-  for(i = 0; i < kSize; ++i)
+  for (i = 0; i < kSize; ++i)
   {
       oldCrcValue = skCrc32Table[(oldCrcValue ^ *(kpBuffer + i)) & 0xFF] ^
                     (oldCrcValue >> 8);

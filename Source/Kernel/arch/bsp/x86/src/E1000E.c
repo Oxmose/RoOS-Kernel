@@ -22,6 +22,8 @@
  ******************************************************************************/
 /* Included headers */
 #include <CPU.h>
+#include <UDP.h>
+#include <IPv4.h>
 #include <IOCTL.h>
 #include <Panic.h>
 #include <errno.h>
@@ -34,6 +36,7 @@
 #include <CtrlBlock.h>
 #include <VirtualFS.h>
 #include <Scheduler.h>
+#include <NetBuffer.h>
 #include <PCIExpress.h>
 #include <NetManager.h>
 #include <KernelHeap.h>
@@ -838,7 +841,7 @@
 /** @brief Default auto-negotiation mask */
 #define E1000E_AUTONEG_MASK 0x002F
 /** @brief Default interrupt throttle value */
-#define E1000E_INT_THROTTLE_INIT 4000
+#define E1000E_INT_THROTTLE_INIT 1000
 /** @brief Default RX interrupt delay value */
 #define E1000E_RX_INT_DELAY_INIT 0
 /** @brief Default TX interrupt delay value */
@@ -854,7 +857,7 @@
 /** @brief Default receive buffer count */
 #define E1000E_RX_BUFFER_COUNT 256
 /** @brief Default transmit buffer count */
-#define E1000E_TX_BUFFER_COUNT 256
+#define E1000E_TX_BUFFER_COUNT 1024
 /** @brief Default unicast promiscuous mode */
 #define E1000E_ENABLE_UNICAST_PROMISCUOUS_INIT true
 /** @brief Default multicast promiscuous mode */
@@ -1154,6 +1157,22 @@
 /** @brief Transmit Descriptor Command: Interrupt Delay Enabl */
 #define E1000E_TX_CMD_IDE (1U << 7)
 
+/** @brief Transmit Descriptor Context Command: TCP */
+#define E1000E_TX_TUCMD_TCP (1U << 0)
+/** @brief Transmit Descriptor Context Command: IP */
+#define E1000E_TX_TUCMD_IP (1U << 1)
+/** @brief Transmit Descriptor Context Command: TCP segmentation enable */
+#define E1000E_TX_TUCMD_TSE (1U << 2)
+/** @brief Transmit Descriptor Context Command: Report Status */
+#define E1000E_TX_TUCMD_RS (1U << 3)
+/** @brief Transmit Descriptor Context Command: Descriptor Extension*/
+#define E1000E_TX_TUCMD_DEXT (1U << 5)
+/** @brief Transmit Descriptor Context Command: SANP */
+#define E1000E_TX_TUCMD_SNAP (1U << 6)
+/** @brief Transmit Descriptor Context Command: Interrupt Delay Enable */
+#define E1000E_TX_TUCMD_IDE (1U << 7)
+
+
 /* --- Interrupt Control Registers --- */
 /** @brief Interrupt Control Register: Transmit Descriptor Written Back */
 #define E1000E_ICR_TXDW (1U << 0)
@@ -1235,7 +1254,7 @@
 #define E1000E_AUTONEG_MASK_OFF 0x00
 
 /** @brief Maximum number per batch to clean TX descriptors */
-#define E1000E_TX_CLEAN_BUDGET 32
+#define E1000E_TX_CLEAN_BUDGET 128
 /** @brief Maximum number of times to poll the device */
 #define E1000E_POLL_MAX_BUDGET 64
 
@@ -1243,11 +1262,45 @@
 /** @brief Transmit Descriptor Status: Descriptor Done */
 #define E1000E_TXD_STAT_DD (1U << 0)
 
+/* --- Extended TX Context & Data Descriptor Constants --- */
+/** @brief Transmit Descriptor Type: Context */
+#define E1000E_TX_DTYP_CONTEXT (0x0U)
+/** @brief Transmit Descriptor Type: Data */
+#define E1000E_TX_DTYP_DATA    (0x1U)
+
+/* --- Transmit Descriptor Popts Bits --- */
+/** @brief Transmit Descriptor Popts: Insert IPv4 Checksum */
+#define E1000E_TX_POPTS_IXSM   (1U << 0)
+/** @brief Transmit Descriptor Popts: Insert TCP/UDP Checksum */
+#define E1000E_TX_POPTS_TXSM   (1U << 1)
+
 /* --- Receive Descriptor Status Bits --- */
 /** @brief Receive Descriptor Status: Descriptor Done */
 #define E1000E_RXD_STAT_DD (1U << 0)
 /** @brief Receive Descriptor Status: End of Packet */
 #define E1000E_RXD_STAT_EOP (1U << 1)
+/** @brief Receive Descriptor Status: UDP Checksum Calculated */
+#define E1000E_RXD_STAT_UDPCS (1U << 4)
+/** @brief Receive Descriptor Status: TCP Checksum Calculated */
+#define E1000E_RXD_STAT_TCPCS (1U << 5)
+/** @brief Receive Descriptor Status: IP Checksum Calculated */
+#define E1000E_RXD_STAT_IPCS  (1U << 6)
+
+/* --- Receive Descriptor Error Bits --- */
+/** @brief Receive Descriptor Error: CRC Error */
+#define E1000E_RXD_ERR_CE (1U << 0)
+/** @brief Receive Descriptor Error: Symbol Error */
+#define E1000E_RXD_ERR_SE (1U << 1)
+/** @brief Receive Descriptor Error: Sequence Error */
+#define E1000E_RXD_ERR_SEQ (1U << 2)
+/** @brief Receive Descriptor Error: Carrier Extension Error */
+#define E1000E_RXD_ERR_CXE (1U << 4)
+/** @brief Receive Descriptor Error: TCP/UDP Checksum Error */
+#define E1000E_RXD_ERR_TCPE (1U << 5)
+/** @brief Receive Descriptor Error: IP Checksum Error */
+#define E1000E_RXD_ERR_IPE (1U << 6)
+/** @brief Receive Descriptor Error: Rx Data Error */
+#define E1000E_RXD_ERR_RXE (1U << 7)
 
 /* --- Interrupt Vector Assignment Registers --- */
 /** @brief Interrupt Vector Assignment Register: RX Queue 0 Enable */
@@ -1367,6 +1420,46 @@ typedef struct
   uint16_t special;
 } __attribute__((packed)) S_TXBufferDescriptor;
 
+/** @brief E1000E TCP/IP Checksum Context Descriptor. */
+typedef struct
+{
+  /** @brief The IP Checksum Start field. */
+  uint8_t ipcss;
+  /** @brief The IP Checksum Offset field. */
+  uint8_t ipcso;
+  /** @brief The IP Checksum Ending field. */
+  uint16_t ipcse;
+  /** @brief The TCP/UDP Checksum Start field. */
+  uint8_t tucss;
+  /** @brief The TCP/UDP Checksum Offset field. */
+  uint8_t tucso;
+  /** @brief The TCP/UDP Checksum Ending field. */
+  uint16_t tucse;
+  /** @brief The command and length field. */
+  uint32_t cmdAndLen;
+  /** @brief The status field. */
+  uint8_t status;
+  /** @brief The header length field. */
+  uint8_t hdrlen;
+  /** @brief The maximum segment size field. */
+  uint16_t mss;
+} __attribute__((packed)) S_TXContextDescriptor;
+
+/** @brief E1000E Extended TX Data Descriptor. */
+typedef struct
+{
+  /** @brief The address of the transmit buffer. */
+  uint64_t bufferAddress;
+  /** @brief The command and length field. */
+  uint32_t cmdAndLen;
+  /** @brief The status field. */
+  uint8_t status;
+  /** @brief The packet options field. */
+  uint8_t popts;
+  /** @brief The special field. */
+  uint16_t special;
+} __attribute__((packed)) S_TXExtDataDescriptor;
+
 /** @brief E1000E Buffer Descriptor Structure */
 typedef struct
 {
@@ -1375,15 +1468,6 @@ typedef struct
   /** @brief The virtual address of the buffer. */
   void* virtAddr;
 } S_E1000EBufferDescriptor;
-
-/** @brief E1000E TX Buffer Metadata Structure */
-typedef struct
-{
-  /** @brief The virtual address of the TX buffer. */
-  uintptr_t virtAddr;
-  /** @brief The length of the TX buffer. */
-  size_t length;
-} S_E1000ETXBufferMetadata;
 
 /** @brief The E1000E driver structure. */
 typedef struct S_E1000EDriver
@@ -1401,8 +1485,6 @@ typedef struct S_E1000EDriver
   /** @brief The size of the device's BAR. */
   size_t barSize;
 
-  /** @brief The MAC address of the device. */
-  uint64_t macAddress;
   /** @brief The PHY address of the device. */
   uint8_t phyAddress;
 
@@ -1420,7 +1502,7 @@ typedef struct S_E1000EDriver
   /** @brief The TX descriptor ring address. */
   S_TXBufferDescriptor* pTXDescriptorRing;
   /** @brief The addresses of the TX descriptors in use. */
-  S_E1000ETXBufferMetadata* pTXDescriptorMeta;
+  S_NetBuffer** pTXDescriptorMeta;
   /** @brief The TX descriptor memory size (ring + addresses). */
   size_t txDescriptorMemorySize;
   /** @brief The index of the next TX descriptor to use. */
@@ -1513,6 +1595,20 @@ typedef struct S_E1000EDriver
   uint32_t cachedICR;
   /** @brief The core that will handle the interrupts for this driver. */
   uint32_t handlerCore;
+
+  /** @brief True if the cached TX checksum context is valid. */
+  bool    txCtxValid;
+  /** @brief The cached TX checksum context values. */
+  uint8_t txCtxIpcss;
+  /** @brief The cached TX checksum context values. */
+  uint8_t txCtxIpcso;
+  /** @brief The cached TX checksum context values. */
+  uint8_t txCtxTucss;
+  /** @brief The cached TX checksum context values. */
+  uint8_t txCtxTucso;
+
+  /** @brief True if the RX drop until EOP is enabled. */
+  bool rxDropUntilEOP;
 
   /** @brief The next E1000E driver in the linked list. */
   struct S_E1000EDriver* pNext;
@@ -1974,7 +2070,6 @@ static E_Return _WaitForTransactionCompletion(S_E1000EDriver* pDriver);
  *
  * @param[in] pDevice The network device instance.
  * @param[in] kpBuffer The buffer containing the packet data to transmit.
- * @param[in] kSize The size of the packet data in bytes.
  * @param[in] kIsLastOfBurst Whether this is the last packet of a burst.
  * @param[in] kIsBlocking Whether the upper stack level will block until the
  * transmission ready to be sent.
@@ -1982,8 +2077,7 @@ static E_Return _WaitForTransactionCompletion(S_E1000EDriver* pDriver);
  * @return The number of bytes transmitted or an error code.
  */
 static ssize_t _TransmitPacket(struct S_NetworkDevice* pDevice,
-                               const void*             kpBuffer,
-                               const size_t            kSize,
+                               S_NetBuffer*            kpBuffer,
                                const bool              kIsLastOfBurst,
                                const bool              kIsBlocking);
 
@@ -2191,6 +2285,24 @@ static ssize_t _IOControlSetAutoNeg(S_E1000EDriver* pDriver);
  * failure.
  */
 static ssize_t _IOControlForceSpeedDuplex(S_E1000EDriver* pDriver, void* pArg);
+
+/**
+ * @brief Reclaims the TX descriptors that have been completed.
+ *
+ * @details Reclaims the TX descriptors that have been completed by the E1000E
+ * device. This function checks the status of the TX descriptors and frees up
+ * any resources associated with completed transmissions.
+ *
+ * @param[in] pDriver The E1000E driver instance.
+ * @param[out] pOutFreeBuffers Pointer to an array where freed buffers will be
+ * stored.
+ * @param[in] kMaxBuffers The maximum number of buffers to reclaim.
+ *
+ * @return The number of buffers reclaimed.
+ */
+static uint32_t _ReclaimTXDescriptorsLocked(S_E1000EDriver* pDriver,
+                                            S_NetBuffer**   pOutFreeBuffers,
+                                            const uint32_t  kMaxBuffers);
 
 /*******************************************************************************
  * GLOBAL VARIABLES
@@ -2581,7 +2693,9 @@ static E_Return _Attach(S_PCIDevice* pDevice)
                                             function,
                                             pE1000EDriver,
                                             &pE1000EDriver->networkDevice,
-                                            pE1000EDriver->handlerCore);
+                                            pE1000EDriver->handlerCore,
+                                            true,
+                                            pE1000EDriver->enableXSumRx);
             if (err == NO_ERROR)
             {
               KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
@@ -2878,11 +2992,11 @@ static void _LoadDefaultDevice(S_E1000EDriver* pDriver)
   macAddress |= ((uint64_t)(registerVal & 0xFFFF) << 32);
   if (registerVal & E1000E_RAH_VALID)
   {
-    pDriver->macAddress = macAddress;
+    pDriver->networkDevice.macAddress = macAddress;
   }
   else
   {
-    pDriver->macAddress = 0;
+    pDriver->networkDevice.macAddress = 0;
     KERNEL_ERROR("E1000E device %04X:%04X:%04X failed to read MAC address from"
                  " registers\n",
                  pDriver->pPCIDevice->bus,
@@ -2942,12 +3056,12 @@ static E_Return _DetectDevice(S_PCIDevice* pDevice, S_E1000EDriver* pDriver)
                     pDriver->pPCIDevice->bus,
                     pDriver->pPCIDevice->slot,
                     pDriver->pPCIDevice->function,
-                    (uint8_t)(pDriver->macAddress & 0xFF),
-                    (uint8_t)((pDriver->macAddress >> 8) & 0xFF),
-                    (uint8_t)((pDriver->macAddress >> 16) & 0xFF),
-                    (uint8_t)((pDriver->macAddress >> 24) & 0xFF),
-                    (uint8_t)((pDriver->macAddress >> 32) & 0xFF),
-                    (uint8_t)((pDriver->macAddress >> 40) & 0xFF));
+                    (uint8_t)(pDriver->networkDevice.macAddress & 0xFF),
+                    (uint8_t)((pDriver->networkDevice.macAddress >> 8) & 0xFF),
+                    (uint8_t)((pDriver->networkDevice.macAddress >> 16) & 0xFF),
+                    (uint8_t)((pDriver->networkDevice.macAddress >> 24) & 0xFF),
+                    (uint8_t)((pDriver->networkDevice.macAddress >> 32) & 0xFF),
+                    (uint8_t)((pDriver->networkDevice.macAddress >> 40) & 0xFF));
     }
     else
     {
@@ -3014,7 +3128,7 @@ static E_Return _AllocateDeviceResources(S_E1000EDriver* pDriver)
   E_Return retCode;
 
   /* Set the device's MAC address */
-  _SetDeviceMAC(pDriver, pDriver->macAddress);
+  _SetDeviceMAC(pDriver, pDriver->networkDevice.macAddress);
 
   /* Allocate the device RX buffers */
   retCode = _AllocateDeviceRXResources(pDriver);
@@ -3123,7 +3237,7 @@ static E_Return _AllocateDeviceTXResources(S_E1000EDriver* pDriver)
 
   toAllocate = ALIGN_UP(pDriver->txBufferCount *
                         (sizeof(S_TXBufferDescriptor) +
-                         sizeof(S_E1000ETXBufferMetadata)),
+                         sizeof(S_NetBuffer*)),
                         KERNEL_PAGE_SIZE);
 
   /* Allocate the TX buffer descriptor ring */
@@ -4238,12 +4352,10 @@ static E_Return _DevUplinkSafe(S_E1000EDriver* pDriver)
       {
         regValue |= E1000E_RXCSUM_IPOFL  |
                     E1000E_RXCSUM_TUOFL  |
-                    E1000E_RXCSUM_CRCOFL |
-                    E1000E_RXCSUM_IPPCSE |
-                    E1000E_RXCSUM_PCDD   |
-                    0x10;
+                    E1000E_RXCSUM_PCDD;
         _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RXCSUM), regValue);
       }
+      pDriver->txCtxValid = false;
 
       /* Initialize the device's control flow */
       _InitializeControlFlow(pDriver);
@@ -4277,6 +4389,7 @@ static E_Return _DevUplinkSafe(S_E1000EDriver* pDriver)
       _InitializeDeviceRX(pDriver);
       _InitializeDeviceTX(pDriver);
 
+      pDriver->rxDropUntilEOP = false;
       pDriver->isInitialized = true;
 
       KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
@@ -4311,8 +4424,9 @@ static E_Return _DevUplinkSafe(S_E1000EDriver* pDriver)
 
 static E_Return _DevDownlinkSafe(S_E1000EDriver* pDriver)
 {
-  E_Return retCode;
-  uint32_t regValue;
+  E_Return     retCode;
+  uint32_t     regValue;
+  S_NetBuffer* pBuffer;
 
   KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
                MODULE_NAME,
@@ -4390,6 +4504,11 @@ static E_Return _DevDownlinkSafe(S_E1000EDriver* pDriver)
                    pDriver->pPCIDevice->slot,
                    pDriver->pPCIDevice->function);
     }
+
+
+    /* Wake all waiting threads */
+    pBuffer = NetBufferAllocate(&pDriver->networkDevice, 10);
+    NetManagerNotifyTXComplete(pBuffer, false);
   }
   else
   {
@@ -4472,21 +4591,33 @@ static E_Return _WaitForTransactionCompletion(S_E1000EDriver* pDriver)
 }
 
 static ssize_t _TransmitPacket(struct S_NetworkDevice* pDevice,
-                               const void*             kpBuffer,
-                               const size_t            kSize,
+                               S_NetBuffer*            kpBuffer,
                                const bool              kIsLastOfBurst,
                                const bool              kIsBlocking)
 {
-  S_E1000EDriver* pDriver;
-  ssize_t         sentBytes;
-  uintptr_t       physAddr;
-  uint32_t        tailIdx;
-  uint16_t        packetSize;
-  uint8_t         regValue;
-  uint32_t        requiredPackets;
-  uint32_t        availableDescriptors;
-  uint32_t        transmitTicket;
-  bool            forceRS;
+  S_E1000EDriver*        pDriver;
+  ssize_t                sentBytes;
+  S_NetBuffer*           inlineFree[64];
+  uint32_t               inlineCount;
+  uint32_t               k;
+  uintptr_t              physAddr;
+  uint32_t               tailIdx;
+  uint16_t               packetSize;
+  uint8_t                regValue;
+  uint32_t               requiredPackets;
+  uint32_t               availableDescriptors;
+  uint32_t               transmitTicket;
+  bool                   forceRS;
+  bool                   useOffload;
+  bool                   needNewCtx;
+  uint8_t                popts;
+  uint8_t                ipcss;
+  uint8_t                ipcso;
+  uint8_t                tucss;
+  uint8_t                tucso;
+  uint8_t                tucmd;
+  S_TXContextDescriptor* pCtxDesc;
+  S_TXExtDataDescriptor* pExtDesc;
 
   pDriver = (S_E1000EDriver *)pDevice->pDriverData;
 
@@ -4494,7 +4625,57 @@ static ssize_t _TransmitPacket(struct S_NetworkDevice* pDevice,
 
   if (pDriver->isInitialized == true)
   {
+    /* Prepare the checksum offload */
+    needNewCtx = false;
+    if (kpBuffer->checksumFlags != NET_BUFFER_CHECKSUM_NONE)
+    {
+      useOffload = true;
+      if ((kpBuffer->checksumFlags & NET_BUFFER_CHECKSUM_TX_IPV4) != 0)
+      {
+        ipcss = (uint8_t)kpBuffer->ipHeaderOffset;
+        ipcso = (uint8_t)(ipcss + IPV4_HEADER_CHECKSUM_OFFSET);
+      }
+      else
+      {
+        ipcss = 0;
+        ipcso = 0;
+      }
+      if ((kpBuffer->checksumFlags & NET_BUFFER_CHECKSUM_TX_UDP) != 0)
+      {
+        tucss = (uint8_t)kpBuffer->l4HeaderOffset;
+        tucso = (uint8_t)(tucss + UDP_HEADER_CHECKSUM_OFFSET);
+      }
+      else if ((kpBuffer->checksumFlags & NET_BUFFER_CHECKSUM_TX_TCP) != 0)
+      {
+        tucss = (uint8_t)kpBuffer->l4HeaderOffset;
+        tucso = (uint8_t)(tucss + 16U); // TODO: Change with TCP_HEADER_CHECKSUM_OFFSET when TCP is supported
+      }
+      else
+      {
+        tucss = 0;
+        tucso = 0;
+      }
+    }
+    else
+    {
+      useOffload = false;
+    }
+
     SpinlockAcquire(&pDriver->txRingLock);
+
+    /* Check if a new transmit context is needed */
+    if (useOffload == true)
+    {
+      if (pDriver->txCtxValid == false ||
+          pDriver->txCtxIpcss != ipcss ||
+          pDriver->txCtxIpcso != ipcso ||
+          pDriver->txCtxTucss != tucss ||
+          pDriver->txCtxTucso != tucso)
+      {
+        needNewCtx = true;
+      }
+    }
+
     sentBytes = 0;
     tailIdx = pDriver->txDescriptorIdx;
     if (tailIdx >= pDriver->txDescriptorCleanIdx)
@@ -4506,8 +4687,39 @@ static ssize_t _TransmitPacket(struct S_NetworkDevice* pDevice,
     {
       availableDescriptors = pDriver->txDescriptorCleanIdx - tailIdx - 1;
     }
-    requiredPackets = (kSize + E1000E_TX_BUFFER_SIZE - 1) /
+    requiredPackets = (kpBuffer->length + E1000E_TX_BUFFER_SIZE - 1) /
                       E1000E_TX_BUFFER_SIZE;
+    if (needNewCtx == true)
+    {
+      ++requiredPackets;
+    }
+
+
+    if (availableDescriptors < requiredPackets)
+    {
+      inlineCount = _ReclaimTXDescriptorsLocked(pDriver, inlineFree, 64U);
+      if (inlineCount > 0)
+      {
+        SpinlockRelease(&pDriver->txRingLock);
+        for (k = 0; k < inlineCount; ++k)
+        {
+          NetManagerNotifyTXComplete(inlineFree[k], true);
+        }
+        SpinlockAcquire(&pDriver->txRingLock);
+
+        /* Recompute tailIdx and availableDescriptors after reclamation */
+        tailIdx = pDriver->txDescriptorIdx;
+        if (tailIdx >= pDriver->txDescriptorCleanIdx)
+        {
+          availableDescriptors = (pDriver->txBufferCount - 1) -
+                                 (tailIdx - pDriver->txDescriptorCleanIdx);
+        }
+        else
+        {
+          availableDescriptors = pDriver->txDescriptorCleanIdx - tailIdx - 1;
+        }
+      }
+    }
 
     if (requiredPackets <= availableDescriptors)
     {
@@ -4520,30 +4732,82 @@ static ssize_t _TransmitPacket(struct S_NetworkDevice* pDevice,
       pDriver->txDescriptorIdx = (tailIdx + requiredPackets) %
                                  pDriver->txBufferCount;
 
+      if (needNewCtx == true)
+      {
+        pDriver->txCtxValid = true;
+        pDriver->txCtxIpcss = ipcss;
+        pDriver->txCtxIpcso = ipcso;
+        pDriver->txCtxTucss = tucss;
+        pDriver->txCtxTucso = tucso;
+      }
+
       /* Get the transmit ticket for this burst */
       transmitTicket = pDriver->txTicket++;
 
       SpinlockRelease(&pDriver->txRingLock);
 
+      /* Emit Context Descriptor if offload parameters changed */
+      if (needNewCtx == true)
+      {
+        tucmd = E1000E_TX_TUCMD_DEXT | E1000E_TX_TUCMD_IDE;
+        if ((kpBuffer->checksumFlags & NET_BUFFER_CHECKSUM_TX_IPV4) != 0)
+        {
+          tucmd |= E1000E_TX_TUCMD_IP;
+        }
+        if ((kpBuffer->checksumFlags & NET_BUFFER_CHECKSUM_TX_TCP) != 0)
+        {
+          tucmd |= E1000E_TX_TUCMD_TCP;
+        }
+
+        pCtxDesc = (S_TXContextDescriptor*)&pDriver->pTXDescriptorRing[tailIdx];
+        pCtxDesc->ipcss     = ipcss;
+        pCtxDesc->ipcso     = ipcso;
+        pCtxDesc->ipcse     = (ipcss > 0) ?
+                              (uint16_t)(ipcss + IPV4_HEADER_MIN_LEN - 1U) : 0;
+        pCtxDesc->tucss     = tucss;
+        pCtxDesc->tucso     = tucso;
+        pCtxDesc->tucse     = 0;
+        pCtxDesc->cmdAndLen = ((uint32_t)tucmd << 24);
+        pCtxDesc->status    = 0;
+        pCtxDesc->hdrlen    = 0;
+        pCtxDesc->mss       = 0;
+
+        pDriver->pTXDescriptorMeta[tailIdx] = NULL;
+        tailIdx = (tailIdx + 1) % pDriver->txBufferCount;
+      }
+
+      popts = 0;
+      if (useOffload == true)
+      {
+        if ((kpBuffer->checksumFlags & NET_BUFFER_CHECKSUM_TX_IPV4) != 0)
+        {
+          popts |= E1000E_TX_POPTS_IXSM;
+        }
+        if ((kpBuffer->checksumFlags &
+            (NET_BUFFER_CHECKSUM_TX_UDP | NET_BUFFER_CHECKSUM_TX_TCP)) != 0)
+        {
+          popts |= E1000E_TX_POPTS_TXSM;
+        }
+      }
+
+
       /* Check if we have enough space in the transmit ring */
-      while ((size_t)sentBytes < kSize)
+      while ((size_t)sentBytes < kpBuffer->length)
       {
         /* Get the buffer address */
         physAddr = (uintptr_t)MemoryMgrGetPhysAddr(
-            (uintptr_t)((uint8_t *)kpBuffer + sentBytes),
+            (uintptr_t)((uint8_t *)kpBuffer->pData + sentBytes),
             NULL,
             NULL);
 
         /* Get the packet size and setup driver */
-        packetSize = MIN(kSize - sentBytes, E1000E_TX_BUFFER_SIZE);
+        packetSize = MIN(kpBuffer->length - sentBytes, E1000E_TX_BUFFER_SIZE);
 
-        /* Send the packet */
-        pDriver->pTXDescriptorRing[tailIdx].bufferAddress = physAddr;
 
         /* Save the metadata for the last packet only */
         sentBytes += packetSize;
         regValue = E1000E_TX_CMD_IDE;
-        if ((size_t)sentBytes == kSize)
+        if ((size_t)sentBytes == kpBuffer->length)
         {
           regValue |= E1000E_TX_CMD_EOP | E1000E_TX_CMD_IFCS;
 
@@ -4553,18 +4817,33 @@ static ssize_t _TransmitPacket(struct S_NetworkDevice* pDevice,
             regValue |= E1000E_TX_CMD_RS;
           }
 
-          pDriver->pTXDescriptorMeta[tailIdx].virtAddr = (uintptr_t)kpBuffer;
-          pDriver->pTXDescriptorMeta[tailIdx].length = kSize;
+          pDriver->pTXDescriptorMeta[tailIdx] = kpBuffer;
         }
         else
         {
-          pDriver->pTXDescriptorMeta[tailIdx].virtAddr = (uintptr_t)NULL;
-          pDriver->pTXDescriptorMeta[tailIdx].length = 0;
+          pDriver->pTXDescriptorMeta[tailIdx] = NULL;
         }
 
-        pDriver->pTXDescriptorRing[tailIdx].length = packetSize;
-        pDriver->pTXDescriptorRing[tailIdx].cmd    = regValue;
-        pDriver->pTXDescriptorRing[tailIdx].status = 0;
+
+        /* Send the packet */
+        if (useOffload == true)
+        {
+          pExtDesc = (S_TXExtDataDescriptor*)&pDriver->pTXDescriptorRing[tailIdx];
+          pExtDesc->bufferAddress = physAddr;
+          pExtDesc->cmdAndLen     = ((uint32_t)packetSize & 0xFFFFF) |
+                                    (E1000E_TX_DTYP_DATA << 20) |
+                                    ((E1000E_TX_CMD_DEXT | regValue) << 24);
+          pExtDesc->status        = 0;
+          pExtDesc->popts         = popts;
+          pExtDesc->special       = 0;
+        }
+        else
+        {
+          pDriver->pTXDescriptorRing[tailIdx].bufferAddress = physAddr;
+          pDriver->pTXDescriptorRing[tailIdx].length        = packetSize;
+          pDriver->pTXDescriptorRing[tailIdx].cmd           = regValue;
+          pDriver->pTXDescriptorRing[tailIdx].status        = 0;
+        }
 
         /* Update the transmit descriptor tail */
         tailIdx = (tailIdx + 1) % pDriver->txBufferCount;
@@ -4584,14 +4863,27 @@ static ssize_t _TransmitPacket(struct S_NetworkDevice* pDevice,
     }
     else
     {
-      if (kIsBlocking == false)
-      {
-        ++pDriver->stats.txDropped;
-      }
-
       SpinlockRelease(&pDriver->txRingLock);
 
-      sentBytes = -EBUSY;
+      /* Check if we will be able to satisfy the request */
+      if (requiredPackets < pDriver->txBufferCount)
+      {
+        if (kIsBlocking == false)
+        {
+          ++pDriver->stats.txDropped;
+        }
+        sentBytes = -EAGAIN;
+      }
+      else
+      {
+        KERNEL_ERROR("E1000E device %04X:%04X:%04X transmit packet size "
+                     "exceeds ring capacity, dropping packet\n",
+                     pDriver->pPCIDevice->bus,
+                     pDriver->pPCIDevice->slot,
+                     pDriver->pPCIDevice->function);
+        ++pDriver->stats.txDropped;
+        sentBytes = -EMSGSIZE;
+      }
     }
   }
   else
@@ -4878,7 +5170,7 @@ static void _CompleteTransmit(S_E1000EDriver* pDriver, bool* pIsMoreToClean)
   uint32_t                 lastDoneIdx;
   uint32_t                 finishedIdx;
   uint32_t                 nextIdx;
-  S_E1000ETXBufferMetadata freeBuffers[E1000E_TX_CLEAN_BUDGET];
+  S_NetBuffer*             freeBuffers[E1000E_TX_CLEAN_BUDGET];
   uint32_t                 freeCount;
   S_KernelThread*          pCurThread;
 
@@ -4935,7 +5227,7 @@ static void _CompleteTransmit(S_E1000EDriver* pDriver, bool* pIsMoreToClean)
           pDriver->pTXDescriptorRing[cleanIdx].status = 0;
 
           /* Release the buffer */
-          if (pDriver->pTXDescriptorMeta[cleanIdx].length != 0)
+          if (pDriver->pTXDescriptorMeta[cleanIdx] != NULL)
           {
             KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
                         MODULE_NAME,
@@ -4944,12 +5236,9 @@ static void _CompleteTransmit(S_E1000EDriver* pDriver, bool* pIsMoreToClean)
                         pDriver->pPCIDevice->bus,
                         pDriver->pPCIDevice->slot,
                         pDriver->pPCIDevice->function,
-                        pDriver->pTXDescriptorMeta[cleanIdx].virtAddr,
-                        pDriver->pTXDescriptorMeta[cleanIdx].length);
-            freeBuffers[freeCount].virtAddr =
-                pDriver->pTXDescriptorMeta[cleanIdx].virtAddr;
-            freeBuffers[freeCount].length =
-                pDriver->pTXDescriptorMeta[cleanIdx].length;
+                        pDriver->pTXDescriptorMeta[cleanIdx],
+                        pDriver->pTXDescriptorMeta[cleanIdx]->length);
+            freeBuffers[freeCount] = pDriver->pTXDescriptorMeta[cleanIdx];
             ++freeCount;
           }
 
@@ -4975,10 +5264,9 @@ static void _CompleteTransmit(S_E1000EDriver* pDriver, bool* pIsMoreToClean)
                   pDriver->pPCIDevice->bus,
                   pDriver->pPCIDevice->slot,
                   pDriver->pPCIDevice->function,
-                  freeBuffers[nextIdx].virtAddr,
-                  freeBuffers[nextIdx].length);
-      NetManagerReleaseTransmitBuffer((void *)freeBuffers[nextIdx].virtAddr,
-                                      freeBuffers[nextIdx].length);
+                  freeBuffers[nextIdx],
+                  freeBuffers[nextIdx]->length);
+      NetManagerNotifyTXComplete(freeBuffers[nextIdx], false);
     }
 
     /* If we haven't cleaned enough buffers, respin */
@@ -5024,6 +5312,8 @@ static void _HandleReceivedPacket(S_E1000EDriver* pDriver)
   uintptr_t              virtAddr;
   uint32_t               pollBudget;
   S_KernelThread*        pCurThread;
+  uint8_t                rxStatus;
+  uint8_t                rxError;
 
   pktIdx = pDriver->rxDescriptorIdx;
   pRXDescRing = pDriver->pRXDescriptorRing;
@@ -5038,6 +5328,9 @@ static void _HandleReceivedPacket(S_E1000EDriver* pDriver)
     while ((pRXDescRing[pktIdx].status & E1000E_RXD_STAT_DD) != 0 &&
            pollBudget < E1000E_POLL_MAX_BUDGET)
     {
+      rxStatus = pRXDescRing[pktIdx].status;
+      rxError = pRXDescRing[pktIdx].errors;
+
       /* Process the received packet */
       KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
                   MODULE_NAME,
@@ -5045,6 +5338,76 @@ static void _HandleReceivedPacket(S_E1000EDriver* pDriver)
                   pDriver->pPCIDevice->bus,
                   pDriver->pPCIDevice->slot,
                   pDriver->pPCIDevice->function);
+
+      /* Check if we should drop the packet */
+      if (pDriver->rxDropUntilEOP == true)
+      {
+        KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
+                    MODULE_NAME,
+                    "E1000E device %04X:%04X:%04X dropping packet until EOP",
+                    pDriver->pPCIDevice->bus,
+                    pDriver->pPCIDevice->slot,
+                    pDriver->pPCIDevice->function);
+
+        if ((rxStatus & E1000E_RXD_STAT_EOP) != 0)
+        {
+          pDriver->rxDropUntilEOP = false;
+        }
+
+        /* Drop the packet and recycle it directly */
+        ++pDriver->stats.rxDropped;
+        pRXDescRing[pktIdx].length   = pDriver->bufferSize;
+        pRXDescRing[pktIdx].status   = 0;
+        pRXDescRing[pktIdx].checksum = 0;
+        pRXDescRing[pktIdx].errors   = 0;
+        pktIdx = (pktIdx + 1) % pDriver->rxBufferCount;
+        ++pollBudget;
+
+        continue;
+      }
+
+      /* Check the packet integrity */
+      if (pDriver->networkDevice.supportRxOffload == true)
+      {
+        if (((rxStatus & E1000E_RXD_STAT_IPCS) != 0 &&
+             (rxError & E1000E_RXD_ERR_IPE) != 0) ||
+            ((rxStatus & (E1000E_RXD_STAT_UDPCS | E1000E_RXD_STAT_TCPCS)) != 0 &&
+             (rxError & E1000E_RXD_ERR_TCPE) != 0))
+        {
+          KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
+                      MODULE_NAME,
+                      "E1000E device %04X:%04X:%04X received packet with "
+                      "checksum error, dropping packet",
+                      pDriver->pPCIDevice->bus,
+                      pDriver->pPCIDevice->slot,
+                      pDriver->pPCIDevice->function);
+
+          /* Release the fragment list if it exists */
+          if (pFragmentList != NULL)
+          {
+            NetManagerFreeFragmentList(pFragmentList, &pDriver->networkDevice);
+            pDriver->pRXFragmentList = NULL;
+            pFragmentList = NULL;
+          }
+
+          /* Set to drop the rest of the packets*/
+          if ((rxStatus & E1000E_RXD_STAT_EOP) == 0)
+          {
+            pDriver->rxDropUntilEOP = true;
+          }
+
+          /* Drop the packet and recycle it directly */
+          ++pDriver->stats.rxDropped;
+          pRXDescRing[pktIdx].length   = pDriver->bufferSize;
+          pRXDescRing[pktIdx].status   = 0;
+          pRXDescRing[pktIdx].checksum = 0;
+          pRXDescRing[pktIdx].errors   = 0;
+          pktIdx = (pktIdx + 1) % pDriver->rxBufferCount;
+          ++pollBudget;
+
+          continue;
+        }
+      }
 
       /* Get the packet size and buffer addresses */
       pktSize = pRXDescRing[pktIdx].length;
@@ -5057,9 +5420,11 @@ static void _HandleReceivedPacket(S_E1000EDriver* pDriver)
         pFragmentList = NetManagerAllocateFragmentList();
         if (pFragmentList != NULL)
         {
+          fragmentIdx = 0;
           pFragmentList->pFragments[0].buffer.virtAddr = virtAddr;
           pFragmentList->pFragments[0].buffer.physAddr = physAddr;
           pFragmentList->pFragments[0].size = pktSize;
+          pFragmentList->pFragments[0].checksumFlags = 0;
           pFragmentList->fragmentCount = 1;
 
           pDriver->pRXFragmentList = pFragmentList;
@@ -5079,6 +5444,7 @@ static void _HandleReceivedPacket(S_E1000EDriver* pDriver)
         pFragmentList->pFragments[fragmentIdx].buffer.virtAddr = virtAddr;
         pFragmentList->pFragments[fragmentIdx].buffer.physAddr = physAddr;
         pFragmentList->pFragments[fragmentIdx].size = pktSize;
+        pFragmentList->pFragments[fragmentIdx].checksumFlags = 0;
         ++pFragmentList->fragmentCount;
       }
 
@@ -5086,6 +5452,18 @@ static void _HandleReceivedPacket(S_E1000EDriver* pDriver)
       */
       if (pFragmentList != NULL)
       {
+        /* Manage checksum result propagation */
+        if ((rxStatus & E1000E_RXD_STAT_IPCS) != 0)
+        {
+          pFragmentList->pFragments[fragmentIdx].checksumFlags |=
+              NET_BUFFER_CHECKSUM_RX_IPV4;
+        }
+        if ((rxStatus & (E1000E_RXD_STAT_UDPCS | E1000E_RXD_STAT_TCPCS)) != 0)
+        {
+          pFragmentList->pFragments[fragmentIdx].checksumFlags |=
+              NET_BUFFER_CHECKSUM_RX_L4;
+        }
+
         /* Get a free packet buffer */
         isFreeBufferAvailable = FQueuePop(pDriver->networkDevice.pFreeBufferQueue,
                                           &packetBuffer);
@@ -5137,11 +5515,11 @@ static void _HandleReceivedPacket(S_E1000EDriver* pDriver)
         pRXDescRing[pktIdx].status = 0;
         pRXDescRing[pktIdx].checksum = 0;
         pRXDescRing[pktIdx].errors = 0;
-        KERNEL_ERROR("E1000E device %04X:%04X:%04X no free buffer available,"
-                    " dropping packet\n",
-                    pDriver->pPCIDevice->bus,
-                    pDriver->pPCIDevice->slot,
-                    pDriver->pPCIDevice->function);
+        // KERNEL_ERROR("E1000E device %04X:%04X:%04X no free buffer available,"
+        //             " dropping packet\n",
+        //             pDriver->pPCIDevice->bus,
+        //             pDriver->pPCIDevice->slot,
+        //             pDriver->pPCIDevice->function);
       }
 
       /* Move to the next descriptor */
@@ -5351,7 +5729,7 @@ static ssize_t _IOControlSetMACAddress(S_E1000EDriver* pDriver, void* pArg)
                    "E1000E device failed to lock config mutex\n",
                    internalErr);
 
-      pDriver->macAddress = macAddress;
+      pDriver->networkDevice.macAddress = macAddress;
       _SetDeviceMAC(pDriver, macAddress);
 
       internalErr = KernelMutexUnlock(&pDriver->configLock);
@@ -5393,14 +5771,14 @@ static ssize_t _IOControlGetMACAddress(S_E1000EDriver* pDriver, void* pArg)
 
 
     pMACAddress  = (uint64_t*)pArg;
-    *pMACAddress = pDriver->macAddress;
+    *pMACAddress = pDriver->networkDevice.macAddress & 0x0000FFFFFFFFFFFF;
 
     internalErr = KernelMutexUnlock(&pDriver->configLock);
     E1000E_ASSERT(internalErr == NO_ERROR,
                  "E1000E device failed to unlock config mutex\n",
                  internalErr);
 
-    retCode = sizeof(pDriver->macAddress);
+    retCode = sizeof(pDriver->networkDevice.macAddress);
   }
   else
   {
@@ -5649,6 +6027,66 @@ static ssize_t _IOControlForceSpeedDuplex(S_E1000EDriver* pDriver, void* pArg)
   }
 
   return retCode;
+}
+
+static uint32_t _ReclaimTXDescriptorsLocked(S_E1000EDriver* pDriver,
+                                            S_NetBuffer**   pOutFreeBuffers,
+                                            const uint32_t  kMaxBuffers)
+{
+  uint32_t scanIdx;
+  uint32_t nextIdx;
+  uint32_t cleanIdx;
+  uint32_t lastDoneIdx;
+  uint32_t finishedIdx;
+  uint32_t freeCount;
+
+  freeCount = 0;
+  nextIdx   = pDriver->txDescriptorIdx;
+  cleanIdx  = pDriver->txDescriptorCleanIdx;
+
+  if (cleanIdx != nextIdx)
+  {
+    /* Scan forward to find the furthest completed RS descriptor */
+    scanIdx     = cleanIdx;
+    lastDoneIdx = UINT32_MAX;
+
+    while (scanIdx != nextIdx)
+    {
+      if ((pDriver->pTXDescriptorRing[scanIdx].status & E1000E_TXD_STAT_DD) ==
+          E1000E_TXD_STAT_DD)
+      {
+        lastDoneIdx = scanIdx;
+      }
+      scanIdx = (scanIdx + 1) % pDriver->txBufferCount;
+    }
+
+    /* Everything up through lastDoneIdx is transmitted in FIFO order */
+    if (lastDoneIdx != UINT32_MAX)
+    {
+      while (freeCount < kMaxBuffers)
+      {
+        finishedIdx = cleanIdx;
+        pDriver->pTXDescriptorRing[cleanIdx].status = 0;
+
+        if (pDriver->pTXDescriptorMeta[cleanIdx] != NULL)
+        {
+          pOutFreeBuffers[freeCount] = pDriver->pTXDescriptorMeta[cleanIdx];
+          pDriver->pTXDescriptorMeta[cleanIdx] = NULL;
+          ++freeCount;
+        }
+
+        cleanIdx = (cleanIdx + 1) % pDriver->txBufferCount;
+
+        if (finishedIdx == lastDoneIdx)
+        {
+          break;
+        }
+      }
+      pDriver->txDescriptorCleanIdx = cleanIdx;
+    }
+  }
+
+  return freeCount;
 }
 
 /***************************** DRIVER REGISTRATION ****************************/

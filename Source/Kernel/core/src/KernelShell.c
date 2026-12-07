@@ -23,6 +23,7 @@
  ******************************************************************************/
 /* Included headers */
 #include <CPU.h>
+#include <DNS.h>
 #include <IOCTL.h>
 #include <Panic.h>
 #include <stdint.h>
@@ -40,6 +41,10 @@
 #include <KernelError.h>
 #include <KernelOutput.h>
 #include <TimerManager.h>
+#include <NetBuffer.h>
+#include <ICMP.h>
+#include <UDP.h>
+#include <DHCP.h>
 
 /* Configuration files */
 #include <config.h>
@@ -88,11 +93,16 @@ static void _ShellList(const char* args);
 static void _ShellCat(const char* args);
 static void _ShellMount(const char* args);
 static void _ShellTest(const char* args);
+static void _ShellNetRX(const char* args);
+static void _ShellNetTX(const char* args);
+static void _ShellDHCP(const char* args);
+static void _ShellDNS(const char* args);
 static void _ShellPanic(const char* args);
 static void _ShellSleep(const char* args);
 static void _ShellGetMapping(const char* args);
 static void _ShellDrawTest(const char* args);
 static void _ShellReadDisk(const char* args);
+static void _ShellPing(const char* args);
 static void _ShellSystemShutdown(const char* args);
 static void _ShellExecuteCommand(void);
 static void _ShellGetCommand(void);
@@ -135,12 +145,17 @@ static const S_ShellCommand sCommands[] =
   {"mount", "Mount a device", _ShellMount},
   {"cat", "Cat a file", _ShellCat},
   {"test", "Current dev test for testing purpose", _ShellTest},
+  {"netrx", "Network receive test", _ShellNetRX},
+  {"nettx", "Network transmit test", _ShellNetTX},
   {"panic", "Generates a kernel panic", _ShellPanic},
   {"sleep", "Sleeps for ns time", _ShellSleep},
   {"map", "Get a thread memory mapping", _ShellGetMapping},
   {"draw", "Draw a test pattern", _ShellDrawTest},
   {"rdisk", "Read a disk", _ShellReadDisk},
   {"shutdown", "Shutdown the system", _ShellSystemShutdown},
+  {"dhcp", "Test DHCP functionality", _ShellDHCP},
+  {"dns", "Test DNS functionality", _ShellDNS},
+  {"ping", "Test ICMP ping functionality", _ShellPing},
   {"help", "Display this help", _ShellHelp},
   {NULL, NULL, NULL}
 };
@@ -199,14 +214,16 @@ static void _ReadDisk(const char* pPath)
     KPrintf("Error closing file: %s\n", pPath);
   }
 }
-static uint8_t sPacketBuffer[2048] __attribute__((aligned(64)));
+
+static uint8_t bigPacket[2048];
+
+
 static void _ShellTest(const char* args)
 {
   (void)args;
   int32_t  fd;
   ssize_t  ret;
   uint64_t macAddress;
-  S_NetworkStatistics stats;
   bool     linkStatus;
 
   fd = VFSOpen("/dev/net/enp0s4", O_RDWR, 0);
@@ -242,6 +259,8 @@ static void _ShellTest(const char* args)
     KPrintf("Failed to bring up interface /dev/net/enp0s4\n");
   }
 
+  SleepNs(2000000000, NULL);
+
   ret = VFSIOCTL(fd, VFS_IOCTL_NET_GET_LINK_STATUS, &linkStatus);
   if (ret != 0)
   {
@@ -262,6 +281,32 @@ static void _ShellTest(const char* args)
           (macAddress >> 32) & 0xFF,
           (macAddress >> 40) & 0xFF);
 
+  // for (uint32_t i = 0; i < 5; ++i)
+  // {
+  //   uint64_t addData = TimeGetUptime();
+  //   uint64_t endTime;
+  //   S_NetBuffer* replyBuffer = NULL;
+  //   ssize_t      ret;
+
+  //   KPrintf("Sending ICMP ping at %llu ns\n", addData);
+  //   ret = ICMPPing(NULL, 0x0300A8C0, 0x0200A8C0, 1, i + 1, (uint8_t*)&addData, sizeof(addData), &replyBuffer);
+  //   endTime = TimeGetUptime();
+  //   KPrintf("ICMP Ping result: %zd\n", ret);
+  //   if (replyBuffer != NULL)
+  //   {
+  //     KPrintf("Received ICMP reply with length: %u\n", replyBuffer->length);
+  //     for (uint32_t j = 0; j < replyBuffer->length; ++j)
+  //     {
+  //       KPrintf("%02X ", replyBuffer->pData[j]);
+  //     }
+  //     KPrintf("\n");
+  //     endTime = endTime - *(uint64_t*)(replyBuffer->pData + 4);
+  //     KPrintf("Sent timestamp: %llu ns\n", *(uint64_t*)(replyBuffer->pData + 4));
+  //     KPrintf("Round-trip time: %llu ns\n", endTime);
+  //     NetBufferFree(replyBuffer);
+  //   }
+  // }
+#if 0
   macAddress = 0;
   ret = VFSIOCTL(fd, VFS_IOCTL_NET_SET_MAC_ADDRESS, &macAddress);
   KPrintf("Set MAC Address to: %02X:%02X:%02X:%02X:%02X:%02X, Result: %d\n",
@@ -342,8 +387,7 @@ static void _ShellTest(const char* args)
   for (int i = 0; i < 2; ++i)
   {
     SleepNs(1000000000, NULL);
-    memcpy(sPacketBuffer, "Hello, Network!", 15);
-    ret = VFSWrite(fd, sPacketBuffer, 15);
+    ret = VFSWrite(fd, "Hello, Network!", 15);
     KPrintf("Wrote %d bytes to /dev/net/enp0s4\n", ret);
 
   }
@@ -476,8 +520,279 @@ static void _ShellTest(const char* args)
   // {
   //   KPrintf("Failed to bring down interface /dev/net/enp0s4\n");
   // }
-
+#endif
   KPrintf("Kernel Shell Test Command Executed\n");
+}
+
+static void _ShellNetRX(const char* args)
+{
+  (void)args;
+  S_NetworkDevice* pDevice = IPV4GetRouteDevice(0x0200A8C0);
+  ssize_t ret;
+  T_UDPHandle handle;
+  uint64_t startTime;
+  uint64_t endTime;
+  handle = UDPCreate();
+  ret = UDPBind(handle, pDevice, 0x2900A8C0, 12345);
+  KPrintf("Bound to 0x2900A8C0:12345, ret=%zd\n", ret);
+
+  KPrintf("Starting Receiving UDP packets from 0x0200A8C0:12345\n");
+  uint64_t totalBytesReceived = 0;
+  uint32_t srcIp = 0x0200A8C0;
+  uint16_t srcPort = 12345;
+
+  for (uint32_t i = 0; i < 5000000; ++i)
+  {
+    if (i != 0 &&i % 50000 == 0)
+    {
+      KPrintf("%d%%\n", i / 5000);
+      endTime = TimeGetUptime();
+      KPrintf("Speed: %llu Mbps\n", (1000000000 / ((endTime - startTime) / i)) * 1472 * 8 / 1024 / 1024);
+    }
+    ret = UDPReceiveFrom(handle, (uint8_t*)bigPacket, 1472, &srcIp, &srcPort, true);
+    if (i == 0)
+    {
+      startTime = TimeGetUptime();
+    }
+    totalBytesReceived += ret;
+  }
+  endTime = TimeGetUptime();
+  KPrintf("Received 5000000 UDP packets in %llu ns\n", endTime - startTime);
+  KPrintf("Average time per packet: %llu ns\n", (endTime - startTime) / 5000000);
+  KPrintf("Average speed: %llu Mbps\n", (1000000000 / ((endTime - startTime) / 5000000)) * 1472 * 8 / 1024 / 1024);
+  KPrintf("Total bytes received: %llu\n", totalBytesReceived);
+  KPrintf("Finished receiving UDP packets\n");
+
+  UDPClose(handle);
+}
+
+static void _ShellNetTX(const char* args)
+{
+  (void)args;
+  ssize_t ret;
+  S_NetworkDevice* pDevice = IPV4GetRouteDevice(0x0200A8C0);
+
+  T_UDPHandle handle;
+  uint64_t startTime;
+  uint64_t endTime;
+  handle = UDPCreate();
+  ret = UDPBind(handle, pDevice, 0x0300A8C0, 12345);
+  KPrintf("Bound to 0x0300A8C0:12345, ret=%zd\n", ret);
+
+  KPrintf("Starting Sending UDP packets to 0x0200A8C0:12345\n");
+  startTime = TimeGetUptime();
+  for (uint32_t i = 0; i < 500000; ++i)
+  {
+    if (i % 5000 == 0)
+    {
+      KPrintf("%d%%\n", i / 5000);
+    }
+    ret = UDPSendTo(handle, pDevice, (uint8_t*)bigPacket, 1472, 0x0200A8C0, 12345, true);
+  }
+  endTime = TimeGetUptime();
+  KPrintf("Sent 500000 UDP packets in %llu ns\n", endTime - startTime);
+  KPrintf("Average time per packet: %llu ns\n", (endTime - startTime) / 500000);
+  KPrintf("Average speed: %llu Mbps\n", (1000000000 / ((endTime - startTime) / 500000)) * 1472 * 8 / 1024 / 1024);
+  KPrintf("Finished sending UDP packets\n");
+
+  S_UDPBatchPacket packets[64];
+
+  for (uint32_t i = 0; i < 64; ++i)
+  {
+    packets[i].pBuffer = (uint8_t*)bigPacket;
+    packets[i].toSend = 1472;
+    packets[i].dstIp = 0x0200A8C0;
+    packets[i].dstPort = 12345;
+  }
+  KPrintf("Starting Sending UDP packets to 0x0200A8C0:12345\n");
+  startTime = TimeGetUptime();
+  for (uint32_t i = 0; i < 10000; ++i)
+  {
+    if (i % 100 == 0)
+    {
+      KPrintf("%d%%\n", i / 100);
+    }
+    ret = UDPSendBatchTo(handle, pDevice, packets, 64, true);
+  }
+  endTime = TimeGetUptime();
+  KPrintf("Sent 640000 UDP packets in %llu ns\n", endTime - startTime);
+  KPrintf("Average time per packet: %llu ns\n", (endTime - startTime) / 640000);
+  KPrintf("Average speed: %llu Mbps\n", (1000000000 / ((endTime - startTime) / 640000)) * 1472 * 8 / 1024 / 1024);
+  KPrintf("Finished sending UDP packets\n");
+
+  UDPClose(handle);
+}
+
+static void _ShellDHCP(const char* args)
+{
+  (void)args;
+  int32_t retVal;
+  S_NetworkDevice* pDevice;
+  uint8_t  copyIndex;
+  uint32_t i;
+  size_t   length;
+  uint32_t lastCpy;
+  char     argsVal[1][128];
+
+  KPrintf("Starting DHCP test with args: %s\n", args);
+
+  lastCpy   = 0;
+  copyIndex = 0;
+  length    = strnlen(args, SHELL_INPUT_BUFFER_SIZE);
+  for (i = 0; i < length && copyIndex < 1; ++i)
+  {
+    if (args[i] == ' ')
+    {
+      memcpy(argsVal[copyIndex], args + lastCpy, i - lastCpy);
+      argsVal[copyIndex][i - lastCpy] = 0;
+      ++copyIndex;
+      lastCpy = i + 1;
+    }
+    else if (i == length - 1)
+    {
+      memcpy(argsVal[copyIndex], args + lastCpy, i - lastCpy + 1);
+      argsVal[copyIndex][i - lastCpy + 1] = 0;
+      ++copyIndex;
+      lastCpy = i + 1;
+    }
+  }
+
+  if (copyIndex != 1)
+  {
+    KPrintf("Error: dhcp [start | stop]\n");
+    return;
+  }
+
+  pDevice = NetManagerGetDevice("enp0s4");
+  if (pDevice == NULL)
+  {
+    KPrintf("Error: Network device enp0s4 not found\n");
+    return;
+  }
+
+  if (strcmp(argsVal[0], "start") == 0)
+  {
+    KPrintf("Starting DHCP test on device: %s\n", pDevice->pName);
+    retVal = DHCPAcquireAddress(pDevice, 0);
+    KPrintf("Finished DHCP test on device: %s %d\n", pDevice->pName, retVal);
+    KPrintf("IP Address: %u.%u.%u.%u\n",
+      pDevice->ipv4Address & 0xFF,
+      (pDevice->ipv4Address >> 8) & 0xFF,
+      (pDevice->ipv4Address >> 16) & 0xFF,
+      (pDevice->ipv4Address >> 24) & 0xFF);
+    KPrintf("Subnet Mask: %u.%u.%u.%u\n",
+      pDevice->ipv4Netmask & 0xFF,
+      (pDevice->ipv4Netmask >> 8) & 0xFF,
+      (pDevice->ipv4Netmask >> 16) & 0xFF,
+      (pDevice->ipv4Netmask >> 24) & 0xFF);
+    KPrintf("Gateway: %u.%u.%u.%u\n",
+      pDevice->ipv4Gateway & 0xFF,
+      (pDevice->ipv4Gateway >> 8) & 0xFF,
+      (pDevice->ipv4Gateway >> 16) & 0xFF,
+      (pDevice->ipv4Gateway >> 24) & 0xFF);
+    KPrintf("DNS Server: %u.%u.%u.%u | %u.%u.%u.%u\n",
+      pDevice->ipv4DnsPrimary & 0xFF,
+      (pDevice->ipv4DnsPrimary >> 8) & 0xFF,
+      (pDevice->ipv4DnsPrimary >> 16) & 0xFF,
+      (pDevice->ipv4DnsPrimary >> 24) & 0xFF,
+      pDevice->ipv4DnsSecondary & 0xFF,
+      (pDevice->ipv4DnsSecondary >> 8) & 0xFF,
+      (pDevice->ipv4DnsSecondary >> 16) & 0xFF,
+      (pDevice->ipv4DnsSecondary >> 24) & 0xFF);
+
+  }
+  else if (strcmp(argsVal[0], "stop") == 0)
+  {
+    KPrintf("Stopping DHCP client\n");
+    retVal = DHCPRelease(pDevice);
+    if (retVal != NO_ERROR)
+    {
+      KPrintf("Failed to stop DHCP client: %d\n", retVal);
+      return;
+    }
+  }
+  else
+  {
+    KPrintf("Error: dhcp [start | stop]\n");
+    return;
+  }
+}
+
+static void _ShellDNS(const char* args)
+{
+  (void)args;
+  int32_t retVal;
+  S_NetworkDevice* pDevice;
+  uint8_t  copyIndex;
+  uint32_t i;
+  size_t   length;
+  uint32_t lastCpy;
+  char     argsVal[1][128];
+  uint8_t  ip[16];
+
+  KPrintf("Starting DNS test with args: %s\n", args);
+
+  lastCpy   = 0;
+  copyIndex = 0;
+  length    = strnlen(args, SHELL_INPUT_BUFFER_SIZE);
+  for (i = 0; i < length && copyIndex < 1; ++i)
+  {
+    if (args[i] == ' ')
+    {
+      memcpy(argsVal[copyIndex], args + lastCpy, i - lastCpy);
+      argsVal[copyIndex][i - lastCpy] = 0;
+      ++copyIndex;
+      lastCpy = i + 1;
+    }
+    else if (i == length - 1)
+    {
+      memcpy(argsVal[copyIndex], args + lastCpy, i - lastCpy + 1);
+      argsVal[copyIndex][i - lastCpy + 1] = 0;
+      ++copyIndex;
+      lastCpy = i + 1;
+    }
+  }
+
+  if (copyIndex != 1)
+  {
+    KPrintf("Error: dns [flush | hostname]\n");
+    return;
+  }
+
+  pDevice = NetManagerGetDevice("enp0s4");
+  if (pDevice == NULL)
+  {
+    KPrintf("Error: Network device enp0s4 not found\n");
+    return;
+  }
+
+  if (strcmp(argsVal[0], "flush") == 0)
+  {
+    KPrintf("Flushing DNS cache\n");
+    DNSFlushCache();
+  }
+  else
+  {
+    KPrintf("Resolving DNS for hostname: %s\n", argsVal[0]);
+    retVal = DNSResolve(argsVal[0], (uint32_t*)ip);
+    if (retVal != NO_ERROR)
+    {
+      KPrintf("Failed to resolve DNS for hostname: %s, error: %d\n", argsVal[0], retVal);
+      return;
+    }
+    KPrintf("Resolved DNS for hostname: %s to IP: %u.%u.%u.%u\n",
+            argsVal[0],
+            ip[0], ip[1], ip[2], ip[3]);
+    retVal = DNSResolveIPv6(argsVal[0], ip);
+    if (retVal != NO_ERROR)
+    {
+      KPrintf("Failed to resolve DNS for hostname: %s, error: %d\n", argsVal[0], retVal);
+      return;
+    }
+    KPrintf("Resolved DNS for hostname: %s to IPV6: %02X:%02X:%02X:%02X:%02X:%02X:%02X:%02X\n",
+            argsVal[0],
+            ip[0], ip[1], ip[2], ip[3], ip[4], ip[5], ip[6], ip[7]);
+  }
 }
 
 static void _ShellReadDisk(const char* args)
@@ -806,7 +1121,7 @@ static void _ShellDrawTest(const char* args)
   (void)args;
 
   lineArgs.color = 0xFF3300FF;
-  for(i = 0; i < 20; ++i)
+  for (i = 0; i < 20; ++i)
   {
     rectArgs.height = 768;
     rectArgs.width = 24;
@@ -815,7 +1130,7 @@ static void _ShellDrawTest(const char* args)
     rectArgs.color = 0x00000000;
     //VFSIOCTL(graphicCardFd, VFS_IOCTL_GRAPH_DRAWRECT, &rectArgs);
     (void)rectArgs;
-    for(x = 0; x < 768; ++x)
+    for (x = 0; x < 768; ++x)
     {
       lineArgs.x = 500;
       lineArgs.y = x;
@@ -973,9 +1288,9 @@ void KernelShellInit(void)
    */
   error = CreateThread(&pShellThread,
                        true,
-                       10,
+                       0,
                        name,
-                       0x1000,
+                       0x2000,
                        cpuMask,
                        _ShellEntry,
                        NULL,
@@ -984,6 +1299,190 @@ void KernelShellInit(void)
   {
     KERNEL_ERROR("Failed to create kernel shell thread. Error: %d\n", error);
   }
+}
+
+/* TODO: Kept for future implementation */
+typedef struct
+{
+  uint32_t count;
+  uint64_t intervalNs;
+  size_t   size;
+  uint32_t ttl;
+  uint64_t timeout;
+  const char* target;
+} S_PingParams;
+
+static int32_t _PingParamsParse(const char args[14][128], const uint32_t argCount, S_PingParams* pingParams)
+{
+  uint32_t i;
+
+  for (i = 0; i < argCount; ++i)
+  {
+    if (strcmp(args[i], "-c") == 0 && i + 1 < argCount)
+    {
+      pingParams->count = strtoul(args[i + 1], NULL, 10);
+      ++i;
+    }
+    else if (strcmp(args[i], "-i") == 0 && i + 1 < argCount)
+    {
+      pingParams->intervalNs = strtoul(args[i + 1], NULL, 10) * 1000000;
+      ++i;
+    }
+    else if (strcmp(args[i], "-s") == 0 && i + 1 < argCount)
+    {
+      pingParams->size = strtoul(args[i + 1], NULL, 10);
+      ++i;
+    }
+    else if (strcmp(args[i], "-t") == 0 && i + 1 < argCount)
+    {
+      pingParams->ttl = strtoul(args[i + 1], NULL, 10);
+      ++i;
+    }
+    else if (strcmp(args[i], "-W") == 0 && i + 1 < argCount)
+    {
+      pingParams->timeout = strtoul(args[i + 1], NULL, 10) * 1000000;
+      ++i;
+    }
+    else if (args[i][0] != '-' && pingParams->target == NULL)
+    {
+      pingParams->target = args[i];
+    }
+    else
+    {
+      KPrintf("Error: Invalid argument: %s\n", args[i]);
+      return -1; // Invalid argument
+    }
+  }
+
+  return 0;
+}
+
+static void _ShellPing(const char* args)
+{
+  S_PingParams pingParams;
+  char     argsVal[14][128];
+  uint32_t ipV4Resolved;
+  int32_t  retVal;
+  S_NetworkDevice* pDevice;
+  uint64_t addData;
+  uint64_t timeNow;
+  S_NetBuffer* replyBuffer;
+
+  uint32_t i;
+  uint32_t lastCpy   = 0;
+  uint32_t copyIndex = 0;
+  uint32_t length    = strnlen(args, SHELL_INPUT_BUFFER_SIZE);
+
+  pingParams.count = 4;
+  pingParams.intervalNs = 1000000000;
+  pingParams.size = 56;
+  pingParams.ttl = 64;
+  pingParams.timeout = 1000000000;
+  pingParams.target = NULL;
+
+  for (i = 0; i < length && copyIndex < 14; ++i)
+  {
+    if (args[i] == ' ')
+    {
+      memcpy(argsVal[copyIndex], args + lastCpy, i - lastCpy);
+      argsVal[copyIndex][i - lastCpy] = 0;
+      ++copyIndex;
+      lastCpy = i + 1;
+    }
+    else if (i == length - 1)
+    {
+      memcpy(argsVal[copyIndex], args + lastCpy, i - lastCpy + 1);
+      argsVal[copyIndex][i - lastCpy + 1] = 0;
+      ++copyIndex;
+      lastCpy = i + 1;
+    }
+  }
+
+  if (copyIndex == 14 && i < length)
+  {
+    KPrintf("Error: ping <ip_address> -c [count] -i [interval_ms] -s [size] -t [ttl] -W [timeout_ms]\n");
+    return;
+  }
+
+  if (_PingParamsParse(argsVal, copyIndex, &pingParams) != 0)
+  {
+    KPrintf("Error: ping <ip_address> -c [count] -i [interval_ms] -s [size] -t [ttl] -W [timeout_ms]\n");
+    return;
+  }
+
+  if (pingParams.target == NULL)
+  {
+    KPrintf("Error: ping <ip_address> -c [count] -i [interval_ms] -s [size] -t [ttl] -W [timeout_ms]\n");
+    return;
+  }
+
+  retVal = DNSResolve(pingParams.target, &ipV4Resolved);
+  if (retVal != 0)
+  {
+    KPrintf("Failed to resolve DNS for hostname: %s, error: %d\n", pingParams.target, retVal);
+    return;
+  }
+
+  KPrintf("PING %s (%u.%u.%u.%u) with %d bytes of data:\n",
+          pingParams.target,
+          ipV4Resolved & 0xFF,
+          (ipV4Resolved >> 8) & 0xFF,
+          (ipV4Resolved >> 16) & 0xFF,
+          (ipV4Resolved >> 24) & 0xFF,
+          pingParams.size);
+
+  pDevice = IPV4GetRouteDevice(ipV4Resolved);
+  if (pDevice == NULL)
+  {
+    KPrintf("Error: No route to host %s (%u.%u.%u.%u)\n",
+            pingParams.target,
+            ipV4Resolved & 0xFF,
+            (ipV4Resolved >> 8) & 0xFF,
+            (ipV4Resolved >> 16) & 0xFF,
+            (ipV4Resolved >> 24) & 0xFF);
+    return;
+  }
+
+  for (i = 0; i < pingParams.count; ++i)
+  {
+    addData = TimeGetUptime();
+    retVal = ICMPPing(pDevice, pDevice->ipv4Address, ipV4Resolved, 1, i + 1, (uint8_t*)&addData, sizeof(addData), &replyBuffer);
+    timeNow = TimeGetUptime();
+    KPrintf("%u bytes from %s (%u.%u.%u.%u): icmp_seq=%d ttl=%d time=%llu ns\n",
+            pingParams.size,
+            pingParams.target,
+            ipV4Resolved & 0xFF,
+            (ipV4Resolved >> 8) & 0xFF,
+            (ipV4Resolved >> 16) & 0xFF,
+            (ipV4Resolved >> 24) & 0xFF,
+            i + 1,
+            pingParams.ttl,
+            (uint64_t)((timeNow - addData)));
+    SleepNs(pingParams.intervalNs, NULL);
+  }
+
+
+  //   uint64_t endTime;
+  //   S_NetBuffer* replyBuffer = NULL;
+  //   ssize_t      ret;
+
+  //   KPrintf("Sending ICMP ping at %llu ns\n", addData);
+  //   ret = ICMPPing(NULL, 0x0300A8C0, 0x0200A8C0, 1, i + 1, (uint8_t*)&addData, sizeof(addData), &replyBuffer);
+  //   endTime = TimeGetUptime();
+  //   KPrintf("ICMP Ping result: %zd\n", ret);
+  //   if (replyBuffer != NULL)
+  //   {
+  //     KPrintf("Received ICMP reply with length: %u\n", replyBuffer->length);
+  //     for (uint32_t j = 0; j < replyBuffer->length; ++j)
+  //     {
+  //       KPrintf("%02X ", replyBuffer->pData[j]);
+  //     }
+  //     KPrintf("\n");
+  //     endTime = endTime - *(uint64_t*)(replyBuffer->pData + 4);
+  //     KPrintf("Sent timestamp: %llu ns\n", *(uint64_t*)(replyBuffer->pData + 4));
+  //     KPrintf("Round-trip time: %llu ns\n", endTime);
+  //     NetBufferFree(replyBuffer);
+  //   }
 }
 
 /************************************ EOF *************************************/

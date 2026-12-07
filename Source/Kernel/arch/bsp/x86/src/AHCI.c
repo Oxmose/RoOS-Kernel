@@ -2632,7 +2632,7 @@ static void _PerformBIOSHandoff(S_GenericHostControl* pHostControl)
     } while ((status & AHCI_BIOS_HANDOFF_CONTROL_STATUS_BIOS_OWNED) != 0);
 
     /* Check for timeout */
-    if((status & AHCI_BIOS_HANDOFF_CONTROL_STATUS_BIOS_OWNED) != 0)
+    if ((status & AHCI_BIOS_HANDOFF_CONTROL_STATUS_BIOS_OWNED) != 0)
     {
       /* Force clean */
       status &= ~AHCI_BIOS_HANDOFF_CONTROL_STATUS_BIOS_OWNED;
@@ -3073,7 +3073,7 @@ static void _IdentifyAHCIPorts(S_AHCIControler* pDrvCtrl)
       }
       _MMIOWrite32(&pCmdFIS->fisType, cmdValue);
 
-      if(pPortCtrl->type == AHCI_PORT_TYPE_SATAPI)
+      if (pPortCtrl->type == AHCI_PORT_TYPE_SATAPI)
       {
         _MMIOWrite32(&pCmdFIS->lbaLow, 0xA0000000);
         _MMIOWrite32(&pCmdFIS->lbaLowExp, 0);

@@ -1,0 +1,64 @@
+
+Phase 1: Core Link & Network Layer (Milestone: ping Works)
+
+These four modules form the minimum viable stack to answer ARP requests and respond to ICMP Echo (ping) packets from your host.
+1. Packet Buffer / sk_buff / pbuf Abstraction (NetBuffer.c / .h)
+	• What it does: Wraps your S_NetworkFragmentList / S_NetworkPacketBuffer with headroom/tailroom pointer manipulation (PushHeader / PullHeader) so upper layers (UDP/IP/Ethernet) can prepend headers in O(1) time without copying payloads.
+	• Includes: Network byte-order helpers (htons, htonl, ntohs, ntohl) and the standard RFC 1071 Internet Checksum (NetChecksum()).
+============================
+
+2. Ethernet Link Layer (Ethernet.c / .h)
+	• What it does: Parses the 14-byte Ethernet II header (dstMAC, srcMAC, etherType), filters frames not matching the interface MAC or broadcast (FF:FF:FF:FF:FF:FF), and dispatches payloads by EtherType:
+		• 0x0806 → ARP
+		• 0x0800 → IPv4
+	• TX path: Prepends the 14-byte Ethernet header and calls NetManagerTransmit().
+=============================
+
+3. ARP — Address Resolution Protocol (ARP.c / .h)
+	• What it does: Maps 32-bit IPv4 addresses to 48-bit MAC addresses.
+	• Components:
+		• ARP Cache Table: Fixed-size hash/array table with aging timers (REACHABLE, INCOMPLETE, STALE).
+		• Pending Packet Queue: Holds outbound IPv4 packets briefly while waiting for an ARP Reply (who-has), then flushes them once the reply arrives.
+		• Responder: Answers incoming ARP Requests for your interface's IPv4 address immediately.
+
+=============================
+
+4. IPv4 Layer (IPv4.c / .h)
+	• What it does: Validates the 20-byte IPv4 header (version == 4, IHL >= 5, total length, header checksum), checks destination IP (unicast, subnet broadcast, or 255.255.255.255), and dispatches by Protocol number:
+		• 1 → ICMP
+		• 17 → UDP
+		• 6 → TCP
+	• Routing: Simple longest-prefix-match routing table (destIP & netmask == network ? destIP : gatewayIP) to decide whether to ARP for the target host directly or for your default gateway.
+	• (Optional later: IPv4 fragment reassembly if you want to support >1500-byte ICMP/UDP datagrams.)
+
+=============================
+
+5. ICMP — Internet Control Message Protocol (ICMP.c / .h)
+	• What it does: Handles Echo Request (Type 8) by swapping source/destination IPs, changing Type to Echo Reply (Type 0), recomputing the checksum, and sending it back—giving you instant ping verification!
+	• Also handles: Sending Destination Unreachable (Type 3, Code 3 — Port Unreachable) when a UDP packet arrives on a closed port.
+
+=============================
+
+Phase 2: Stateless Transport & Auto-Configuration (Milestone: Automatic IP + Name Resolution)
+
+Once ping is rock-solid, add UDP so your OS can configure itself automatically on any network without hardcoded IPs.
+6. UDP — User Datagram Protocol (UDP.c / .h)
+	• What it does: Parses the 8-byte UDP header (srcPort, dstPort, length, checksum with IPv4 pseudo-header), demultiplexes datagrams to bound sockets/callbacks by dstPort, and prepends UDP headers on TX.
+
+=============================
+
+7. DHCP Client (DHCP.c / .h)
+	• What it does: Runs over UDP (client port 68 → server port 67) using the DISCOVER → OFFER → REQUEST → ACK state machine to automatically obtain your IPv4 address, subnet mask, default gateway, and DNS server IP—plus a periodic lease-renewal timer via NetManagerAddPeriodicTask.
+
+=============================
+
+8. DNS Resolver (DNS.c / .h)
+	• What it does: Sends UDP queries to port 53 (A records) with a small local cache so your OS can resolve hostnames (e.g., example.com) to IPv4 addresses.
+
+Phase 3: Stateful Transport & User-Space Interface (Milestone: HTTP / Sockets)
+
+This is the largest module in any OS network stack; build it last once everything underneath is battle-tested.
+9. TCP — Transmission Control Protocol (TCP.c / .h)
+	• What it does: Implements the RFC 9293 state machine (LISTEN, SYN_SENT, SYN_RECEIVED, ESTABLISHED, FIN_WAIT_1/2, CLOSE_WAIT, TIME_WAIT), sequence/acknowledgment tracking, sliding receive/send windows, retransmission timers (RTO), and congestion control (basic Reno/NewReno).
+10. BSD Socket / VFS Layer (Socket.c / .h)
+	• What it does: Exposes standard POSIX/BSD socket syscalls (socket, bind, listen, accept, connect, send/sendto, recv/recvfrom, close) backed by your kernel's VFS file descriptors and scheduler wait-queues so user-space programs can use the network.

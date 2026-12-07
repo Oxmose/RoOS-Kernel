@@ -1419,7 +1419,14 @@ E_Return CreateThread(S_KernelThread**      ppThread,
       pThread->pThreadNode = KQueueCreateNode(pThread, pCurrentProcess->pHeap);
       if (pThread->pThreadNode != NULL)
       {
-        pThread->kernelStackSize = CPUGetStackSize();
+        if (kIsKernel == true)
+        {
+          pThread->kernelStackSize = kStackSize;
+        }
+        else
+        {
+          pThread->kernelStackSize = CPUGetStackSize();
+        }
         pThread->kernelStackEnd  = MemoryMapStack(pThread->kernelStackSize,
                                                   true,
                                                   pCurrentProcess);

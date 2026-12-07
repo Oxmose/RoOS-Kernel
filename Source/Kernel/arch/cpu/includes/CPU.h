@@ -508,6 +508,20 @@ uint32_t CPUGetId(void);
  */
 void CPUPause(void);
 
+/**
+ * @brief Returns the index of the first bit set to one in a 64-bit value.
+ *
+ * @details Returns the index of the first bit set to one in a 64-bit value.
+ * The index is zero-based, meaning that the least significant bit has an index
+ * of 0. If no bits are set to one, the function returns 64.
+ *
+ * @param[in] kValue The 64-bit value to check.
+ *
+ * @return The index of the first bit set to one is returned, or 64 if no bits
+ * are set.
+ */
+uint32_t CPUGetFirstBitToOne(const uint64_t kValue);
+
 #endif /* #ifndef __CPU_CPU_H_ */
 
 /************************************ EOF *************************************/

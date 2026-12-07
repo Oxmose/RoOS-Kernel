@@ -2259,12 +2259,12 @@ E_Return CPUCreateTLS(S_KernelThread* pThread)
   void*         pTmpData;
   S_UserThread* pUserThread;
 
-  if(pThread->type != THREAD_TYPE_KERNEL)
+  if (pThread->type != THREAD_TYPE_KERNEL)
   {
     /* Compute the memory size with alignement */
     align = MAX(pThread->pProcess->mainTlsAlign, __alignof__(S_UserThread));
     /* We do not support more than a page alignement */
-    if(align <= KERNEL_PAGE_SIZE)
+    if (align <= KERNEL_PAGE_SIZE)
     {
       userDataAlign = ALIGN_UP(pThread->pProcess->mainTlsSize, align);
 
@@ -2274,7 +2274,7 @@ E_Return CPUCreateTLS(S_KernelThread* pThread)
                                          pThread->pProcess->mainTlsMappingFlags,
                                          pThread->pProcess,
                                          &error);
-      if(error == NO_ERROR)
+      if (error == NO_ERROR)
       {
         tlsPhys = MemoryMgrGetPhysAddr((uintptr_t)pThread->pUserThreadData,
                                        pThread->pProcess,
@@ -2287,7 +2287,7 @@ E_Return CPUCreateTLS(S_KernelThread* pThread)
                                    size,
                                    MEMMGR_MAP_KERNEL | MEMMGR_MAP_RW,
                                    &error);
-        if(error == NO_ERROR)
+        if (error == NO_ERROR)
         {
           /*
            * Copy the main TLS, the User linker defines that the data for the TLS
@@ -2361,7 +2361,7 @@ void CPUDestroyTLS(S_KernelThread* pThread)
   uintptr_t tls;
   E_Return  error;
 
-  if(pThread->type != THREAD_TYPE_KERNEL)
+  if (pThread->type != THREAD_TYPE_KERNEL)
   {
     /* Compute the memory size with alignement */
     align = MAX(pThread->pProcess->mainTlsAlign, __alignof__(S_UserThread));

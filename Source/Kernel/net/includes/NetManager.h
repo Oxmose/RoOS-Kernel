@@ -45,6 +45,8 @@
  ******************************************************************************/
 /** @brief Forward declaration of the network device structure. */
 struct S_NetworkDevice;
+/** @brief Forward declaration of the network buffer structure. */
+struct S_NetBuffer;
 
 /**
  * @brief Defines the up link operation for a network device.
@@ -93,11 +95,10 @@ typedef E_Return (*T_NetDownLink)(struct S_NetworkDevice* pDevice);
  * @return The function returns the number of bytes written or a negative
  * value on error.
  */
-typedef ssize_t (*T_NetSend)(struct S_NetworkDevice* pDevice,
-                             const void*             kpBuffer,
-                             const size_t            kSize,
-                             const bool              kIsLastOfBurst,
-                             const bool              kIsBlocking);
+typedef ssize_t (*T_NetSend)(struct S_NetworkDevice*   pDevice,
+                             struct S_NetBuffer*       kpBuffer,
+                             const bool                kIsLastOfBurst,
+                             const bool                kIsBlocking);
 
 /**
  * @brief Defines the control operation for a network device.
@@ -157,6 +158,32 @@ typedef struct S_NetworkDevice
 {
   /** @brief The name of the network device. */
   char pName[NET_MGR_IFACE_NAME_MAX_LENGTH];
+  /** @brief The device MAC address. */
+  uint64_t macAddress;
+  /** @brief The device IPv4 address. */
+  uint32_t ipv4Address;
+  /** @brief The device IPv4 netmask. */
+  uint32_t ipv4Netmask;
+  /** @brief The device IPv4 gateway address. */
+  uint32_t ipv4Gateway;
+  /** @brief The device IPv4 primary DNS address. */
+  uint32_t ipv4DnsPrimary;
+  /** @brief The device IPv4 secondary DNS address. */
+  uint32_t ipv4DnsSecondary;
+  /** @brief The device IPv6 address. */
+  uint8_t ipv6Address[16];
+  /** @brief The device network MTU. */
+  uint32_t netMTU;
+  /** @brief A flag indicating if the device is a loopback device. */
+  bool isLoopback;
+  /** @brief True if the NIC supports hardware RX checksum offload. */
+  bool supportRxOffload;
+  /** @brief True if the NIC supports hardware TX checksum offload. */
+  bool supportTxOffload;
+
+  /** @brief The core allocated for the network device. */
+  uint32_t allocatedCore;
+
   /** @brief The free buffers queue. */
   S_FastQueue* pFreeBufferQueue;
   /** @brief The network device driver data. */
@@ -187,7 +214,12 @@ typedef struct S_NetworkDevice
   size_t reservedBufferCount;
 
   /** @brief A flag indicating if the device has a pending task. */
-  bool hasPendingTask;
+  T_U32Atomic hasPendingTask;
+
+  /** @brief The queue of waiting threads for transmission. */
+  S_KernelQueue* pTxWaitingQueue;
+  /** @brief The spinlock for the transmission queue. */
+  T_Spinlock txLock;
 
   /** @brief The VFS driver for the network device. */
   T_VFSDriver fsDriver;
@@ -200,6 +232,8 @@ typedef struct
   S_NetworkPacketBuffer buffer;
   /** @brief The size of the fragment. */
   uint32_t  size;
+  /** @brief The checksum flags for the fragment. */
+  uint8_t checksumFlags;
 } S_NetworkFragment;
 
 /** @brief A network fragment list structure. */
@@ -403,6 +437,8 @@ E_Return NetManagerReleaseBufferPool(S_NetworkDevice* pDevice);
  * by the function.
  * @param[in] kAllocatedCore The core that will handle the interrupts for this
  * device.
+ * @param[in] kSupportTxOffload Whether the device supports transmit offload.
+ * @param[in] kSupportRxOffload Whether the device supports receive offload.
  *
  * @return The result of the operation.
  */
@@ -416,7 +452,9 @@ E_Return NetManagerRegisterDevice(T_NetUpLink      pUplink,
                                   const uint8_t    kFunction,
                                   void*            pDriverData,
                                   S_NetworkDevice* pDevice,
-                                  const uint32_t   kAllocatedCore);
+                                  const uint32_t   kAllocatedCore,
+                                  const bool       kSupportTxOffload,
+                                  const bool       kSupportRxOffload);
 
 /**
  * @brief Allocate a fragment list for a network packet.
@@ -441,6 +479,19 @@ void NetManagerProcessReceivedPacket(S_NetworkFragmentList* pFragmentList,
                                      S_NetworkDevice*       pDevice);
 
 /**
+ * @brief Notify the network manager of a completed transmission.
+ *
+ * @details This function notifies the network manager that a transmission has
+ * been completed. It frees the associated buffer and can be used to notify
+ * waiting threads.
+ *
+ * @param[in] pBuffer The buffer associated with the completed transmission.
+ * @param[in] kIsLocked Whether the transmit ring lock is already held.
+ */
+void NetManagerNotifyTXComplete(struct S_NetBuffer* pBuffer,
+                                const bool          kIsLocked);
+
+/**
  * @brief Free a fragment list for a network packet.
  *
  * @details This function frees a fragment list for a network packet.
@@ -460,19 +511,6 @@ void NetManagerFreeFragmentList(S_NetworkFragmentList* pFragmentList,
  * @param[in] pDevice The network device associated with the task.
  */
 void NetManagerSubmitTask(S_NetworkDevice* pDevice);
-
-/**
- * @brief Release a transmit buffer back to the network stack.
- *
- * @details This function releases a transmit buffer back to the network stack.
- * It is used to return a buffer that was previously allocated for transmission
- * back to the network stack's buffer pool.
- *
- * @param[in] pBufferAddress The address of the buffer to be released.
- * @param[in] kBufferSize The size of the buffer to be released.
- */
-void NetManagerReleaseTransmitBuffer(void*        pBufferAddress,
-                                     const size_t kBufferSize);
 
 /**
  * @brief Add a periodic task to the kernel network worker manager.
@@ -504,6 +542,66 @@ T_NetManagerTaskHandle NetManagerAddPeriodicTask(T_NetManagerTask task,
  * NetManagerAddPeriodicTask.
  */
 void NetManagerRemovePeriodicTask(T_NetManagerTaskHandle taskHandle);
+
+/**
+ * @brief Transmit a network packet through the specified network device.
+ *
+ * @details This function transmits a network packet through the specified
+ * network device. The packet is represented by a buffer, and the function
+ * handles the transmission process, including any necessary queuing or
+ * resource management.
+ *
+ * @param[in] pBuffer The buffer containing the packet to transmit.
+ * @param[in] kIsLastOfBurst A boolean indicating if this is the last packet of
+ * a burst.
+ * @param[in] kIsBlocking A boolean indicating if the operation will block in
+ * the upper stages of the stack in case of no available resources.
+ *
+ * @return The function returns the number of bytes transmitted or a negative
+ * value on error.
+ */
+ssize_t NetManagerTransmitPacket(struct S_NetBuffer* pBuffer,
+                                 const bool          kIsLastOfBurst,
+                                 const bool          kIsBlocking);
+
+/**
+ * @brief Resolve the outgoing network device for a destination IPv4 address.
+ *
+ * @param[in] kDstIPAddress Destination IPv4 address (network byte order).
+ *
+ * @return Pointer to the matching S_NetworkDevice, or NULL if unreachable.
+ */
+S_NetworkDevice* IPV4GetRouteDevice(const uint32_t kDstIPAddress);
+
+/**
+ * @brief Get a network device by its name.
+ *
+ * @param[in] kpDeviceName The name of the network device to retrieve.
+ *
+ * @return Pointer to the matching S_NetworkDevice, or NULL if not found.
+ */
+S_NetworkDevice* NetManagerGetDevice(const char* kpDeviceName);
+
+/**
+ * @brief Get the list of available DNS server IP addresses.
+ *
+ * @param[out] pCount Pointer to a variable where the number of DNS server IPs
+ * will be stored.
+ *
+ * @return Pointer to an array of DNS server IP addresses in network byte order,
+ * or NULL if no DNS servers are available. The caller is responsible for
+ * releasing the returned array using NetManagerReleaseDNS().
+ */
+uint32_t* NetManagerGetAvailableDNS(uint32_t* pCount);
+
+/**
+ * @brief Release the array of DNS server IP addresses obtained from
+ * NetManagerGetAvailableDNS().
+ *
+ * @param[in] pDnsIps Pointer to the array of DNS server IP addresses to
+ * release.
+ */
+void NetManagerReleaseDNS(uint32_t* pDnsIps);
 
 #endif /* #ifndef __NET_NETMANAGER_H_ */
 

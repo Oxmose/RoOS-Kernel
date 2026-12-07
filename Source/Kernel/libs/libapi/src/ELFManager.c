@@ -853,10 +853,10 @@ static E_Return _LoadELFExec(const int32_t      kFileFd,
           }
 
           /* On error release memory */
-          if(error != NO_ERROR)
+          if (error != NO_ERROR)
           {
             /* Unmap all already mapped data and release the frames */
-            for(toUnmap = 0; toUnmap < mapped; toUnmap += KERNEL_PAGE_SIZE)
+            for (toUnmap = 0; toUnmap < mapped; toUnmap += KERNEL_PAGE_SIZE)
             {
               newFrame = MemoryMgrGetPhysAddr(pProgHeader[i].pVAddr +
                                               toUnmap,
