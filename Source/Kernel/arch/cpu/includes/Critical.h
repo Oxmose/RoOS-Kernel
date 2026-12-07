@@ -173,7 +173,7 @@ uint32_t AtomicIncrement32(T_U32Atomic* pValue);
  *
  * @param[out] pValue The pointer to the value to atomically decrement.
  *
- * @return The value of the atomic before incrementing is returned.
+ * @return The value of the atomic before decrementing is returned.
  */
 uint32_t AtomicDecrement32(T_U32Atomic* pValue);
 
@@ -188,7 +188,7 @@ uint32_t AtomicDecrement32(T_U32Atomic* pValue);
  *
  * @param[in] value The value to perform the OR operation with.
  *
- * @return The value of the atomic before incrementing is returned.
+ * @return The value of the atomic before the OR operation is returned.
  */
 uint32_t AtomicOr32(T_U32Atomic* pValue, uint32_t value);
 
@@ -205,6 +205,18 @@ uint32_t AtomicOr32(T_U32Atomic* pValue, uint32_t value);
  * @return The value of the atomic before exchanging is returned.
  */
 uint32_t AtomicExchange32(T_U32Atomic* pValue, uint32_t newValue);
+
+/**
+ * @brief Atomically loads a value from memory.
+ *
+ * @details Atomically loads a value from memory. This function is safe in
+ * kernel mode.
+ *
+ * @param[in] pValue The pointer to the value to atomically load.
+ *
+ * @return The value of the atomic is returned.
+ */
+uint32_t AtomicLoad32(const T_U32Atomic* pValue);
 
 #endif /* #ifndef __CPU_CRITICAL_H_ */
 

@@ -247,6 +247,62 @@ E_Return KernelSemaphorePost(S_KernelSemaphore* pSemaphore)
   return error;
 }
 
+E_Return KernelSemaphorePostAll(S_KernelSemaphore* pSemaphore)
+{
+  S_KernelQueueNode* pNode;
+  S_KernelThread*    pReleasedThread;
+  E_Return           error;
+  uint32_t           intState;
+
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  SpinlockAcquireISR(&pSemaphore->lock);
+
+  if (pSemaphore->lockState == 0)
+  {
+    do
+    {
+      /* Check if there are waiting threads */
+      pNode = KQueuePop(pSemaphore->pWaitingList);
+      if (pNode != NULL)
+      {
+        /* Get the thread */
+        pReleasedThread = pNode->pData;
+
+        /* Release the thread */
+        SetThreadToReady(pReleasedThread);
+      }
+      else
+      {
+        /* Simply release the semaphore */
+        pSemaphore->lockState = 1;
+      }
+    } while (pSemaphore->pWaitingList->size > 0);
+
+    error = NO_ERROR;
+  }
+  else if (pSemaphore->lockState < SEMAPHORE_MAX_LEVEL)
+  {
+    if ((pSemaphore->flags & KSEMAPHORE_FLAG_BINARY) == KSEMAPHORE_FLAG_BINARY)
+    {
+      pSemaphore->lockState = 1;
+    }
+    else
+    {
+      ++pSemaphore->lockState;
+    }
+    error = NO_ERROR;
+  }
+  else
+  {
+    error = ERR_EXCEEDED_LIMIT;
+  }
+
+  SpinlockReleaseISR(&pSemaphore->lock);
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
+
+  return error;
+}
+
 E_Return KernelSemaphoreTryWait(S_KernelSemaphore* pSemaphore, int32_t* pLockState)
 {
   E_Return error;
@@ -255,7 +311,10 @@ E_Return KernelSemaphoreTryWait(S_KernelSemaphore* pSemaphore, int32_t* pLockSta
   KERNEL_ENTER_CRITICAL_LOCAL(intState);
   SpinlockAcquireISR(&pSemaphore->lock);
 
-  *pLockState = pSemaphore->lockState;
+  if (pLockState != NULL)
+  {
+    *pLockState = pSemaphore->lockState;
+  }
   if (pSemaphore->lockState > 0)
   {
     /* Acquire one value */

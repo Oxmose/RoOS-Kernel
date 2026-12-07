@@ -86,5 +86,41 @@
   {
     "name": "Kernel SATA storage",
     "testname": "STORAGE"
+  },
+  {
+    "name": "Kernel Network ARP",
+    "testname": "ARP"
+  },
+  {
+    "name": "Kernel Network Ethernet",
+    "testname": "ETHERNET"
+  },
+  {
+    "name": "Kernel Network IPV4",
+    "testname": "IPV4"
+  },
+  {
+    "name": "Kernel Network NetBuffer",
+    "testname": "NETBUFFER"
+  },
+  {
+    "name": "Kernel Network NetManager",
+    "testname": "NETMANAGER"
+  },
+  {
+    "name": "Kernel Network UDP",
+    "testname": "UDP"
+  },
+  {
+    "name": "Kernel Network DNS",
+    "testname": "DNS"
+  },
+  {
+    "name": "Kernel Network DHCP",
+    "testname": "DHCP"
+  },
+  {
+    "name": "Kernel Network ICMP",
+    "testname": "ICMP"
   }
 ]

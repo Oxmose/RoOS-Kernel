@@ -403,6 +403,15 @@ E_Return TimeManagerAddTimer(S_KernelTimer*    pTimer,
  */
 uint64_t TimeGetAuxTimeNs(const uint8_t kAuxTimerId);
 
+/**
+ * @brief Returns the timestamp in seconds since midnight of the current day.
+ *
+ * @details Returns the timestamp in seconds since midnight of the current day.
+ *
+ * @return The timestamp in seconds since midnight of the current day.
+ */
+uint32_t TimeGetDayTimestamp(void);
+
 #endif /* #ifndef __TIME_TIME_MANAGER_H_ */
 
 /************************************ EOF *************************************/

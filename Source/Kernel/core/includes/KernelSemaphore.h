@@ -143,6 +143,19 @@ E_Return KernelSemaphoreWait(S_KernelSemaphore* pSemaphore);
 E_Return KernelSemaphorePost(S_KernelSemaphore* pSemaphore);
 
 /**
+ * @brief Unlocks the semaphore given as parameter and releases all waiting
+ * threads.
+ *
+ * @param[in] pSemaphore The semaphore to unlock.
+ *
+ * @return The success state or the error code.
+ *
+ * @warning Only the semaphore thread owner can unlock a semaphore. Using a
+ * non-initialized or destroyed semaphore produces undefined behavior.
+ */
+E_Return KernelSemaphorePostAll(S_KernelSemaphore* pSemaphore);
+
+/**
  * @brief Try to wait on the semaphore given as parameter.
  *
  * @details Try to wait on the semaphore as parameter. The function will

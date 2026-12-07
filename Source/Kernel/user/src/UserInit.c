@@ -121,19 +121,19 @@ static ssize_t _ReadLine(const int32_t kFd, char* pBuffer, const size_t kSize)
   ssize_t readBytes;
 
   read = 0;
-  while((size_t)read < kSize - 1)
+  while ((size_t)read < kSize - 1)
   {
     readBytes = VFSRead(kFd, pBuffer + read, 1);
-    if(readBytes < 0)
+    if (readBytes < 0)
     {
       readBytes = -1;
       break;
     }
-    else if(readBytes == 0)
+    else if (readBytes == 0)
     {
       break;
     }
-    else if(pBuffer[read] == '\n')
+    else if (pBuffer[read] == '\n')
     {
       ++read;
       break;
@@ -170,17 +170,17 @@ static E_Return _CreateInit(void)
 
   /* Open the init config */
   fileFd = VFSOpen(INIT_CONFIG_PATH, O_RDONLY, 0);
-  if(fileFd >= 0)
+  if (fileFd >= 0)
   {
     /* Read the configuration */
     pInitPath = NULL;
-    while(true)
+    while (true)
     {
       readBytes = _ReadLine(fileFd, pBuffer, 512);
-      if(readBytes > 0 &&readBytes < 512)
+      if (readBytes > 0 &&readBytes < 512)
       {
         /* Try to get the init configuration */
-        if(strncmp(pBuffer,
+        if (strncmp(pBuffer,
                    CONF_INIT_PATH_VAR_NAME,
                    CONF_INIT_PATH_VAR_NAME_LEN) == 0)
         {
@@ -188,13 +188,13 @@ static E_Return _CreateInit(void)
             break;
         }
       }
-      else if(readBytes < 0)
+      else if (readBytes < 0)
       {
         KERNEL_ERROR("Failed to read init configuration\n");
         error = ERR_INVALID_VALUE;
         break;
       }
-      else if(readBytes == 0)
+      else if (readBytes == 0)
       {
         break;
       }
@@ -208,7 +208,7 @@ static E_Return _CreateInit(void)
     }
 
     fileFd = VFSClose(fileFd);
-    if(fileFd >=  0)
+    if (fileFd >=  0)
     {
       if (pInitPath != NULL)
       {
@@ -281,11 +281,11 @@ void UserInit(void)
 
   /* Mount the init ram disk */
   error = VFSMount(INITRD_MNT_PATH, INITRD_DEV_PATH, "ustar");
-  if(error == NO_ERROR)
+  if (error == NO_ERROR)
   {
     /* Create the init process */
     error = _CreateInit();
-    if(error != NO_ERROR)
+    if (error != NO_ERROR)
     {
       KERNEL_ERROR("Failed to create init process, error %d\n", error);
     }
