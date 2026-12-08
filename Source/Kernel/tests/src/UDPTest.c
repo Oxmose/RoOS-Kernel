@@ -130,7 +130,8 @@ static void* _UDPBlockingReceiveRoutine(void* pArg)
                                     sizeof(pContext->data),
                                     NULL,
                                     NULL,
-                                    true);
+                                    true,
+                                    100000ULL);
   return NULL;
 }
 
@@ -209,7 +210,8 @@ static void* _UDPStressRoutine(void* pArg)
                                 sizeof(rxData),
                                 &srcIP,
                                 &srcPort,
-                                false);
+                                false,
+                                    100000ULL);
         if (retVal != (ssize_t)sizeof(rxData) ||
             srcIP != IPV4_ADDR_BROADCAST ||
             srcPort != UDP_TEST_PEER_PORT ||
@@ -240,7 +242,7 @@ static void* _UDPSameCoreRoutine(void* pArg)
     AtomicIncrement32(&pContext->pStress->failures);
     return NULL;
   }
-  error = KernelSemaphoreWait(pContext->pStartSemaphore);
+  error = KernelSemaphoreWait(pContext->pStartSemaphore, INFINITE_TIME_VALUE);
   if (error != NO_ERROR)
   {
     AtomicIncrement32(&pContext->pStress->failures);
@@ -568,10 +570,23 @@ static void* _UDPTestRoutine(void* pArg)
                           sizeof(rxData),
                           &srcIP,
                           &srcPort,
-                          false);
+                          false,
+                          100000ULL);
   TEST_POINT_ASSERT_INT(TEST_UDP_RECEIVE_EMPTY_ID,
                         retVal == -EAGAIN,
                         -EAGAIN,
+                        retVal,
+                        TEST_UDP_ENABLED);
+  retVal = UDPReceiveFrom(handle,
+                          rxData,
+                          sizeof(rxData),
+                          &srcIP,
+                          &srcPort,
+                          true,
+                          50U);
+  TEST_POINT_ASSERT_INT(TEST_UDP_RECEIVE_TIMEOUT_ID,
+                        retVal == -EINTR,
+                        -EINTR,
                         retVal,
                         TEST_UDP_ENABLED);
 
@@ -609,7 +624,8 @@ static void* _UDPTestRoutine(void* pArg)
                           sizeof(rxData),
                           &srcIP,
                           &srcPort,
-                          false);
+                          false,
+                          100000ULL);
   TEST_POINT_ASSERT_INT(TEST_UDP_RECEIVE_DATAGRAM_ID,
                         retVal == 3,
                         3,
@@ -643,7 +659,8 @@ static void* _UDPTestRoutine(void* pArg)
                           sizeof(rxData),
                           &srcIP,
                           &srcPort,
-                          false);
+                          false,
+                          100000ULL);
   TEST_POINT_ASSERT_INT(TEST_UDP_ICMP_UNRELATED_ENDPOINT_ID,
                         retVal == -EAGAIN,
                         -EAGAIN,
@@ -657,7 +674,8 @@ static void* _UDPTestRoutine(void* pArg)
                           sizeof(rxData),
                           &srcIP,
                           &srcPort,
-                          false);
+                          false,
+                          100000ULL);
   TEST_POINT_ASSERT_INT(TEST_UDP_ICMP_PORT_UNREACHABLE_ID,
                         retVal == -ECONNREFUSED,
                         -ECONNREFUSED,
@@ -736,7 +754,8 @@ static void* _UDPTestRoutine(void* pArg)
                           sizeof(rxData),
                           &srcIP,
                           &srcPort,
-                          false);
+                          false,
+                          100000ULL);
   TEST_POINT_ASSERT_INT(TEST_UDP_MALFORMED_DATAGRAMS_ID,
                         retVal == -EAGAIN,
                         -EAGAIN,
@@ -757,7 +776,8 @@ static void* _UDPTestRoutine(void* pArg)
                           0,
                           NULL,
                           NULL,
-                          false);
+                          false,
+                          100000ULL);
   TEST_POINT_ASSERT_INT(TEST_UDP_ZERO_LENGTH_RECEIVE_ID,
                         retVal == 0,
                         0,
@@ -778,7 +798,8 @@ static void* _UDPTestRoutine(void* pArg)
                           sizeof(rxData),
                           &srcIP,
                           &srcPort,
-                          false);
+                          false,
+                          100000ULL);
   TEST_POINT_ASSERT_INT(TEST_UDP_REMOTE_MISMATCH_ID,
                         retVal == -EAGAIN,
                         -EAGAIN,
@@ -806,7 +827,8 @@ static void* _UDPTestRoutine(void* pArg)
                           1,
                           NULL,
                           NULL,
-                          false);
+                          false,
+                          100000ULL);
   TEST_POINT_ASSERT_INT(TEST_UDP_RX_QUEUE_FIRST_ID,
                         retVal == 1 && rxData[0] == 0,
                         1,
@@ -819,7 +841,8 @@ static void* _UDPTestRoutine(void* pArg)
                             sizeof(rxData),
                             NULL,
                             NULL,
-                            false);
+                            false,
+                            100000ULL);
     if (retVal != 1 || rxData[0] != (uint8_t)rxCount)
     {
       break;
@@ -835,7 +858,8 @@ static void* _UDPTestRoutine(void* pArg)
                           sizeof(rxData),
                           NULL,
                           NULL,
-                          false);
+                          false,
+                          100000ULL);
   TEST_POINT_ASSERT_INT(TEST_UDP_RX_QUEUE_EMPTY_ID,
                         retVal == -EAGAIN,
                         -EAGAIN,
@@ -889,7 +913,8 @@ static void* _UDPTestRoutine(void* pArg)
                                        sizeof(rxData),
                                        &srcIP,
                                        &srcPort,
-                                       false) == -EINVAL,
+                                       false,
+                                       100000ULL) == -EINVAL,
                         -EINVAL,
                         -EINVAL,
                         TEST_UDP_ENABLED);
@@ -920,7 +945,8 @@ static void* _UDPTestRoutine(void* pArg)
                           sizeof(rxData),
                           &originateSrcIP,
                           &srcPort,
-                          false);
+                          false,
+                          100000ULL);
   TEST_POINT_ASSERT_INT(TEST_UDP_STALE_RECEIVE_ID,
                         retVal == -EBADF,
                         -EBADF,
@@ -982,7 +1008,7 @@ static void* _UDPTestRoutine(void* pArg)
                             TEST_UDP_ENABLED);
     if (error == NO_ERROR)
     {
-      (void)KernelSemaphoreWait(&blockingContext.started);
+      (void)KernelSemaphoreWait(&blockingContext.started, INFINITE_TIME_VALUE);
       (void)SleepNs(10000000U, NULL);
       retVal = UDPClose(blockedHandle);
       TEST_POINT_ASSERT_INT(TEST_UDP_CLOSE_BLOCKED_RECEIVE_ID,
@@ -1163,7 +1189,7 @@ static void* _UDPTestRoutine(void* pArg)
 
       for (i = 0; i < createdThreads; ++i)
       {
-        error = KernelSemaphoreWait(&readySemaphore);
+        error = KernelSemaphoreWait(&readySemaphore, INFINITE_TIME_VALUE);
         TEST_POINT_ASSERT_RCODE(TEST_UDP_SAME_CORE_READY_WAIT_ID(i),
                                 error == NO_ERROR,
                                 NO_ERROR,

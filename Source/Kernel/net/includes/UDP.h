@@ -289,6 +289,8 @@ ssize_t UDPSendBatchTo(const T_UDPHandle kHandle,
  * received datagram.
  * @param[in] kIsBlocking Flag indicating whether the receive operation should
  * block.
+ * @param[in] kTimeoutMs The timeout in milliseconds to wait for a datagram if
+ * kIsBlocking is true.
  *
  * @return The number of bytes received on success, or a negative error code on
  * failure (e.g., if there are no datagrams available).
@@ -298,7 +300,8 @@ ssize_t UDPReceiveFrom(const T_UDPHandle kHandle,
                        const size_t      kBufferLength,
                        uint32_t*         pSrcIPAddress,
                        uint16_t*         pSrcPort,
-                       const bool        kIsBlocking);
+                       const bool        kIsBlocking,
+                       const uint64_t    kTimeoutMs);
 
 /**
  * @brief Close a UDP endpoint.

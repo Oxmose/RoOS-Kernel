@@ -549,7 +549,7 @@ static void _ShellNetRX(const char* args)
       endTime = TimeGetUptime();
       KPrintf("Speed: %llu Mbps\n", (1000000000 / ((endTime - startTime) / i)) * 1472 * 8 / 1024 / 1024);
     }
-    ret = UDPReceiveFrom(handle, (uint8_t*)bigPacket, 1472, &srcIp, &srcPort, true);
+    ret = UDPReceiveFrom(handle, (uint8_t*)bigPacket, 1472, &srcIp, &srcPort, true, 100000ULL);
     if (i == 0)
     {
       startTime = TimeGetUptime();
@@ -673,7 +673,7 @@ static void _ShellDHCP(const char* args)
   if (strcmp(argsVal[0], "start") == 0)
   {
     KPrintf("Starting DHCP test on device: %s\n", pDevice->pName);
-    retVal = DHCPAcquireAddress(pDevice, 0);
+    retVal = DHCPAcquireAddress(pDevice, 5000ULL);
     KPrintf("Finished DHCP test on device: %s %d\n", pDevice->pName, retVal);
     KPrintf("IP Address: %u.%u.%u.%u\n",
       pDevice->ipv4Address & 0xFF,
@@ -1340,7 +1340,7 @@ static int32_t _PingParamsParse(const char args[14][128], const uint32_t argCoun
     }
     else if (strcmp(args[i], "-W") == 0 && i + 1 < argCount)
     {
-      pingParams->timeout = strtoul(args[i + 1], NULL, 10) * 1000000;
+      pingParams->timeout = strtoul(args[i + 1], NULL, 10);
       ++i;
     }
     else if (args[i][0] != '-' && pingParams->target == NULL)
@@ -1367,6 +1367,9 @@ static void _ShellPing(const char* args)
   uint64_t addData;
   uint64_t timeNow;
   S_NetBuffer* replyBuffer;
+  uint64_t     lostPackets;
+  uint64_t     totalPackets;
+  uint64_t     startTime;
 
   uint32_t i;
   uint32_t lastCpy   = 0;
@@ -1377,7 +1380,7 @@ static void _ShellPing(const char* args)
   pingParams.intervalNs = 1000000000;
   pingParams.size = 56;
   pingParams.ttl = 64;
-  pingParams.timeout = 1000000000;
+  pingParams.timeout = 10000;
   pingParams.target = NULL;
 
   for (i = 0; i < length && copyIndex < 14; ++i)
@@ -1443,11 +1446,20 @@ static void _ShellPing(const char* args)
     return;
   }
 
+  lostPackets = 0;
+  totalPackets = pingParams.count;
+  startTime = TimeGetUptime();
   for (i = 0; i < pingParams.count; ++i)
   {
     addData = TimeGetUptime();
-    retVal = ICMPPing(pDevice, pDevice->ipv4Address, ipV4Resolved, 1, i + 1, (uint8_t*)&addData, sizeof(addData), &replyBuffer);
+    retVal = ICMPPing(pDevice, pDevice->ipv4Address, ipV4Resolved, 1, i + 1, (uint8_t*)&addData, sizeof(addData), pingParams.timeout, &replyBuffer);
     timeNow = TimeGetUptime();
+    if (retVal < 0)
+    {
+      KPrintf("Request timeout for icmp_seq %d\n", i + 1);
+      ++lostPackets;
+      continue;
+    }
     KPrintf("%u bytes from %s (%u.%u.%u.%u): icmp_seq=%d ttl=%d time=%llu ns\n",
             pingParams.size,
             pingParams.target,
@@ -1460,6 +1472,14 @@ static void _ShellPing(const char* args)
             (uint64_t)((timeNow - addData)));
     SleepNs(pingParams.intervalNs, NULL);
   }
+
+  KPrintf("--- %s ping statistics ---\n", pingParams.target);
+  KPrintf("%llu packets transmitted, %llu packets received, %llu%% packet loss, time %llu ms\n",
+          totalPackets,
+          totalPackets - lostPackets,
+          (lostPackets * 100) / totalPackets,
+          (uint64_t)(TimeGetUptime() - startTime) / 1000000);
+
 
 
   //   uint64_t endTime;

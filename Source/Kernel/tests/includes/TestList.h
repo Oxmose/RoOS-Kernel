@@ -243,6 +243,7 @@
 #define TEST_UDP_SEND_AFTER_DISCONNECT_ID             35093U
 #define TEST_UDP_RECONNECT_ID                         35094U
 #define TEST_UDP_NETMANAGER_RX_ID                     35095U
+#define TEST_UDP_RECEIVE_TIMEOUT_ID                   35096U
 #define TEST_UDP_SAME_CORE_START_SEMAPHORE_ID         35100U
 #define TEST_UDP_SAME_CORE_READY_SEMAPHORE_ID         35101U
 #define TEST_UDP_SAME_CORE_THREAD_CREATE_ID(X)        (35102U + (X))
@@ -312,6 +313,8 @@
 #define TEST_DHCP_REBIND_SEMAPHORE_DESTROY_ID           38019U
 #define TEST_DHCP_TEST_THREAD_CREATE_ID                 38020U
 #define TEST_DHCP_ALREADY_BOUND_ID                      38021U
+#define TEST_DHCP_ACQUIRE_TIMEOUT_ID                    38022U
+#define TEST_DHCP_TIMEOUT_CLEANUP_ID                    38023U
 
 /** @brief ARP network tests */
 #define TEST_ARP_DEVICE_INIT_ID                 32000U
@@ -403,6 +406,8 @@
 #define TEST_ICMP_START_SEMAPHORE_DESTROY_ID       34134U
 #define TEST_ICMP_STRESS_TX_COUNT_ID               34135U
 #define TEST_ICMP_STRESS_FRAME_VALID_ID            34136U
+#define TEST_ICMP_PING_TIMEOUT_ID                  34137U
+#define TEST_ICMP_TIMESTAMP_TIMEOUT_ID             34138U
 
 /** @brief IPv4 network tests */
 #define TEST_IPV4_DEVICE_INIT_ID                   33000U

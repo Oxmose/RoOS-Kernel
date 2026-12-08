@@ -207,7 +207,7 @@ static void* _NetManagerSameCoreStressRoutine(void* pArg)
     AtomicIncrement32(&pContext->pStress->failures);
     return NULL;
   }
-  error = KernelSemaphoreWait(pContext->pStartSemaphore);
+  error = KernelSemaphoreWait(pContext->pStartSemaphore, INFINITE_TIME_VALUE);
   if (error != NO_ERROR)
   {
     AtomicIncrement32(&pContext->pStress->failures);
@@ -726,7 +726,7 @@ static void* _NetManagerTestRoutine(void* pArg)
   {
     spNetManagerInterruptSemaphore = &interruptSemaphore;
     NetManagerSubmitTask(&device);
-    error = KernelSemaphoreWait(&interruptSemaphore);
+    error = KernelSemaphoreWait(&interruptSemaphore, INFINITE_TIME_VALUE);
     SleepNs(1000000U, NULL);
     spNetManagerInterruptSemaphore = NULL;
     TEST_POINT_ASSERT_RCODE(TEST_NETMANAGER_INTERRUPT_WAKE_ID,
@@ -905,7 +905,7 @@ static void* _NetManagerTestRoutine(void* pArg)
                             TEST_NETMANAGER_ENABLED);
   if (taskHandle != NULL)
   {
-    error = KernelSemaphoreWait(&periodicSemaphore);
+    error = KernelSemaphoreWait(&periodicSemaphore, INFINITE_TIME_VALUE);
     TEST_POINT_ASSERT_RCODE(TEST_NETMANAGER_PERIODIC_TASK_WAIT_ID,
                             error == NO_ERROR,
                             NO_ERROR,
@@ -921,7 +921,7 @@ static void* _NetManagerTestRoutine(void* pArg)
   }
   if (periodicSemaphoreInitialized)
   {
-    error = KernelSemaphoreDestroy(&periodicSemaphore);
+    error = KernelSemaphoreDestroy(&periodicSemaphore, INFINITE_TIME_VALUE);
     TEST_POINT_ASSERT_RCODE(TEST_NETMANAGER_PERIODIC_SEMAPHORE_DESTROY_ID,
                             error == NO_ERROR,
                             NO_ERROR,
@@ -980,7 +980,7 @@ static void* _NetManagerTestRoutine(void* pArg)
                               TEST_NETMANAGER_ENABLED);
       if (error == NO_ERROR)
       {
-        error = KernelSemaphoreWait(&sendSemaphore);
+        error = KernelSemaphoreWait(&sendSemaphore, INFINITE_TIME_VALUE);
         TEST_POINT_ASSERT_RCODE(TEST_NETMANAGER_SEND_SEMAPHORE_WAIT_ID,
                                 error == NO_ERROR,
                                 NO_ERROR,
@@ -1216,7 +1216,7 @@ static void* _NetManagerTestRoutine(void* pArg)
 
       for (i = 0; i < createdThreads; ++i)
       {
-        error = KernelSemaphoreWait(&readySemaphore);
+        error = KernelSemaphoreWait(&readySemaphore, INFINITE_TIME_VALUE);
         TEST_POINT_ASSERT_RCODE(TEST_NETMANAGER_SAME_CORE_READY_WAIT_ID(i),
                                error == NO_ERROR,
                                NO_ERROR,

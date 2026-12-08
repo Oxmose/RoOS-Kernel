@@ -2117,7 +2117,8 @@ ssize_t UDPReceiveFrom(const T_UDPHandle kHandle,
                        const size_t      kBufferLength,
                        uint32_t*         pSrcIPAddress,
                        uint16_t*         pSrcPort,
-                       const bool        kIsBlocking)
+                       const bool        kIsBlocking,
+                       const uint64_t    kTimeoutMs)
 {
   ssize_t        retVal;
   E_Return       error;
@@ -2160,7 +2161,8 @@ ssize_t UDPReceiveFrom(const T_UDPHandle kHandle,
           }
           else
           {
-            error = KernelSemaphoreWait(&pEndpoint->rxSemaphore);
+            error = KernelSemaphoreWait(&pEndpoint->rxSemaphore,
+                                        kTimeoutMs * 1000000ULL);
             if (error == NO_ERROR)
             {
               retVal = _UDPGetDatagram(pEndpoint,
