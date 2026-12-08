@@ -294,7 +294,7 @@ static void* _ICMPSameCoreRoutine(void* pArg)
     AtomicIncrement32(&pContext->pStress->failures);
     return NULL;
   }
-  error = KernelSemaphoreWait(pContext->pStartSemaphore);
+  error = KernelSemaphoreWait(pContext->pStartSemaphore, INFINITE_TIME_VALUE);
   if (error != NO_ERROR)
   {
     AtomicIncrement32(&pContext->pStress->failures);
@@ -802,6 +802,7 @@ static void* _ICMPTestRoutine(void* pArg)
                     0x0067,
                     payload,
                     sizeof(payload),
+                    100000ULL,
                     &pReplyBuffer);
   _ICMPTestProgress("ICMPPing: returned");
   TEST_POINT_ASSERT_INT(TEST_ICMP_PING_REPLY_LENGTH_ID,
@@ -831,6 +832,7 @@ static void* _ICMPTestRoutine(void* pArg)
                                 IPV4_ADDR_BROADCAST,
                                 0x2346,
                                 0x0068,
+                                100000ULL,
                                 &originateTimestamp,
                                 &replyReceiveTimestamp,
                                 &replyTransmitTimestamp);
@@ -847,6 +849,44 @@ static void* _ICMPTestRoutine(void* pArg)
                          replyReceiveTimestamp == 0x01020304U &&
                            replyTransmitTimestamp == 0x05060708U,
                          TEST_ICMP_ENABLED);
+
+  device.operations.pSend = NetworkTestSend;
+  pReplyBuffer = NULL;
+  _ICMPTestProgress("ICMPPing: timeout without reply");
+  retVal = ICMPPing(&device,
+                    device.ipv4Address,
+                    IPV4_ADDR_BROADCAST,
+                    0x2347,
+                    0x0069,
+                    payload,
+                    sizeof(payload),
+                    50U,
+                    &pReplyBuffer);
+  TEST_POINT_ASSERT_INT(TEST_ICMP_PING_TIMEOUT_ID,
+                        retVal == -ETIMEDOUT && pReplyBuffer == NULL,
+                        -ETIMEDOUT,
+                        retVal,
+                        TEST_ICMP_ENABLED);
+
+  originateTimestamp = 0;
+  replyReceiveTimestamp = 0;
+  replyTransmitTimestamp = 0;
+  _ICMPTestProgress("ICMPRequestTimestamp: timeout without reply");
+  retVal = ICMPRequestTimestamp(&device,
+                                device.ipv4Address,
+                                IPV4_ADDR_BROADCAST,
+                                0x2348,
+                                0x006A,
+                                50U,
+                                &originateTimestamp,
+                                &replyReceiveTimestamp,
+                                &replyTransmitTimestamp);
+  TEST_POINT_ASSERT_INT(TEST_ICMP_TIMESTAMP_TIMEOUT_ID,
+                        retVal == -ETIMEDOUT,
+                        -ETIMEDOUT,
+                        retVal,
+                        TEST_ICMP_ENABLED);
+
   device.ipv4Address = ICMP_TEST_ROUTE_IP;
   device.ipv4Netmask = 0x00FFFFFFU;
   device.operations.pSend = _ICMPTestSendWithReply;
@@ -863,6 +903,7 @@ static void* _ICMPTestRoutine(void* pArg)
                       1,
                       NULL,
                       0,
+                      100000ULL,
                       &pReplyBuffer);
   }
   else
@@ -888,6 +929,7 @@ static void* _ICMPTestRoutine(void* pArg)
                                   ICMP_TEST_ROUTE_BROADCAST,
                                   1,
                                   1,
+                                  100000ULL,
                                   &originateTimestamp,
                                   &receiveTimestamp,
                                   &transmitTimestamp);
@@ -1048,7 +1090,7 @@ static void* _ICMPTestRoutine(void* pArg)
       for (i = 0; i < createdThreads; ++i)
       {
         _ICMPTestProgressIndexed("same-core stress: wait for ready worker", i);
-        error = KernelSemaphoreWait(&readySemaphore);
+        error = KernelSemaphoreWait(&readySemaphore, INFINITE_TIME_VALUE);
         _ICMPTestProgressIndexed("same-core stress: worker ready", i);
         TEST_POINT_ASSERT_RCODE(TEST_ICMP_SAME_CORE_READY_WAIT_ID(i),
                                 error == NO_ERROR,

@@ -235,6 +235,7 @@ ssize_t ICMPSendTimestampRequest(S_NetworkDevice* pDevice,
  * @param[in] kpAdditionalData Pointer to additional data to include in the
  * ICMP Echo Request message (optional).
  * @param[in] kAdditionalDataLength Length of the additional data in bytes.
+ * @param[in] kTimeoutMs The timeout in milliseconds to wait for a reply.
  * @param[out] ppReplyBuffer Pointer to store the received reply buffer.
  *
  * @return The number of bytes received in the reply, or a negative error code
@@ -247,6 +248,7 @@ ssize_t ICMPPing(S_NetworkDevice* pDevice,
                  const uint16_t   kSequenceNumber,
                  const uint8_t*   kpAdditionalData,
                  const size_t     kAdditionalDataLength,
+                 const uint64_t   kTimeoutMs,
                  S_NetBuffer**    ppReplyBuffer);
 
 /**
@@ -267,6 +269,7 @@ ssize_t ICMPPing(S_NetworkDevice* pDevice,
  * message.
  * @param[in] kSequenceNumber The sequence number for the ICMP Timestamp
  * Request message.
+ * @param[in] kTimeoutMs The timeout in milliseconds to wait for a reply.
  * @param[out] pOriginateTimestamp Pointer to store the originate timestamp
  * value from the ICMP Timestamp Reply message.
  * @param[out] pReceiveTimestamp Pointer to store the receive timestamp value
@@ -282,6 +285,7 @@ ssize_t ICMPRequestTimestamp(S_NetworkDevice* pDevice,
                              const uint32_t   kDstIp,
                              const uint16_t   kIdentifier,
                              const uint16_t   kSequenceNumber,
+                             const uint64_t   kTimeoutMs,
                              uint32_t*        pOriginateTimestamp,
                              uint32_t*        pReceiveTimestamp,
                              uint32_t*        pTransmitTimestamp);

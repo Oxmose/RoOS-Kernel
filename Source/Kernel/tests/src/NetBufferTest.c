@@ -117,7 +117,7 @@ static void* _NetBufferSameCoreRoutine(void* pArg)
     AtomicIncrement32(&pContext->pStress->failures);
     return NULL;
   }
-  error = KernelSemaphoreWait(pContext->pStartSemaphore);
+  error = KernelSemaphoreWait(pContext->pStartSemaphore, INFINITE_TIME_VALUE);
   if (error != NO_ERROR)
   {
     AtomicIncrement32(&pContext->pStress->failures);
@@ -493,7 +493,7 @@ static void* _NetBufferTestRoutine(void* pArg)
 
       for (i = 0; i < createdThreads; ++i)
       {
-        error = KernelSemaphoreWait(&readySemaphore);
+        error = KernelSemaphoreWait(&readySemaphore, INFINITE_TIME_VALUE);
         TEST_POINT_ASSERT_RCODE(TEST_NETBUFFER_SAME_CORE_READY_WAIT_ID(i),
                                 error == NO_ERROR,
                                 NO_ERROR,

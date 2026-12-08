@@ -495,7 +495,7 @@ static void* _ClientWorkerRoutine(void* pArg)
   while (true)
   {
     /* Wait for a signal to process DHCP client tasks. */
-    error = KernelSemaphoreWait(&sDhcpWorkerSem);
+    error = KernelSemaphoreWait(&sDhcpWorkerSem, INFINITE_TIME_VALUE);
     DHCP_ASSERT(error == NO_ERROR,
                 "Failed to wait on DHCP worker semaphore",
                 error);
@@ -529,7 +529,8 @@ static void* _ClientWorkerRoutine(void* pArg)
                                DHCP_MAX_PACKET_LEN,
                                &srcIp,
                                &srcPort,
-                               false);
+                               false,
+                               0);
         if (rxLen > 0)
         {
           _HandleDHCPMessage(pClient, rxBuf, (size_t)rxLen);
@@ -1333,7 +1334,6 @@ void DHCPInit(void)
 
 int32_t DHCPAcquireAddress(S_NetworkDevice* pDevice, const uint32_t kTimeoutMs)
 {
-  (void)kTimeoutMs;
   E_Return      error;
   int32_t       retVal;
   S_DHCPClient* pClient;
@@ -1364,7 +1364,8 @@ int32_t DHCPAcquireAddress(S_NetworkDevice* pDevice, const uint32_t kTimeoutMs)
       else
       {
         SpinlockRelease(&pClient->lock);
-        error = KernelSemaphoreWait(&pClient->boundSemaphore);
+        error = KernelSemaphoreWait(&pClient->boundSemaphore,
+                                    kTimeoutMs * 1000000ULL);
         if (error == NO_ERROR)
         {
           KERNEL_DEBUG(DHCP_DEBUG_ENABLED,

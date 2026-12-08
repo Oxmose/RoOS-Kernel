@@ -1206,6 +1206,7 @@ ssize_t ICMPPing(S_NetworkDevice* pDevice,
                  const uint16_t   kSequenceNumber,
                  const uint8_t*   kpAdditionalData,
                  const size_t     kAdditionalDataLength,
+                 const uint64_t   kTimeoutMs,
                  S_NetBuffer**    ppReplyBuffer)
 {
   S_PingRequest     pingRequest;
@@ -1249,7 +1250,8 @@ ssize_t ICMPPing(S_NetworkDevice* pDevice,
                                     kAdditionalDataLength);
       if (retCode == (ssize_t)kAdditionalDataLength)
       {
-        error = KernelSemaphoreWait(pingRequest.pSemaphore);
+        error = KernelSemaphoreWait(pingRequest.pSemaphore,
+                                    kTimeoutMs * 1000000ULL);
         if (error != NO_ERROR)
         {
           wasInList = false;
@@ -1276,10 +1278,10 @@ ssize_t ICMPPing(S_NetworkDevice* pDevice,
           SpinlockRelease(&sPingRequestListLock);
 
           /* If RX already unlinked pingRequest right as timeout fired, wait for
-          * its in-flight KernelSemaphorePost() to finish before destroy */
+           * its in-flight KernelSemaphorePost() to finish before destroy */
           if (wasInList == false)
           {
-            while (KernelSemaphoreWait(&semaphore) != NO_ERROR)
+            while (KernelSemaphoreWait(&semaphore, INFINITE_TIME_VALUE) != NO_ERROR)
             {
             }
           }
@@ -1330,7 +1332,7 @@ ssize_t ICMPPing(S_NetworkDevice* pDevice,
 
         if (wasInList == false)
         {
-          while (KernelSemaphoreWait(&semaphore) != NO_ERROR)
+          while (KernelSemaphoreWait(&semaphore, INFINITE_TIME_VALUE) != NO_ERROR)
           {
           }
         }
@@ -1379,6 +1381,7 @@ ssize_t ICMPRequestTimestamp(S_NetworkDevice* pDevice,
                              const uint32_t   kDstIp,
                              const uint16_t   kIdentifier,
                              const uint16_t   kSequenceNumber,
+                             const uint64_t   kTimeoutMs,
                              uint32_t*        pOriginateTimestamp,
                              uint32_t*        pReceiveTimestamp,
                              uint32_t*        pTransmitTimestamp)
@@ -1422,7 +1425,7 @@ ssize_t ICMPRequestTimestamp(S_NetworkDevice* pDevice,
                                        pOriginateTimestamp);
     if (retCode > 0)
     {
-      error = KernelSemaphoreWait(request.pSemaphore);
+      error = KernelSemaphoreWait(request.pSemaphore, kTimeoutMs * 1000000ULL);
       if (error != NO_ERROR)
       {
         wasInList = false;
@@ -1450,7 +1453,7 @@ ssize_t ICMPRequestTimestamp(S_NetworkDevice* pDevice,
 
         if (wasInList == false)
         {
-          while (KernelSemaphoreWait(&semaphore) != NO_ERROR)
+          while (KernelSemaphoreWait(&semaphore, INFINITE_TIME_VALUE) != NO_ERROR)
           {
           }
         }
@@ -1502,7 +1505,7 @@ ssize_t ICMPRequestTimestamp(S_NetworkDevice* pDevice,
 
       if (wasInList == false)
       {
-        while (KernelSemaphoreWait(&semaphore) != NO_ERROR)
+        while (KernelSemaphoreWait(&semaphore, INFINITE_TIME_VALUE) != NO_ERROR)
         {
         }
       }

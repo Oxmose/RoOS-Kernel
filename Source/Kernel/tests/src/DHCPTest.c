@@ -105,6 +105,7 @@ typedef struct
   bool        malformedSequenceSent;
   bool        malformedAckSequenceSent;
   bool        nakNextRequest;
+  bool        dropDiscoverResponses;
   bool        rebindSignalPosted;
   S_KernelSemaphore rebindSemaphore;
 } S_DHCPTestContext;
@@ -498,6 +499,10 @@ static ssize_t _DHCPTestSend(S_NetworkDevice* pDevice,
   {
     _DHCPTestProgress("send callback: DHCPDISCOVER received");
     AtomicIncrement32(&pContext->discoverCount);
+    if (pContext->dropDiscoverResponses == true)
+    {
+      return (ssize_t)pBuffer->length;
+    }
     optionLength = 0;
     pContext->discoverOptionsValid =
       _DHCPTestFindOption((uint8_t*)pMessage +
@@ -881,7 +886,7 @@ static void* _DHCPTestRoutine(void* pArg)
   expectedDiscoverCount = context.discoverCount;
   expectedRequestCount = context.selectingRequestCount;
   _DHCPTestProgress("lease timers: waiting for rebind request");
-  error = KernelSemaphoreWait(pRebindSemaphore);
+  error = KernelSemaphoreWait(pRebindSemaphore, INFINITE_TIME_VALUE);
   _DHCPTestProgress("lease timers: rebind semaphore returned");
   TEST_POINT_ASSERT_RCODE(TEST_DHCP_REBIND_WAIT_ID,
                           error == NO_ERROR,
@@ -944,6 +949,27 @@ static void* _DHCPTestRoutine(void* pArg)
                         0,
                         result,
                         TEST_DHCP_ENABLED);
+
+  expectedDiscoverCount = context.discoverCount;
+  context.dropDiscoverResponses = true;
+  _DHCPTestProgress("DHCPAcquireAddress timeout: calling");
+  result = DHCPAcquireAddress(&device, 50U);
+  _DHCPTestProgress("DHCPAcquireAddress timeout: returned");
+  TEST_POINT_ASSERT_INT(TEST_DHCP_ACQUIRE_TIMEOUT_ID,
+                        result == -ETIMEDOUT &&
+                          device.ipv4Address == IPV4_ADDR_ANY &&
+                          context.discoverCount == expectedDiscoverCount + 1U,
+                        -ETIMEDOUT,
+                        result,
+                        TEST_DHCP_ENABLED);
+  context.dropDiscoverResponses = false;
+  result = DHCPRelease(&device);
+  TEST_POINT_ASSERT_INT(TEST_DHCP_TIMEOUT_CLEANUP_ID,
+                        result == 0,
+                        0,
+                        result,
+                        TEST_DHCP_ENABLED);
+
   TEST_POINT_ASSERT_UINT(TEST_DHCP_INJECTION_FAILURES_ID,
                          context.injectionFailures == 0U,
                          0U,

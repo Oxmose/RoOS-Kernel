@@ -1480,7 +1480,8 @@ static int32_t _SendDNSQuery(S_ResolveContext*    pContext,
                                     sizeof(pContext->responseBuffer),
                                     &srcIp,
                                     &srcPort,
-                                    false);
+                                    false,
+                                    0);
             if (result <= 0)
             {
               SleepNs(DNS_RESPONSE_DELAY_NS, NULL);

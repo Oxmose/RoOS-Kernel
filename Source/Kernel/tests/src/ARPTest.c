@@ -7,6 +7,7 @@
 #include <KernelSemaphore.h>
 #include <Scheduler.h>
 #include <TestFramework.h>
+#include <TimerManager.h>
 
 #define ARP_TEST_THREADS 4U
 #define ARP_TEST_ITERATIONS 64U
@@ -130,7 +131,7 @@ static void* _ARPSameCoreRoutine(void* pArg)
     AtomicIncrement32(&pGroup->failures);
     return NULL;
   }
-  error = KernelSemaphoreWait(pGroup->pStartSemaphore);
+  error = KernelSemaphoreWait(pGroup->pStartSemaphore, INFINITE_TIME_VALUE);
   if (error != NO_ERROR)
   {
     AtomicIncrement32(&pGroup->failures);
@@ -540,7 +541,7 @@ static void* _ARPTestRoutine(void* pArg)
 
       for (i = 0; i < createdThreads; ++i)
       {
-        error = KernelSemaphoreWait(&readySemaphore);
+        error = KernelSemaphoreWait(&readySemaphore, INFINITE_TIME_VALUE);
         TEST_POINT_ASSERT_RCODE(TEST_ARP_SAME_CORE_READY_WAIT_ID(i),
                                 error == NO_ERROR,
                                 NO_ERROR,
