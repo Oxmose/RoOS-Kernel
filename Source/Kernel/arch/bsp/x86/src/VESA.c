@@ -29,6 +29,7 @@
 #include <stdint.h>
 #include <Memory.h>
 #include <Console.h>
+#include <Critical.h>
 #include <VirtualFS.h>
 #include <Scheduler.h>
 #include <KernelHeap.h>
@@ -53,35 +54,35 @@
 #define MODULE_NAME "X86 VESA"
 
 /** @brief Defines the VESA BIOS call interrupt */
-#define VESA_BIOS_CALL_INT 0x10
+#define VESA_BIOS_CALL_INT 0x10U
 
 /** @brief Defines the VESA BIOS call get info function */
-#define VESA_BIOS_CALL_GET_INFO_ID 0x4F00
+#define VESA_BIOS_CALL_GET_INFO_ID 0x4F00U
 /** @brief Defines the VESA BIOS call get mode info function */
-#define VESA_BIOS_CALL_GET_MODE_ID 0x4F01
+#define VESA_BIOS_CALL_GET_MODE_ID 0x4F01U
 /** @brief Defines teh VESA BIOS call set mode function */
-#define VESA_BIOS_CALL_SET_MODE 0x4F02
+#define VESA_BIOS_CALL_SET_MODE 0x4F02U
 
 /** @brief Defines the BIOS call return value OK */
-#define VESA_BIOS_CALL_RETURN_OK 0x004F
+#define VESA_BIOS_CALL_RETURN_OK 0x004FU
 
 /** @brief Defines the OEM data size */
-#define VESA_OEM_DATA_SIZE 256
+#define VESA_OEM_DATA_SIZE 256U
 
 /** @brief VESA mode attribute flag supported */
-#define VESA_ATTRIBUTE_SUPPORTED 0x1
+#define VESA_ATTRIBUTE_SUPPORTED 0x1U
 /** @brief VESA mode attribute flag linear frame buffer */
-#define VESA_ATTRIBUTE_LINEAR_FB 0x90
+#define VESA_ATTRIBUTE_LINEAR_FB 0x90U
 /** @brief VESA memory model packed */
-#define VESA_MEMORY_MODEL_PACKED 0x4
+#define VESA_MEMORY_MODEL_PACKED 0x4U
 /** @brief VESA memory model direct color */
-#define VESA_MEMORY_MODEL_DIRECTCOLOR 0x6
+#define VESA_MEMORY_MODEL_DIRECTCOLOR 0x6U
 
 /** @brief VESA mode command: enable linear framebuffer. */
-#define VESA_FLAG_LINEAR_FB_ENABLE 0x4000
+#define VESA_FLAG_LINEAR_FB_ENABLE 0x4000U
 
 /** @brief VESA display thread priority. */
-#define VESA_DISPLAY_THREAD_PRIORITY 10
+#define VESA_DISPLAY_THREAD_PRIORITY 10U
 
 /*******************************************************************************
  * STRUCTURES AND TYPES
@@ -306,6 +307,21 @@ typedef struct
   ((sController.backBufferAddr) + \
   ((X) * sController.bytesPerPixel) + \
   ((Y) * sController.screenPitch))
+
+/**
+ * @brief Converts a real-mode segment:offset pointer to a linear address.
+ *
+ * @details Converts a real-mode segment:offset pointer to a linear address.
+ * This macro is used to convert the pointers returned by the VESA BIOS calls to
+ * linear addresses that can be used in protected mode.
+ *
+ * @param[in] FAR_PTR The real-mode segment:offset pointer to convert.
+ *
+ * @return The linear address.
+ */
+#define REALMODE_FAR_TO_LINEAR(FAR_PTR) \
+  (((((uintptr_t)(FAR_PTR)) & 0xFFFF0000ULL) >> 12) + \
+   (((uintptr_t)(FAR_PTR)) & 0xFFFFULL))
 
 /*******************************************************************************
  * STATIC FUNCTIONS DECLARATIONS
@@ -539,16 +555,17 @@ static void _SetCursorDirect(const S_ConsoleCursor* kpBuffer);
 static void _SetCursor(const uint32_t kLine, const uint32_t kColumn);
 
 /**
- * @brief Scrolls in the desired direction of lines_count lines.
+ * @brief Scrolls in the desired direction of kLines lines.
  *
- * @details The function will scroll of lines_count line in the desired
+ * @details The function will scroll of kLines line in the desired
  * direction.
  *
  * @param[in] kDirection The direction to whoch the console
  * should be scrolled.
  * @param[in] kLines The number of lines to scroll.
  */
-static void _Scroll(const E_ScrollDirection kDirection, const uint32_t kLines);
+static void _ScrollUnlocked(const E_ScrollDirection kDirection,
+                            const uint32_t          kLines);
 
 /**
  * @brief Sets the color scheme of the screen.
@@ -736,6 +753,10 @@ static E_Return _GetVESAInformation(void)
   size_t          toMap;
   uintptr_t       addrToMap;
   uintptr_t       offset;
+  uintptr_t       oemLinear;
+  uintptr_t       pNameLin;
+  uintptr_t       pRevLin;
+  uintptr_t       pVendLin;
 
   /* Initialize the VESA information registers for the BIOS. */
   biosRegs.ax = VESA_BIOS_CALL_GET_INFO_ID;
@@ -764,8 +785,7 @@ static E_Return _GetVESAInformation(void)
     {
       /* Get the OEM Data */
       toMap     = KERNEL_PAGE_SIZE;
-      addrToMap = ((sController.vbeInfo.oem >> 16) << 4) |
-                   (sController.vbeInfo.oem & 0xFFFF);
+      addrToMap = REALMODE_FAR_TO_LINEAR(sController.vbeInfo.oem);
       if (((addrToMap + VESA_OEM_DATA_SIZE) & ~PAGE_SIZE_MASK) !=
         (addrToMap & ~PAGE_SIZE_MASK))
       {
@@ -786,6 +806,7 @@ static E_Return _GetVESAInformation(void)
         memcpy(sController.vbeInfo.oemData,
                pOEMData + offset,
                VESA_OEM_DATA_SIZE);
+        sController.vbeInfo.oemData[VESA_OEM_DATA_SIZE - 1U] = '\0';
 
         retVal = MemoryKernelUnmap(pOEMData, toMap);
         VESA_ASSERT(retVal == NO_ERROR,
@@ -793,39 +814,47 @@ static E_Return _GetVESAInformation(void)
                     retVal);
 
         /* Update pointer to offsets */
-        sController.vbeInfo.productRev -= sController.vbeInfo.oem;
-        sController.vbeInfo.productName -= sController.vbeInfo.oem;
-        sController.vbeInfo.vendor -= sController.vbeInfo.oem;
+        oemLinear = REALMODE_FAR_TO_LINEAR(sController.vbeInfo.oem);
+        pNameLin  = REALMODE_FAR_TO_LINEAR(sController.vbeInfo.productName);
+        pRevLin   = REALMODE_FAR_TO_LINEAR(sController.vbeInfo.productRev);
+        pVendLin  = REALMODE_FAR_TO_LINEAR(sController.vbeInfo.vendor);
 
-        // KERNEL_DEBUG(VESA_DRIVER_DEBUG_ENABLED,
-        //              MODULE_NAME,
-        //              "\nVESA Get Info Table (initial location 0x%x):\n"
-        //              "\tSignature: %c%c%c%c\n"
-        //              "\tVersion: 0x%x\n"
-        //              "\tOEM: %s\n"
-        //              "\tCapabilities: 0x%x\n"
-        //              "\tVideo Modes Ptr: 0x%p\n"
-        //              "\tEOM Ptr: 0x%p\n"
-        //              "\tTotal Memory: 0x%x\n"
-        //              "\tSoftware Rev.: %d\n"
-        //              "\tVendor: %s\n"
-        //              "\tProduct Name: %s\n"
-        //              "\tProduct Rev.: %s\n",
-        //              initialLocation,
-        //              sController.vbeInfo.pSignature[0],
-        //              sController.vbeInfo.pSignature[1],
-        //              sController.vbeInfo.pSignature[2],
-        //              sController.vbeInfo.pSignature[3],
-        //              sController.vbeInfo.version,
-        //              &sController.vbeInfo.oemData[0],
-        //              sController.vbeInfo.capabilities,
-        //              sController.vbeInfo.videoModes,
-        //              sController.vbeInfo.oem,
-        //              sController.vbeInfo.totalMemory,
-        //              sController.vbeInfo.softwareRev,
-        //              &sController.vbeInfo.oemData[sController.vbeInfo.vendor],
-        //              &sController.vbeInfo.oemData[sController.vbeInfo.productName],
-        //              &sController.vbeInfo.oemData[sController.vbeInfo.productRev]);
+        sController.vbeInfo.productName = (pNameLin >= oemLinear &&
+          (pNameLin - oemLinear) < VESA_OEM_DATA_SIZE) ? (uint32_t)(pNameLin - oemLinear) : 0;
+        sController.vbeInfo.productRev  = (pRevLin >= oemLinear &&
+          (pRevLin - oemLinear) < VESA_OEM_DATA_SIZE) ? (uint32_t)(pRevLin - oemLinear) : 0;
+        sController.vbeInfo.vendor      = (pVendLin >= oemLinear &&
+          (pVendLin - oemLinear) < VESA_OEM_DATA_SIZE) ? (uint32_t)(pVendLin - oemLinear) : 0;
+
+        KERNEL_DEBUG(VESA_DRIVER_DEBUG_ENABLED,
+                     MODULE_NAME,
+                     "\nVESA Get Info Table (initial location 0x%x):\n"
+                     "\tSignature: %c%c%c%c\n"
+                     "\tVersion: 0x%x\n"
+                     "\tOEM: %s\n"
+                     "\tCapabilities: 0x%x\n"
+                     "\tVideo Modes Ptr: 0x%p\n"
+                     "\tEOM Ptr: 0x%p\n"
+                     "\tTotal Memory: 0x%x\n"
+                     "\tSoftware Rev.: %d\n"
+                     "\tVendor: %s\n"
+                     "\tProduct Name: %s\n"
+                     "\tProduct Rev.: %s\n",
+                     initialLocation,
+                     sController.vbeInfo.pSignature[0],
+                     sController.vbeInfo.pSignature[1],
+                     sController.vbeInfo.pSignature[2],
+                     sController.vbeInfo.pSignature[3],
+                     sController.vbeInfo.version,
+                     &sController.vbeInfo.oemData[0],
+                     sController.vbeInfo.capabilities,
+                     sController.vbeInfo.videoModes,
+                     sController.vbeInfo.oem,
+                     sController.vbeInfo.totalMemory,
+                     sController.vbeInfo.softwareRev,
+                     &sController.vbeInfo.oemData[sController.vbeInfo.vendor],
+                     &sController.vbeInfo.oemData[sController.vbeInfo.productName],
+                     &sController.vbeInfo.oemData[sController.vbeInfo.productRev]);
       }
     }
     else
@@ -867,8 +896,7 @@ static E_Return _GetVESAModes(void)
   sController.pVBEModeInfo     = NULL;
   sController.pCurrentModeInfo = NULL;
 
-  physAddr =((sController.vbeInfo.videoModes & 0xFFFF0000) >> 12) +
-            (sController.vbeInfo.videoModes & 0xFFFF);
+  physAddr = REALMODE_FAR_TO_LINEAR(sController.vbeInfo.videoModes);
   offset = physAddr & PAGE_SIZE_MASK;
 
   physAddr = ALIGN_DOWN(physAddr, KERNEL_PAGE_SIZE);
@@ -1068,6 +1096,7 @@ static E_Return _SetVESAMode(const uint16_t kWidth,
   S_BIOSRegisters           biosRegs;
   S_VBEModeInformationNode* pModeInfo;
   void*                     mapped;
+  void*                     newBackBuffer;
   uintptr_t                 initialLocation;
   uintptr_t                 oldBufferAddr;
   uintptr_t                 oldBufferSize;
@@ -1075,6 +1104,7 @@ static E_Return _SetVESAMode(const uint16_t kWidth,
   size_t                    alignedSize;
   size_t                    newSize;
   uint16_t                  refreshRate;
+  uint32_t                  intState;
 
   retVal = ERR_NOT_FOUND;
 
@@ -1095,7 +1125,9 @@ static E_Return _SetVESAMode(const uint16_t kWidth,
         pModeInfo->modeInfo.height == kHeight &&
         pModeInfo->modeInfo.bpp == kBpp)
     {
-      SpinlockAcquire(&sController.modeLock);
+      KERNEL_ENTER_CRITICAL_LOCAL(intState);
+      SpinlockAcquireISR(&sController.modeLock);
+      SpinlockAcquireISR(&sController.bufferLock);
       /* Perform the bios call */
       biosRegs.ax = VESA_BIOS_CALL_SET_MODE;
       biosRegs.bx = VESA_FLAG_LINEAR_FB_ENABLE | pModeInfo->modeId;
@@ -1123,12 +1155,13 @@ static E_Return _SetVESAMode(const uint16_t kWidth,
                                  &retVal);
         if (retVal == NO_ERROR && mapped != NULL)
         {
-          sController.backBufferAddr = (uintptr_t)MemoryKernelAllocate(alignedSize,
-                                                            MEMMGR_MAP_KERNEL |
-                                                            MEMMGR_MAP_RW,
-                                                            &retVal);
-          if (retVal == NO_ERROR && sController.backBufferAddr != (uintptr_t)NULL)
+          newBackBuffer = MemoryKernelAllocate(alignedSize,
+                                               MEMMGR_MAP_KERNEL |
+                                               MEMMGR_MAP_RW,
+                                               &retVal);
+          if (retVal == NO_ERROR && newBackBuffer != NULL)
           {
+            memset(newBackBuffer, 0, alignedSize);
 
             /* Unmap the old framebuffer if it was mapped */
             if (sController.pCurrentModeInfo != NULL)
@@ -1145,6 +1178,7 @@ static E_Return _SetVESAMode(const uint16_t kWidth,
             }
 
             sController.framebufferAddr   = (uintptr_t)mapped;
+            sController.backBufferAddr    = (uintptr_t)newBackBuffer;
             sController.framebufferSize   = newSize;
             sController.screenWidth       = pModeInfo->modeInfo.width;
             sController.screenHeight      = pModeInfo->modeInfo.height;
@@ -1163,8 +1197,6 @@ static E_Return _SetVESAMode(const uint16_t kWidth,
             sController.screenScheme.background = BG_BLACK;
             sController.screenScheme.foreground = FG_WHITE;
 
-            SPINLOCK_INIT(sController.bufferLock);
-
             KERNEL_DEBUG(VESA_DRIVER_DEBUG_ENABLED,
                         MODULE_NAME,
                         "VESA mode set to: %dx%d@%dHz %dbpp",
@@ -1172,7 +1204,9 @@ static E_Return _SetVESAMode(const uint16_t kWidth,
                         kHeight,
                         refreshRate,
                         kBpp);
-            SpinlockRelease(&sController.modeLock);
+            SpinlockReleaseISR(&sController.bufferLock);
+            SpinlockReleaseISR(&sController.modeLock);
+            KERNEL_EXIT_CRITICAL_LOCAL(intState);
             break;
           }
           else
@@ -1189,7 +1223,7 @@ static E_Return _SetVESAMode(const uint16_t kWidth,
           KERNEL_DEBUG(VESA_DRIVER_DEBUG_ENABLED,
                        MODULE_NAME,
                        "Failed to map framebuffer at 0x%X with size 0x%X",
-                       sController.framebufferAddr,
+                       pModeInfo->modeInfo.framebuffer,
                        alignedSize);
         }
       }
@@ -1201,8 +1235,9 @@ static E_Return _SetVESAMode(const uint16_t kWidth,
                      biosRegs.ax);
         retVal = ERR_NOT_SUPPORTED;
       }
-
-      SpinlockRelease(&sController.modeLock);
+      SpinlockReleaseISR(&sController.bufferLock);
+      SpinlockReleaseISR(&sController.modeLock);
+      KERNEL_EXIT_CRITICAL_LOCAL(intState);
       break;
     }
 
@@ -1243,7 +1278,7 @@ static E_Return _CreateDisplayThread(void)
                         true,
                         VESA_DISPLAY_THREAD_PRIORITY,
                         threadName,
-                        0x1000,
+                        0x2000,
                         cpuMask,
                         _DisplayRoutine,
                         NULL,
@@ -1290,6 +1325,7 @@ static E_Return _Attach(void)
     }
 
     SPINLOCK_INIT(sController.modeLock);
+    SPINLOCK_INIT(sController.bufferLock);
 
     /* Get the VBE information from the BIOS. */
     retVal = _GetVESAInformation();
@@ -1348,6 +1384,7 @@ static void* _DisplayRoutine(void* pArg)
   uint64_t period;
   uint64_t cursorToggleTime;
   bool     cursorVisible;
+  uint32_t intState;
 
   (void)pArg;
 
@@ -1356,20 +1393,25 @@ static void* _DisplayRoutine(void* pArg)
 
   while (true)
   {
-
-    /* TODO: Used VBE3 Synchronization to ensure vertical sync*/
     startTime = TimeGetUptime();
     if (cursorToggleTime < startTime)
     {
       cursorVisible = !cursorVisible;
       cursorToggleTime = startTime + 500000000;
     }
+    KERNEL_ENTER_CRITICAL_LOCAL(intState);
+    SpinlockAcquireISR(&sController.bufferLock);
     _PrintCursor(sController.screenCursor.x,
                  sController.screenCursor.y,
                  cursorVisible);
+    SpinlockReleaseISR(&sController.bufferLock);
+    KERNEL_EXIT_CRITICAL_LOCAL(intState);
+
     _Flush();
     endTime = TimeGetUptime();
-    period = 1000000000 / sController.screenRefreshRate;
+    period = (sController.screenRefreshRate > 0U) ?
+             (1000000000ULL / sController.screenRefreshRate) :
+             (1000000000ULL / 60U);
     if (period < (endTime - startTime))
     {
       period = 0;
@@ -1431,8 +1473,10 @@ static void _DrawRectangle(const uint32_t kX,
 {
   uint32_t i;
 
-  if (kX + kWidth < sController.screenWidth &&
-      kY + kHeight < sController.screenHeight)
+  if (kX < sController.screenWidth &&
+      kY < sController.screenHeight &&
+      kWidth <= sController.screenWidth - kX &&
+      kHeight <= sController.screenHeight - kY)
   {
     for (i = 0; i < kHeight; ++i)
     {
@@ -1447,7 +1491,9 @@ static void _DrawLineData(const void*    kpData,
                           const uint32_t kWidth)
 {
   uintptr_t pDest;
-  if (kX + kWidth < sController.screenWidth && kY < sController.screenHeight)
+  if (kX < sController.screenWidth &&
+      kY < sController.screenHeight &&
+      kWidth <= sController.screenWidth - kX)
   {
     pDest = GET_FRAME_BUFFER_AT(kX, kY);
 
@@ -1461,7 +1507,9 @@ static void _DrawLine(const uint32_t kX,
                       const uint32_t kColor)
 {
   uintptr_t pDest;
-  if (kX + kWidth < sController.screenWidth && kY < sController.screenHeight)
+  if (kX < sController.screenWidth &&
+      kY < sController.screenHeight &&
+      kWidth <= sController.screenWidth - kX)
   {
     pDest = GET_FRAME_BUFFER_AT(kX, kY);
 
@@ -1476,8 +1524,10 @@ static void _DrawBitmap(const uint32_t kX,
                         const void*    kpData)
 {
   uint32_t i;
-   if (kX + kWidth < sController.screenWidth &&
-       kY + kHeight < sController.screenHeight)
+  if (kX < sController.screenWidth &&
+      kY < sController.screenHeight &&
+      kWidth <= sController.screenWidth - kX &&
+      kHeight <= sController.screenHeight - kY)
   {
     for (i = 0; i < kHeight; ++i)
     {
@@ -1519,6 +1569,11 @@ static inline void _PrintChar(const uint32_t kLine,
 
 static void _ProcessChar(const char kCharacter)
 {
+  uint32_t intState;
+
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  SpinlockAcquireISR(&sController.bufferLock);
+
   /* If character is a normal ASCII character */
   if (kCharacter > 31 && kCharacter < 127)
   {
@@ -1532,7 +1587,7 @@ static void _ProcessChar(const char kCharacter)
     /* Manage end of screen cursor position */
     if (sController.screenCursor.y >= sController.lineCount)
     {
-      _Scroll(SCROLL_DOWN, 1);
+      _ScrollUnlocked(SCROLL_DOWN, 1);
     }
 
     _PrintCursor(sController.screenCursor.x,
@@ -1602,7 +1657,7 @@ static void _ProcessChar(const char kCharacter)
         }
         else
         {
-          _Scroll(SCROLL_DOWN, 1);
+          _ScrollUnlocked(SCROLL_DOWN, 1);
         }
           break;
       /* Clear screen */
@@ -1612,6 +1667,7 @@ static void _ProcessChar(const char kCharacter)
                      false);
         /* Clear all screen */
         _FastFill(sController.backBufferAddr, 0, sController.framebufferSize);
+        _SetCursor(0, 0);
         break;
       /* Line return */
       case '\r':
@@ -1625,13 +1681,22 @@ static void _ProcessChar(const char kCharacter)
         break;
     }
   }
+
+  SpinlockReleaseISR(&sController.bufferLock);
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
 }
 
 static void _ClearFramebuffer(void)
 {
-  SpinlockAcquire(&sController.bufferLock);
+  uint32_t intState;
+
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  SpinlockAcquireISR(&sController.bufferLock);
+
   _FastFill(sController.backBufferAddr, 0, sController.framebufferSize);
-  SpinlockRelease(&sController.bufferLock);
+
+  SpinlockReleaseISR(&sController.bufferLock);
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
 }
 
 static void _GetCursor(S_ConsoleCursor* pBuffer)
@@ -1657,12 +1722,18 @@ static void _SetCursor(const uint32_t kLine, const uint32_t kColumn)
   }
 }
 
-static void _Scroll(const E_ScrollDirection kDirection, const uint32_t kLines)
+static void _ScrollUnlocked(const E_ScrollDirection kDirection,
+                            const uint32_t          kLines)
 {
   uint8_t   toScroll;
   uint8_t   i;
   uint8_t   j;
   uintptr_t screenMem;
+
+  if (kLines == 0U || sController.lineCount == 0U)
+  {
+    return;
+  }
 
   if (sController.lineCount < kLines)
   {
@@ -1676,7 +1747,6 @@ static void _Scroll(const E_ScrollDirection kDirection, const uint32_t kLines)
   /* Select scroll direction */
   if (kDirection == SCROLL_DOWN)
   {
-    SpinlockAcquire(&sController.bufferLock);
     /* For each line scroll we want */
     for (j = 0; j < toScroll; ++j)
     {
@@ -1696,7 +1766,6 @@ static void _Scroll(const E_ScrollDirection kDirection, const uint32_t kLines)
 
     /* Replace cursor */
     _SetCursor(sController.lineCount - toScroll, 0);
-    SpinlockRelease(&sController.bufferLock);
   }
 }
 
@@ -1730,8 +1799,8 @@ static void _Flush(void)
 
   KERNEL_ENTER_CRITICAL_LOCAL(intState);
 
-  SpinlockAcquire(&sController.modeLock);
-  SpinlockAcquire(&sController.bufferLock);
+  SpinlockAcquireISR(&sController.modeLock);
+  SpinlockAcquireISR(&sController.bufferLock);
 
   src = (uint8_t*)sController.backBufferAddr;
   dst = (uint8_t*)sController.framebufferAddr;
@@ -1797,11 +1866,10 @@ static void _Flush(void)
                           "vmovaps 32(%0), %%ymm1\n\t"
                           "vmovaps 64(%0), %%ymm2\n\t"
                           "vmovaps 96(%0), %%ymm3\n\t"
+                          "sfence \n\t"
                           :
                           : "r" (ymmSave)
                           : "memory");
-
-    __asm__ __volatile__ ("sfence" ::: "memory");
   }
   else
   {
@@ -1864,15 +1932,14 @@ static void _Flush(void)
                           "movaps 16(%0), %%xmm1\n\t"
                           "movaps 32(%0), %%xmm2\n\t"
                           "movaps 48(%0), %%xmm3\n\t"
+                          "sfence \n\t"
                           :
                           : "r" (ymmSave)
                           : "memory");
-
-    __asm__ __volatile__ ("sfence" ::: "memory");
   }
 
-  SpinlockRelease(&sController.bufferLock);
-  SpinlockRelease(&sController.modeLock);
+  SpinlockReleaseISR(&sController.bufferLock);
+  SpinlockReleaseISR(&sController.modeLock);
 
   KERNEL_EXIT_CRITICAL_LOCAL(intState);
 #endif
@@ -1998,6 +2065,7 @@ static inline void _FastFill(uintptr_t      bufferAddr,
                           "vmovaps 32(%0), %%ymm1\n\t"
                           "vmovaps 64(%0), %%ymm2\n\t"
                           "vmovaps 96(%0), %%ymm3\n\t"
+                          "sfence \n\t"
                           :
                           : "r" (ymmSave)
                           : "memory");
@@ -2016,18 +2084,27 @@ static inline void _FastFill(uintptr_t      bufferAddr,
     );
 
     if (remainder > 0) {
-      c0 = kPixel & 0xFF;
-      __asm__ __volatile__ (
-        "rep stosb"
-        : "+D"(dst), "+c"(remainder)
-        : "a"(c0)
-        : "memory"
-      );
+      c0 = (kPixel >> 0)  & 0xFF;
+      c1 = (kPixel >> 8)  & 0xFF;
+      c2 = (kPixel >> 16) & 0xFF;
+      c3 = (kPixel >> 24) & 0xFF;
+      if (remainder >= 1)
+      {
+        dst[0] = c0;
+      }
+      if (remainder >= 2)
+      {
+        dst[1] = c1;
+      }
+      if (remainder >= 3)
+      {
+        dst[2] = c2;
+      }
     }
   }
   else
   {
-        /* Save the XMM registers */
+    /* Save the XMM registers */
     __asm__ __volatile__ ("movaps %%xmm0,   0(%0)  \n\t"
                           "movaps %%xmm1,  16(%0)  \n\t"
                           "movaps %%xmm2,  32(%0)  \n\t"
@@ -2114,6 +2191,7 @@ static inline void _FastFill(uintptr_t      bufferAddr,
                           "movaps 16(%0), %%xmm1\n\t"
                           "movaps 32(%0), %%xmm2\n\t"
                           "movaps 48(%0), %%xmm3\n\t"
+                          "sfence \n\t"
                           :
                           : "r" (ymmSave)
                           : "memory");
@@ -2201,6 +2279,7 @@ static inline void _FastCopy(uintptr_t pDest,
                           "vmovaps 32(%0), %%ymm1\n\t"
                           "vmovaps 64(%0), %%ymm2\n\t"
                           "vmovaps 96(%0), %%ymm3\n\t"
+                          "sfence \n\t"
                           :
                           : "r" (ymmSave)
                           : "memory");
@@ -2276,6 +2355,7 @@ static inline void _FastCopy(uintptr_t pDest,
                           "movaps 16(%0), %%xmm1\n\t"
                           "movaps 32(%0), %%xmm2\n\t"
                           "movaps 48(%0), %%xmm3\n\t"
+                          "sfence \n\t"
                           :
                           : "r" (ymmSave)
                           : "memory");
@@ -2294,7 +2374,8 @@ static void* _VFSOpen(void*       pDrvCtrl,
   (void)mode;
 
   /* The path must be empty */
-  if ((*kpPath == VFS_PATH_DELIMITER && *(kpPath + 1) == 0) || *kpPath == 0)
+  if (kpPath != NULL &&
+      ((*kpPath == VFS_PATH_DELIMITER && *(kpPath + 1) == 0) || *kpPath == 0))
   {
     /* The flags must be O_RDWR */
     if (flags == O_RDWR)
@@ -2339,31 +2420,26 @@ static ssize_t _VFSWrite(void*       pDrvCtrl,
                          const void* kpBuffer,
                          size_t      count)
 {
-  size_t      coutSave;
+  size_t      countSave;
   const char* kpCharBuffer;
 
   (void)pDrvCtrl;
 
-  if (pHandle != (void*)-1)
+  if (pHandle == (void*)-1 || (kpBuffer == NULL && count > 0U))
   {
-    kpCharBuffer = kpBuffer;
-
-    /* Output each character of the string */
-    coutSave = count;
-    while (kpCharBuffer != NULL && *kpCharBuffer != 0 && count > 0)
-    {
-      _ProcessChar(*kpCharBuffer);
-      ++kpCharBuffer;
-      --count;
-    }
-  }
-  else
-  {
-    coutSave = 0;
-    count = -1;
+    return -1;
   }
 
-  return coutSave - count;
+  kpCharBuffer = kpBuffer;
+  countSave    = count;
+  while (count > 0U)
+  {
+    _ProcessChar(*kpCharBuffer);
+   ++kpCharBuffer;
+    --count;
+  }
+
+  return (ssize_t)(countSave - count);
 }
 
 static ssize_t _VFSIOCTL(void*    pDriverData,
@@ -2372,6 +2448,8 @@ static ssize_t _VFSIOCTL(void*    pDriverData,
                          void*    pArgs)
 {
   int32_t                        retVal;
+  uint32_t                       intState;
+  uint64_t                       bitmapBytes;
   S_IOCTLScrollArguments*        pScrollArgs;
   S_IOCTLSetModeArguments*       pSetModeArgs;
   S_IOCTLDrawPixelArguments*     pDrawPixelArgs;
@@ -2388,21 +2466,61 @@ static ssize_t _VFSIOCTL(void*    pDriverData,
     switch(operation)
     {
       case VFS_IOCTL_CONS_RESTORE_CURSOR:
+        if (pArgs == NULL)
+        {
+          return -1;
+        }
+        KERNEL_ENTER_CRITICAL_LOCAL(intState);
+        SpinlockAcquireISR(&sController.bufferLock);
         _SetCursorDirect(pArgs);
+        SpinlockReleaseISR(&sController.bufferLock);
+        KERNEL_EXIT_CRITICAL_LOCAL(intState);
         break;
       case VFS_IOCTL_CONS_SAVE_CURSOR:
+      if (pArgs == NULL)
+        {
+          return -1;
+        }
+        KERNEL_ENTER_CRITICAL_LOCAL(intState);
+        SpinlockAcquireISR(&sController.bufferLock);
         _GetCursor(pArgs);
+        SpinlockReleaseISR(&sController.bufferLock);
+        KERNEL_EXIT_CRITICAL_LOCAL(intState);
         break;
       case VFS_IOCTL_CONS_SCROLL:
+        if (pArgs == NULL)
+        {
+          return -1;
+        }
+        KERNEL_ENTER_CRITICAL_LOCAL(intState);
+        SpinlockAcquireISR(&sController.bufferLock);
         pScrollArgs = pArgs;
-        _Scroll(pScrollArgs->direction,
-                pScrollArgs->lineCount);
+        _ScrollUnlocked(pScrollArgs->direction,
+                        pScrollArgs->lineCount);
+        SpinlockReleaseISR(&sController.bufferLock);
+        KERNEL_EXIT_CRITICAL_LOCAL(intState);
         break;
       case VFS_IOCTL_CONS_SET_COLORSCHEME:
+        if (pArgs == NULL)
+        {
+          return -1;
+        }
+        KERNEL_ENTER_CRITICAL_LOCAL(intState);
+        SpinlockAcquireISR(&sController.bufferLock);
         _SetScheme(pArgs);
+        SpinlockReleaseISR(&sController.bufferLock);
+        KERNEL_EXIT_CRITICAL_LOCAL(intState);
         break;
       case VFS_IOCTL_CONS_SAVE_COLORSCHEME:
+        if (pArgs == NULL)
+        {
+          return -1;
+        }
+        KERNEL_ENTER_CRITICAL_LOCAL(intState);
+        SpinlockAcquireISR(&sController.bufferLock);
         _GetScheme(pArgs);
+        SpinlockReleaseISR(&sController.bufferLock);
+        KERNEL_EXIT_CRITICAL_LOCAL(intState);
         break;
       case VFS_IOCTL_CONS_CLEAR:
         _ClearFramebuffer();
@@ -2411,6 +2529,10 @@ static ssize_t _VFSIOCTL(void*    pDriverData,
         _Flush();
         break;
       case VFS_IOCTL_GRAPH_SET_VIDEOMODE:
+        if (pArgs == NULL)
+        {
+          return -1;
+        }
         pSetModeArgs = pArgs;
         retVal = _SetVESAMode(pSetModeArgs->width,
                               pSetModeArgs->height,
@@ -2418,42 +2540,78 @@ static ssize_t _VFSIOCTL(void*    pDriverData,
                               pSetModeArgs->refreshRate);
         break;
       case VFS_IOCTL_GRAPH_DRAWPIXEL:
+        if (pArgs == NULL)
+        {
+          return -1;
+        }
+        KERNEL_ENTER_CRITICAL_LOCAL(intState);
+        SpinlockAcquireISR(&sController.bufferLock);
         pDrawPixelArgs = pArgs;
         _DrawPixel(pDrawPixelArgs->x,
                    pDrawPixelArgs->y,
                    pDrawPixelArgs->color);
+        SpinlockReleaseISR(&sController.bufferLock);
+        KERNEL_EXIT_CRITICAL_LOCAL(intState);
         retVal = 0;
         break;
       case VFS_IOCTL_GRAPH_DRAWRECT:
+        if (pArgs == NULL)
+        {
+          return -1;
+        }
+        KERNEL_ENTER_CRITICAL_LOCAL(intState);
+        SpinlockAcquireISR(&sController.bufferLock);
         pDrawRectangleArgs = pArgs;
         _DrawRectangle(pDrawRectangleArgs->x,
                        pDrawRectangleArgs->y,
                        pDrawRectangleArgs->width,
                        pDrawRectangleArgs->height,
                        pDrawRectangleArgs->color);
+        SpinlockReleaseISR(&sController.bufferLock);
+        KERNEL_EXIT_CRITICAL_LOCAL(intState);
         retVal = 0;
         break;
       case VFS_IOCTL_GRAPH_DRAWLINE:
+        if (pArgs == NULL)
+        {
+          return -1;
+        }
+        KERNEL_ENTER_CRITICAL_LOCAL(intState);
+        SpinlockAcquireISR(&sController.bufferLock);
         pDrawLineArgs = pArgs;
         _DrawLine(pDrawLineArgs->x,
                   pDrawLineArgs->y,
                   pDrawLineArgs->width,
                   pDrawLineArgs->color);
+        SpinlockReleaseISR(&sController.bufferLock);
+        KERNEL_EXIT_CRITICAL_LOCAL(intState);
         retVal = 0;
         break;
       case VFS_IOCTL_GRAPH_DRAWBITMAP:
+        if (pArgs == NULL)
+        {
+          return -1;
+        }
         pDrawBitmapArgs = pArgs;
-        if (MemoryIsMappedWithFlags(pDrawBitmapArgs->kpData,
-                                    pDrawBitmapArgs->width *
-                                    pDrawBitmapArgs->height *
-                                    sizeof(uint32_t),
+        bitmapBytes = (uint64_t)pDrawBitmapArgs->width *
+                      (uint64_t)pDrawBitmapArgs->height *
+                      sizeof(uint32_t);
+        if (pDrawBitmapArgs->kpData != NULL &&
+            bitmapBytes > 0ULL &&
+            bitmapBytes <= UINT32_MAX &&
+            MemoryIsMappedWithFlags(pDrawBitmapArgs->kpData,
+                                    (size_t)bitmapBytes,
                                     MEMMGR_MAP_RO | MEMMGR_MAP_KERNEL) == true)
         {
+          KERNEL_ENTER_CRITICAL_LOCAL(intState);
+          SpinlockAcquireISR(&sController.bufferLock);
           _DrawBitmap(pDrawBitmapArgs->x,
                       pDrawBitmapArgs->y,
                       pDrawBitmapArgs->width,
                       pDrawBitmapArgs->height,
                       pDrawBitmapArgs->kpData);
+          SpinlockReleaseISR(&sController.bufferLock);
+          KERNEL_EXIT_CRITICAL_LOCAL(intState);
           retVal = 0;
         }
         else

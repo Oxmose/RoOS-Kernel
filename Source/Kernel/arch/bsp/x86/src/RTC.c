@@ -52,52 +52,50 @@
 #define PROCFS_DIR_PATH "rtc"
 
 /** @brief Initial RTC rate */
-#define RTC_INIT_RATE_HZ 2
+#define RTC_INIT_RATE_HZ 2U
 
 /* CMOS registers  */
 /** @brief CMOS seconds register id. */
-#define CMOS_SECONDS_REGISTER 0x00
+#define CMOS_SECONDS_REGISTER 0x00U
 /** @brief CMOS minutes register id. */
-#define CMOS_MINUTES_REGISTER 0x02
+#define CMOS_MINUTES_REGISTER 0x02U
 /** @brief CMOS hours register id. */
-#define CMOS_HOURS_REGISTER   0x04
-/** @brief CMOS day of the week register id. */
-#define CMOS_WEEKDAY_REGISTER 0x06
+#define CMOS_HOURS_REGISTER   0x04U
 /** @brief CMOS day register id. */
-#define CMOS_DAY_REGISTER     0x07
+#define CMOS_DAY_REGISTER     0x07U
 /** @brief CMOS month register id. */
-#define CMOS_MONTH_REGISTER   0x08
+#define CMOS_MONTH_REGISTER   0x08U
 /** @brief CMOS year register id. */
-#define CMOS_YEAR_REGISTER    0x09
+#define CMOS_YEAR_REGISTER    0x09U
 /** @brief CMOS century register id. */
-#define CMOS_CENTURY_REGISTER 0x32
+#define CMOS_CENTURY_REGISTER 0x32U
 
 /* CMOS setings */
-/** @brief CMOS NMI disabler bit. */
-#define CMOS_NMI_DISABLE_BIT 0x01
 /** @brief CMOS RTC enabler bit. */
-#define CMOS_ENABLE_RTC 0x40
+#define CMOS_ENABLE_RTC 0x40U
 /** @brief CMOS A register id. */
-#define CMOS_REG_A 0x0A
+#define CMOS_REG_A 0x0AU
 /** @brief CMOS B register id. */
-#define CMOS_REG_B 0x0B
+#define CMOS_REG_B 0x0BU
 /** @brief CMOS C register id. */
-#define CMOS_REG_C 0x0C
+#define CMOS_REG_C 0x0CU
+/** @brief CMOS A register UIP bit. */
+#define CMOS_REG_A_UIP 0x80U
 
 /** @brief RTC IRQ number */
-#define RTC_IRQ_NUMBER 8
+#define RTC_IRQ_NUMBER 8U
 
 /** @brief RTC CPU communication port */
-#define RTC_CPU_COMM_PORT 0x70
+#define RTC_CPU_COMM_PORT 0x70U
 /** @brief RTC CPU data port */
-#define RTC_CPU_DATA_PORT 0x71
+#define RTC_CPU_DATA_PORT 0x71U
 
 /** @brief RTC quartz frequency */
-#define RTC_QUART_FREQUENCY 32768
+#define RTC_QUART_FREQUENCY 32768U
 /** @brief RTC frequency low boundary */
-#define RTC_FREQUENCY_LOW 2
+#define RTC_FREQUENCY_LOW 2U
 /** @brief RTC frequency high boundary */
-#define RTC_FREQUENCY_HIGH 8192
+#define RTC_FREQUENCY_HIGH 8192U
 
 /** @brief Current module name */
 #define MODULE_NAME "X86 RTC"
@@ -116,7 +114,7 @@ typedef struct
   uint32_t disabledNesting;
   /** @brief Driver's lock */
   T_Spinlock lock;
-} S_RTCControler;
+} S_RTCController;
 
 /*******************************************************************************
  * MACROS
@@ -139,11 +137,59 @@ typedef struct
 }
 
 /** @brief Cast a pointer to a RTC driver controller */
-#define GET_CONTROLER(PTR) ((S_RTCControler*)PTR)
+#define GET_CONTROLLER(PTR) ((S_RTCController*)PTR)
 
 /*******************************************************************************
  * STATIC FUNCTIONS DECLARATIONS
  ******************************************************************************/
+/**
+ * @brief Reads a value from a CMOS register.
+ *
+ * @details Reads a value from a CMOS register. This function will read the
+ * value from the CMOS register specified by the register parameter.
+ *
+ * @param[in] kRegister The CMOS register to read from.
+ *
+ * @return The value read from the CMOS register.
+ */
+static inline uint8_t _CMOSRead(const uint8_t kRegister);
+
+/**
+ * @brief Writes a value to a CMOS register.
+ *
+ * @details Writes a value to a CMOS register. This function will write the
+ * value to the CMOS register specified by the register parameter.
+ *
+ * @param[in] kRegister The CMOS register to write to.
+ * @param[in] kValue The value to write to the CMOS register.
+ */
+static inline void _CMOSWrite(const uint8_t kRegister, const uint8_t kValue);
+
+/**
+ * @brief Converts a BCD value to binary.
+ *
+ * @details Converts a BCD value to binary. This function will convert the
+ * BCD value specified by the bcd parameter to binary.
+ *
+ * @param[in] kBcd The BCD value to convert.
+ *
+ * @return The binary value converted from the BCD value.
+ */
+static inline uint8_t _BCDToBinary(const uint8_t kBcd);
+
+/**
+ * @brief Computes the weekday from a date.
+ *
+ * @details Computes the weekday from a date. This function will compute the
+ * weekday from the date specified by the year, month and day parameters.
+ *
+ * @param[in] year The year of the date.
+ * @param[in] month The month of the date.
+ * @param[in] day The day of the date.
+ *
+ * @return The weekday computed from the date.
+ */
+static uint16_t _ComputeWeekday(uint16_t year, uint16_t month, uint16_t day);
 
 /**
  * @brief Attaches the RTC driver to the system.
@@ -390,24 +436,62 @@ static S_ProcFSFileOperations sProcFSOps =
 };
 
 /** @brief RTC driver control structure */
-static S_RTCControler* spDrvCtrl = NULL;
+static S_RTCController* spDrvCtrl = NULL;
+
+/** @brief Month table for weekday computation */
+static const uint8_t skMonthTable[12] =
+{
+  0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4
+};
 
 /*******************************************************************************
  * FUNCTIONS
  ******************************************************************************/
+
+static inline uint8_t _CMOSRead(const uint8_t kRegister)
+{
+  CPUPortWriteByte(kRegister & 0x7F, RTC_CPU_COMM_PORT);
+  return CPUPortReadByte(RTC_CPU_DATA_PORT);
+}
+
+static inline void _CMOSWrite(const uint8_t kRegister, const uint8_t kValue)
+{
+  CPUPortWriteByte(kRegister & 0x7F, RTC_CPU_COMM_PORT);
+  CPUPortWriteByte(kValue, RTC_CPU_DATA_PORT);
+}
+
+static inline uint8_t _BCDToBinary(const uint8_t kBcd)
+{
+  return (uint8_t)((kBcd & 0x0F) + ((kBcd >> 4) * 10));
+}
+
+static uint16_t _ComputeWeekday(uint16_t year, uint16_t month, uint16_t day)
+{
+  if (month < 1 || month > 12)
+  {
+    return 1;
+  }
+  if (month < 3)
+  {
+    --year;
+  }
+  /* 1 = Sunday .. 7 = Saturday */
+  return (uint16_t)((year + year / 4 - year / 100 + year / 400 +
+                     skMonthTable[month - 1] + day) % 7 + 1);
+}
+
 static E_Return _Attach(void)
 {
   E_Return       retCode;
-  int8_t         prevOred;
-  int8_t         prevRate;
+  uint8_t        prevOred;
   S_KernelTimer* pTimerDrv;
   E_Return       error;
 
   if (spDrvCtrl == NULL)
   {
     /* Init structures */
-    spDrvCtrl = KMalloc(sizeof(S_RTCControler), KMALLOC_NO_FREE_POOL);
-    memset(spDrvCtrl, 0, sizeof(S_RTCControler));
+    spDrvCtrl = KMalloc(sizeof(S_RTCController), KMALLOC_NO_FREE_POOL);
+    memset(spDrvCtrl, 0, sizeof(S_RTCController));
     SPINLOCK_INIT(spDrvCtrl->lock);
 
     pTimerDrv = KMalloc(sizeof(S_KernelTimer), KMALLOC_NO_FREE_POOL);
@@ -432,21 +516,15 @@ static E_Return _Attach(void)
     /* Init system times */
     spDrvCtrl->disabledNesting = 1;
 
-    /* Init CMOS IRQ8 */
-    CPUPortWriteByte((CMOS_NMI_DISABLE_BIT << 7) | CMOS_REG_B,
-                    RTC_CPU_COMM_PORT);
-    prevOred = CPUPortReadByte(RTC_CPU_DATA_PORT);
-    CPUPortWriteByte((CMOS_NMI_DISABLE_BIT << 7) | CMOS_REG_B,
-                    RTC_CPU_COMM_PORT);
-    CPUPortWriteByte(prevOred | CMOS_ENABLE_RTC, RTC_CPU_DATA_PORT);
+    /* Setup the interrupt handler */
+    retCode = _SetHandler(spDrvCtrl, _DummyHandler);
+    RTC_ASSERT(retCode == NO_ERROR,
+               "Failed to register the RTC interrupt handler",
+               retCode);
 
-    /* Init CMOS IRQ8 rate */
-    CPUPortWriteByte((CMOS_NMI_DISABLE_BIT << 7) | CMOS_REG_A,
-                    RTC_CPU_COMM_PORT);
-    prevRate = CPUPortReadByte(RTC_CPU_DATA_PORT);
-    CPUPortWriteByte((CMOS_NMI_DISABLE_BIT << 7) | CMOS_REG_A,
-                    RTC_CPU_COMM_PORT);
-    CPUPortWriteByte((prevRate & 0xF0) | RTC_INIT_RATE_HZ, RTC_CPU_DATA_PORT);
+    /* Enable RTC */
+    prevOred = _CMOSRead(CMOS_REG_B);
+    _CMOSWrite(CMOS_REG_B, prevOred | CMOS_ENABLE_RTC);
 
     /* Set RTC frequency */
     _SetFrequency(spDrvCtrl, spDrvCtrl->selectedFrequency);
@@ -466,6 +544,7 @@ static E_Return _Attach(void)
                retCode);
 
     _Enable(spDrvCtrl);
+    _AcknowledgeInt(spDrvCtrl);
   }
   else
   {
@@ -477,18 +556,19 @@ static E_Return _Attach(void)
 
 static bool _DummyHandler(void)
 {
-  PANIC(ERR_UNAUTHORIZED_ACTION, MODULE_NAME, "RTC Dummy handler", true, false);
-
+  _AcknowledgeInt(spDrvCtrl);
   return false;
 }
 
 static void _Enable(void* pDrvCtrl)
 {
-  S_RTCControler* pRtcCtrl;
+  S_RTCController* pRtcCtrl;
+  uint32_t         intState;
 
-  pRtcCtrl = GET_CONTROLER(pDrvCtrl);
+  pRtcCtrl = GET_CONTROLLER(pDrvCtrl);
 
-  SpinlockAcquire(&pRtcCtrl->lock);
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  SpinlockAcquireISR(&pRtcCtrl->lock);
 
   if (pRtcCtrl->disabledNesting > 0)
   {
@@ -498,22 +578,25 @@ static void _Enable(void* pDrvCtrl)
   if (pRtcCtrl->disabledNesting == 0 && pRtcCtrl->selectedFrequency != 0)
   {
     IOAPICSetupIRQ(RTC_IRQ_NUMBER,
-                   spDrvCtrl->irqNumber,
+                   pRtcCtrl->irqNumber,
                    0,
                    IOAPIC_TRIGGER_MODE_EDGE,
                    IOAPIC_POLARITY_HIGH);
   }
 
-  SpinlockRelease(&pRtcCtrl->lock);
+  SpinlockReleaseISR(&pRtcCtrl->lock);
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
 }
 
 static void _Disable(void* pDrvCtrl)
 {
-  S_RTCControler* pRtcCtrl;
+  S_RTCController* pRtcCtrl;
+  uint32_t         intState;
 
-  pRtcCtrl = GET_CONTROLER(pDrvCtrl);
+  pRtcCtrl = GET_CONTROLLER(pDrvCtrl);
 
-  SpinlockAcquire(&pRtcCtrl->lock);
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  SpinlockAcquireISR(&pRtcCtrl->lock);
 
   if (pRtcCtrl->disabledNesting < UINT32_MAX)
   {
@@ -522,16 +605,18 @@ static void _Disable(void* pDrvCtrl)
 
   IOAPICDisableIRQ(RTC_IRQ_NUMBER);
 
-  SpinlockRelease(&pRtcCtrl->lock);
+  SpinlockReleaseISR(&pRtcCtrl->lock);
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
 }
 
 static void _SetFrequency(void* pDrvCtrl, const uint64_t kFrequency)
 {
-  uint32_t        prevRate;
-  uint32_t        rate;
-  S_RTCControler* pRtcCtrl;
+  uint32_t         prevRate;
+  uint32_t         rate;
+  S_RTCController* pRtcCtrl;
+  uint32_t         intState;
 
-  pRtcCtrl = GET_CONTROLER(pDrvCtrl);
+  pRtcCtrl = GET_CONTROLLER(pDrvCtrl);
 
   if (kFrequency >= RTC_FREQUENCY_LOW && kFrequency <= RTC_FREQUENCY_HIGH)
   {
@@ -589,45 +674,56 @@ static void _SetFrequency(void* pDrvCtrl, const uint64_t kFrequency)
       rate = 3;
     }
 
-    SpinlockAcquire(&pRtcCtrl->lock);
+    KERNEL_ENTER_CRITICAL_LOCAL(intState);
+    SpinlockAcquireISR(&pRtcCtrl->lock);
 
-    /* Set clock frequency */
-    /* Init CMOS IRQ8 rate */
-    CPUPortWriteByte((CMOS_NMI_DISABLE_BIT << 7) | CMOS_REG_A,
-                     RTC_CPU_COMM_PORT);
-    prevRate = CPUPortReadByte(RTC_CPU_DATA_PORT);
-    CPUPortWriteByte((CMOS_NMI_DISABLE_BIT << 7) | CMOS_REG_A,
-                     RTC_CPU_COMM_PORT);
-    CPUPortWriteByte((prevRate & 0xF0) | rate, RTC_CPU_DATA_PORT);
+    prevRate = _CMOSRead(CMOS_REG_A);
+    _CMOSWrite(CMOS_REG_A, (prevRate & 0xF0) | (uint8_t)rate);
 
     pRtcCtrl->selectedFrequency = (RTC_QUART_FREQUENCY >> (rate - 1));
 
-    SpinlockRelease(&pRtcCtrl->lock);
+    SpinlockReleaseISR(&pRtcCtrl->lock);
+    KERNEL_EXIT_CRITICAL_LOCAL(intState);
   }
 }
 
 static uint64_t _GetFrequency(void* pDrvCtrl)
 {
-  S_RTCControler* pRtcCtrl;
+  S_RTCController* pRtcCtrl;
+  uint64_t         freq;
+  uint32_t         intState;
 
-  pRtcCtrl = GET_CONTROLER(pDrvCtrl);
+  pRtcCtrl = GET_CONTROLLER(pDrvCtrl);
 
-  return pRtcCtrl->selectedFrequency;
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  SpinlockAcquireISR(&pRtcCtrl->lock);
+
+  freq = pRtcCtrl->selectedFrequency;
+
+  SpinlockReleaseISR(&pRtcCtrl->lock);
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
+
+  return freq;
 }
 
 static E_Return _SetHandler(void* pDrvCtrl, T_InterruptHandler handler)
 {
-  E_Return        err;
-  S_RTCControler* pRtcCtrl;
+  E_Return         err;
+  S_RTCController* pRtcCtrl;
+  uint32_t         intState;
 
 
   if (handler != NULL)
   {
-    pRtcCtrl = GET_CONTROLER(pDrvCtrl);
+    pRtcCtrl = GET_CONTROLLER(pDrvCtrl);
 
-    SpinlockAcquire(&pRtcCtrl->lock);
+    KERNEL_ENTER_CRITICAL_LOCAL(intState);
+    SpinlockAcquireISR(&pRtcCtrl->lock);
+
     err = InterruptRegister(pRtcCtrl->irqNumber, handler);
-    SpinlockRelease(&pRtcCtrl->lock);
+
+    SpinlockReleaseISR(&pRtcCtrl->lock);
+    KERNEL_EXIT_CRITICAL_LOCAL(intState);
   }
   else
   {
@@ -662,98 +758,133 @@ static S_Date _GetDate(void* pDrvCtrl)
 
 static void _UpdateTime(void* pDrvCtrl, S_Date* pDate, S_DayTime* pTime)
 {
-  uint8_t         century;
+  S_RTCController* pRtcCtrl;
+  uint8_t         sec0;
+  uint8_t         min0;
+  uint8_t         hr0;
+  uint8_t         day0;
+  uint8_t         mon0;
+  uint8_t         yr0;
+  uint8_t         cen0;
+  uint8_t         sec1;
+  uint8_t         min1;
+  uint8_t         hr1;
+  uint8_t         day1;
+  uint8_t         mon1;
+  uint8_t         yr1;
+  uint8_t         cen1;
   uint8_t         regB;
-  S_RTCControler* pRtcCtrl;
+  uint32_t        spins;
+  uint32_t        retries;
+  uint32_t        intState;
 
-  pRtcCtrl = GET_CONTROLER(pDrvCtrl);
+  pRtcCtrl = GET_CONTROLLER(pDrvCtrl);
 
-  SpinlockAcquire(&pRtcCtrl->lock);
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  SpinlockAcquireISR(&pRtcCtrl->lock);
 
-  /* Select CMOS seconds register and read */
-  CPUPortWriteByte(CMOS_SECONDS_REGISTER, RTC_CPU_COMM_PORT);
-  pTime->seconds = CPUPortReadByte(RTC_CPU_DATA_PORT);
+  /* Read twice when UIP == 0 until two snapshots match */
+  retries = 5;
+  do
+  {
+    spins = 100000;
+    while ((_CMOSRead(CMOS_REG_A) & CMOS_REG_A_UIP) != 0 && --spins > 0)
+    {
+    }
 
-  /* Select CMOS minutes register and read */
-  CPUPortWriteByte(CMOS_MINUTES_REGISTER, RTC_CPU_COMM_PORT);
-  pTime->minutes = CPUPortReadByte(RTC_CPU_DATA_PORT);
+    sec0 = _CMOSRead(CMOS_SECONDS_REGISTER);
+    min0 = _CMOSRead(CMOS_MINUTES_REGISTER);
+    hr0  = _CMOSRead(CMOS_HOURS_REGISTER);
+    day0 = _CMOSRead(CMOS_DAY_REGISTER);
+    mon0 = _CMOSRead(CMOS_MONTH_REGISTER);
+    yr0  = _CMOSRead(CMOS_YEAR_REGISTER);
+    cen0 = (CMOS_CENTURY_REGISTER != 0) ? _CMOSRead(CMOS_CENTURY_REGISTER) : 0;
 
-  /* Select CMOS hours register and read */
-  CPUPortWriteByte(CMOS_HOURS_REGISTER, RTC_CPU_COMM_PORT);
-  pTime->hours = CPUPortReadByte(RTC_CPU_DATA_PORT);
+    spins = 100000;
+    while ((_CMOSRead(CMOS_REG_A) & CMOS_REG_A_UIP) != 0 && --spins > 0)
+    {
+    }
 
-  /* Select CMOS day register and read */
-  CPUPortWriteByte(CMOS_DAY_REGISTER, RTC_CPU_COMM_PORT);
-  pDate->day = CPUPortReadByte(RTC_CPU_DATA_PORT);
+    sec1 = _CMOSRead(CMOS_SECONDS_REGISTER);
+    min1 = _CMOSRead(CMOS_MINUTES_REGISTER);
+    hr1  = _CMOSRead(CMOS_HOURS_REGISTER);
+    day1 = _CMOSRead(CMOS_DAY_REGISTER);
+    mon1 = _CMOSRead(CMOS_MONTH_REGISTER);
+    yr1  = _CMOSRead(CMOS_YEAR_REGISTER);
+    cen1 = (CMOS_CENTURY_REGISTER != 0) ? _CMOSRead(CMOS_CENTURY_REGISTER) : 0;
+  } while ((sec0 != sec1 || min0 != min1 || hr0 != hr1 ||
+            day0 != day1 || mon0 != mon1 || yr0 != yr1 || cen0 != cen1) &&
+           --retries > 0);
 
-  /* Select CMOS month register and read */
-  CPUPortWriteByte(CMOS_MONTH_REGISTER, RTC_CPU_COMM_PORT);
-  pDate->month = CPUPortReadByte(RTC_CPU_DATA_PORT);
+  regB = _CMOSRead(CMOS_REG_B);
 
-  /* Select CMOS years register and read */
-  CPUPortWriteByte(CMOS_YEAR_REGISTER, RTC_CPU_COMM_PORT);
-  pDate->year = CPUPortReadByte(RTC_CPU_DATA_PORT);
+  SpinlockReleaseISR(&pRtcCtrl->lock);
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
 
-  /* Select CMOS century register and read */
-  CPUPortWriteByte(CMOS_CENTURY_REGISTER, RTC_CPU_COMM_PORT);
-  century = CPUPortReadByte(RTC_CPU_DATA_PORT);
+  pTime->seconds = sec0;
+  pTime->minutes = min0;
+  pTime->hours   = hr0;
+  pDate->day     = day0;
+  pDate->month   = mon0;
+  pDate->year    = yr0;
 
-  /* Convert BCD to binary if necessary */
-  CPUPortWriteByte(CMOS_REG_B, RTC_CPU_COMM_PORT);
-  regB = CPUPortReadByte(RTC_CPU_DATA_PORT);
-
+  /* Convert BCD to binary if BCD mode is active (Reg B bit 2 == 0) */
   if ((regB & 0x04) == 0)
   {
-    pTime->seconds = (pTime->seconds & 0x0F) + ((pTime->seconds / 16) * 10);
-    pTime->minutes = (pTime->minutes & 0x0F) + ((pTime->minutes / 16) * 10);
-    pTime-> hours = ((pTime->hours & 0x0F) +
-                      (((pTime->hours & 0x70) / 16) * 10)) |
-                      (pTime->hours & 0x80);
-    pDate->day = (pDate->day & 0x0F) + ((pDate->day / 16) * 10);
-    pDate->month = (pDate->month & 0x0F) + ((pDate->month / 16) * 10);
-    pDate->year = (pDate->year & 0x0F) + ((pDate->year / 16) * 10);
+    pTime->seconds = _BCDToBinary(pTime->seconds);
+    pTime->minutes = _BCDToBinary(pTime->minutes);
+    pTime->hours   = (uint8_t)(_BCDToBinary(pTime->hours & 0x7F) |
+                               (pTime->hours & 0x80));
+    pDate->day     = _BCDToBinary((uint8_t)pDate->day);
+    pDate->month   = _BCDToBinary((uint8_t)pDate->month);
+    pDate->year    = _BCDToBinary((uint8_t)pDate->year);
+    cen0           = _BCDToBinary(cen0);
+  }
 
-    if (CMOS_CENTURY_REGISTER != 0)
+  /* Convert 12-hour format to 24-hour format if Reg B bit 1 == 0 */
+  if ((regB & 0x02) == 0)
+  {
+    uint8_t isPM = (pTime->hours & 0x80) != 0;
+    uint8_t h12  = pTime->hours & 0x7F;
+    if (isPM != 0)
     {
-      century = (century & 0x0F) + ((century / 16) * 10);
+      pTime->hours = (h12 == 12) ? 12 : (uint8_t)((h12 + 12) % 24);
+    }
+    else
+    {
+      pTime->hours = (h12 == 12) ? 0 : h12;
     }
   }
 
-  /*  Convert to 24H */
-  if ((regB & 0x02) == 0 && (pTime->hours & 0x80) >= 1)
+  /* Apply century with fallback if CMOS century register is unimplemented */
+  if (CMOS_CENTURY_REGISTER != 0 && cen0 >= 19 && cen0 <= 21)
   {
-    pTime->hours = ((pTime->hours & 0x7F) + 12) % 24;
-  }
-
-  /* Get year */
-  if (CMOS_CENTURY_REGISTER != 0)
-  {
-    pDate->year += century * 100;
+    pDate->year += (uint16_t)cen0 * 100;
   }
   else
   {
-    pDate->year = pDate->year + 2000;
+    pDate->year += 2000;
   }
 
-  /* Compute week day and day time */
-  pDate->weekday = ((pDate->day + pDate->month + pDate->year + pDate->year / 4)
-                     + 1) % 7 + 1;
-
-  SpinlockRelease(&pRtcCtrl->lock);
+  pDate->weekday = _ComputeWeekday(pDate->year, pDate->month, pDate->day);
 }
 
 static void _AcknowledgeInt(void* pDrvCtrl)
 {
-  S_RTCControler* pRtcCtrl;
+  S_RTCController* pRtcCtrl;
+  uint32_t        intState;
 
-  pRtcCtrl = GET_CONTROLER(pDrvCtrl);
+  pRtcCtrl = GET_CONTROLLER(pDrvCtrl);
 
-  /* Clear C Register */
-  CPUPortWriteByte(CMOS_REG_C, RTC_CPU_COMM_PORT);
-  CPUPortReadByte(RTC_CPU_DATA_PORT);
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  SpinlockAcquireISR(&pRtcCtrl->lock);
 
-  /* Set EOI */
+  /* Reading Register C clears pending RTC interrupt flags */
+  (void)_CMOSRead(CMOS_REG_C);
   InterruptSetEOI(pRtcCtrl->irqNumber);
+
+  SpinlockReleaseISR(&pRtcCtrl->lock);
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
 }
 
 static void* _ProcFSOpen(void*       pDriverData,
@@ -819,6 +950,7 @@ static ssize_t _ProcFSRead(void*  pDriverData,
   size_t    bufferOffset;
   S_DayTime retTime;
   S_Date    retDate;
+  uint8_t*  pOut;
 
   (void)pDriverData;
 
@@ -827,27 +959,32 @@ static ssize_t _ProcFSRead(void*  pDriverData,
     retCode = 0;
     pBufferOffset = (size_t*)pFileHandle;
     bufferOffset = *pBufferOffset;
+    pOut = (uint8_t*)pBuffer;
 
     /* Generate CPU info */
     size = snprintf(tempBuffer,
                     sizeof(tempBuffer),
                     "Ports 0x%x (Comm) 0x%x (Data)\n"
                     "IRQ Identifier: %d\n"
-                    "Qartz Frequency: %llu Hz\n",
+                    "Quartz Frequency: %u Hz\n",
                     RTC_CPU_COMM_PORT,
                     RTC_CPU_DATA_PORT,
                     spDrvCtrl->irqNumber,
-                    RTC_QUART_FREQUENCY
-                  );
+                    RTC_QUART_FREQUENCY);
+
+    if (size >= sizeof(tempBuffer))
+    {
+      size = sizeof(tempBuffer) - 1U;
+    }
     written = size - bufferOffset;
 
     if (written > 0)
     {
       offset  = size - written;
       toWrite = MIN(written, (ssize_t)count);
-      memcpy(pBuffer, tempBuffer + offset, toWrite);
+      memcpy(pOut, tempBuffer + offset, toWrite);
       *pBufferOffset += toWrite;
-      pBuffer        += toWrite;
+      pOut           += toWrite;
       retCode        += toWrite;
       count          -= toWrite;
       bufferOffset   = 0;
@@ -861,22 +998,27 @@ static ssize_t _ProcFSRead(void*  pDriverData,
     {
       size = snprintf(tempBuffer,
                       sizeof(tempBuffer),
-                      "Interrupt Frequency: %d Hz\n"
-                      "Frequency Range: [%d; %d]\n"
-                      "Nesting: %d\n",
+                      "Interrupt Frequency: %llu Hz\n"
+                      "Frequency Range: [%u; %u]\n"
+                      "Nesting: %u\n",
                       spDrvCtrl->selectedFrequency,
                       RTC_FREQUENCY_LOW,
                       RTC_FREQUENCY_HIGH,
                       spDrvCtrl->disabledNesting);
+
+      if (size >= sizeof(tempBuffer))
+      {
+        size = sizeof(tempBuffer) - 1U;
+      }
       written = size - bufferOffset;
 
       if (written > 0)
       {
         offset  = size - written;
         toWrite = MIN(written, (ssize_t)count);
-        memcpy(pBuffer, tempBuffer + offset, toWrite);
+        memcpy(pOut, tempBuffer + offset, toWrite);
         *pBufferOffset += toWrite;
-        pBuffer        += toWrite;
+        pOut           += toWrite;
         retCode        += toWrite;
         count          -= toWrite;
         bufferOffset   = 0;
@@ -900,15 +1042,20 @@ static ssize_t _ProcFSRead(void*  pDriverData,
                         retDate.day,
                         retDate.month,
                         retDate.year);
+
+         if (size >= sizeof(tempBuffer))
+        {
+          size = sizeof(tempBuffer) - 1U;
+        }
         written = size - bufferOffset;
 
         if (written > 0)
         {
           offset  = size - written;
           toWrite = MIN(written, (ssize_t)count);
-          memcpy(pBuffer, tempBuffer + offset, toWrite);
+          memcpy(pOut, tempBuffer + offset, toWrite);
           *pBufferOffset += toWrite;
-          pBuffer        += toWrite;
+          pOut           += toWrite;
           retCode        += toWrite;
           count          -= toWrite;
           bufferOffset   = 0;

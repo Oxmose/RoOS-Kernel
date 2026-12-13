@@ -131,7 +131,7 @@
 /** @brief User total memory start. */
 #define USER_MEMORY_START 0x0000000000100000ULL
 /** @brief User total memory end. */
-#define USER_MEMORY_END 0xFFFFFF0000000000ULL
+#define USER_MEMORY_END 0x0000800000000000ULL
 
 /** @brief Memory protection flag for read access. */
 #define PROT_READ  0x1
@@ -179,6 +179,19 @@ typedef struct
   /** @brief Range's limit. */
   uintptr_t limit;
 } S_MemoryRange;
+
+/** @brief Defines a pending frame metadata structure */
+typedef struct S_PendingFrameMeta
+{
+  /** @brief The frame metadata table */
+  S_FrameMetadataTable* pTable;
+  /** @brief The reference count of the frames in the table */
+  uintptr_t refCountFrames;
+  /** @brief The number of pages in the table */
+  size_t metaPages;
+  /** @brief The next pending frame metadata structure */
+  struct S_PendingFrameMeta* pNext;
+} S_PendingFrameMeta;
 
 /*******************************************************************************
  * MACROS
@@ -229,6 +242,32 @@ typedef struct
 /*******************************************************************************
  * STATIC FUNCTIONS DECLARATIONS
  ******************************************************************************/
+/**
+ * @brief Tells if an address is canonical.
+ *
+ * @details Tells if an address is canonical. A canonical address is an address
+ * that has its last bit sign extended to the 64-bit address space.
+ *
+ * @param[in] kAddr The address to check.
+ *
+ * @return Returns true if the address is canonical, false otherwise.
+ */
+static inline bool _IsCanonicalAddress(const uintptr_t kAddr);
+
+/**
+ * @brief Tells if a page table entry matches the given flags.
+ *
+ * @details Tells if a page table entry matches the given flags. This function
+ * checks if the page table entry has the same flags as the given flags.
+ *
+ * @param[in] kPte The page table entry to check.
+ * @param[in] kFlags The flags to check against.
+ *
+ * @return Returns true if the page table entry matches the flags, false
+ * otherwise.
+ */
+static bool _PteMatchesFlags(const uint64_t kPte, const uint32_t kFlags);
+
 /**
  * @brief Page fault handler.
  *
@@ -769,6 +808,49 @@ static bool sCpu1GBPageSupport = 0;
 /*******************************************************************************
  * FUNCTIONS
  ******************************************************************************/
+
+static inline bool _IsCanonicalAddress(const uintptr_t kAddr)
+{
+  return ((kAddr & ~sCanonicalBound) == 0) ||
+         ((kAddr & ~sCanonicalBound) == ~sCanonicalBound);
+}
+
+static bool _PteMatchesFlags(const uint64_t kPte, const uint32_t kFlags)
+{
+  bool isMatch;
+
+  isMatch = true;
+
+  if ((kPte & PAGE_FLAG_PRESENT) == 0)
+  {
+    isMatch = false;
+  }
+  else if ((kFlags & MEMMGR_MAP_RW) != 0 && (kPte & PAGE_FLAG_READ_WRITE) == 0)
+  {
+    isMatch = false;
+  }
+  else if ((kFlags & MEMMGR_MAP_EXEC) != 0 && (kPte & PAGE_FLAG_XD) != 0)
+  {
+    isMatch = false;
+  }
+  else if ((kFlags & (MEMMGR_MAP_USER | MEMMGR_MAP_KERNEL)) == MEMMGR_MAP_USER)
+  {
+    if ((kPte & PAGE_FLAG_USER_ACCESS) == 0)
+    {
+      isMatch = false;
+    }
+  }
+  else if ((kFlags & (MEMMGR_MAP_USER | MEMMGR_MAP_KERNEL)) == MEMMGR_MAP_KERNEL)
+  {
+    if ((kPte & PAGE_FLAG_USER_ACCESS) != 0)
+    {
+      isMatch = false;
+    }
+  }
+
+  return isMatch;
+}
+
 static bool _PageFaultHandler(void)
 {
   uintptr_t       faultAddress;
@@ -1309,136 +1391,114 @@ static bool _IsMapped(const uintptr_t kVirtualAddress,
   int8_t     j;
   size_t     stride;
   bool       mapped;
-  uint64_t   checkFlags;
-
-  checkFlags = _TranslateFlags(kFlags) | PAGE_FLAG_PRESENT;
 
   MEM_ASSERT((kVirtualAddress & PAGE_SIZE_MASK) == 0,
              "Checking mapping for non aligned address",
              ERR_INVALID_PARAMETER,
              false);
 
-  mapped = false;
-  if (pageCount != 0)
+  if (pageCount == 0)
   {
-    currVirtAddr = kVirtualAddress;
-    do
+    return false;
+  }
+
+  mapped       = false;
+  currVirtAddr = kVirtualAddress;
+
+  while (pageCount > 0)
+  {
+    pmlEntry[3] = (currVirtAddr >> PML4_ENTRY_OFFSET) & PG_ENTRY_OFFSET_MASK;
+    pmlEntry[2] = (currVirtAddr >> PML3_ENTRY_OFFSET) & PG_ENTRY_OFFSET_MASK;
+    pmlEntry[1] = (currVirtAddr >> PML2_ENTRY_OFFSET) & PG_ENTRY_OFFSET_MASK;
+    pmlEntry[0] = (currVirtAddr >> PML1_ENTRY_OFFSET) & PG_ENTRY_OFFSET_MASK;
+
+    for (j = 3; j >= 0; --j)
     {
-      pmlEntry[3] = (currVirtAddr >> PML4_ENTRY_OFFSET) & PG_ENTRY_OFFSET_MASK;
-      pmlEntry[2] = (currVirtAddr >> PML3_ENTRY_OFFSET) & PG_ENTRY_OFFSET_MASK;
-      pmlEntry[1] = (currVirtAddr >> PML2_ENTRY_OFFSET) & PG_ENTRY_OFFSET_MASK;
-      pmlEntry[0] = (currVirtAddr >> PML1_ENTRY_OFFSET) & PG_ENTRY_OFFSET_MASK;
-
-      for (j = 3; j >= 0; --j)
+      if (j != 3)
       {
-        if (j != 3)
-        {
-          nextPtable = _MakeCanonical(pPageTable[j + 1][pmlEntry[j + 1]] &
-                                          ~PAGE_SIZE_MASK,
-                                      true);
-          pPageTable[j] = (uintptr_t *)GET_VIRT_MEM_ADDR(nextPtable);
-        }
-        else
-        {
-          pPageTable[j] = (uintptr_t *)GET_VIRT_MEM_ADDR(kPageDir);
-        }
+        nextPtable    = _MakeCanonical(pPageTable[j + 1][pmlEntry[j + 1]] &
+                                         ~PAGE_SIZE_MASK,
+                                       true);
+        pPageTable[j] = (uintptr_t*)GET_VIRT_MEM_ADDR(nextPtable);
+      }
+      else
+      {
+        pPageTable[j] = (uintptr_t*)GET_VIRT_MEM_ADDR(kPageDir);
+      }
 
-        if (j != 0 && (pPageTable[j][pmlEntry[j]] & PAGE_FLAG_PRESENT) == 0)
+      if (j != 0 && (pPageTable[j][pmlEntry[j]] & PAGE_FLAG_PRESENT) == 0)
+      {
+        if (kCheckFull == true)
         {
-          /* If the check is a full check and we have an unmapped
-           * region, return false
-           */
+          return false;
+        }
+        if (j == 3)
+          stride = (1ULL << 27) - ((currVirtAddr >> 12) & ((1ULL << 27) - 1));
+        else if (j == 2)
+          stride = (1ULL << 18) - ((currVirtAddr >> 12) & ((1ULL << 18) - 1));
+        else
+          stride = (1ULL << 9)  - ((currVirtAddr >> 12) & ((1ULL << 9) - 1));
+
+        stride = MIN(pageCount, stride);
+        currVirtAddr += stride * KERNEL_PAGE_SIZE;
+        pageCount    -= stride;
+        break;
+      }
+
+      /* Handle 1GB (j == 2) and 2MB (j == 1) huge pages */
+      if ((j == 2 || j == 1) &&
+          (pPageTable[j][pmlEntry[j]] & PAGE_FLAG_PAGE_SIZE_2MB) != 0)
+      {
+        if (_PteMatchesFlags(pPageTable[j][pmlEntry[j]], kFlags) == false)
+        {
           if (kCheckFull == true)
           {
-            mapped = false;
-            pageCount = 0xFFFFFFFFFFFFFFFF;
-            break;
-          }
-
-          /* Check next level entry and either zeroise or set the
-           * page
-           */
-          if (j == 3)
-          {
-            stride = ((KERNEL_PGDIR_ENTRY_COUNT -
-                       (pmlEntry[1] + 1)) *
-                      KERNEL_PGDIR_ENTRY_COUNT *
-                      KERNEL_PGDIR_ENTRY_COUNT) +
-                     ((KERNEL_PGDIR_ENTRY_COUNT -
-                       (pmlEntry[2] + 1)) *
-                      KERNEL_PGDIR_ENTRY_COUNT) +
-                     KERNEL_PGDIR_ENTRY_COUNT - pmlEntry[1];
-
-            currVirtAddr += KERNEL_PAGE_SIZE * stride;
-            pageCount -= MIN(pageCount, stride);
-
-            /* We are done with the rest of the hierarchy */
-            j = -1;
-          }
-          else if (j == 2)
-          {
-            stride = ((KERNEL_PGDIR_ENTRY_COUNT -
-                       (pmlEntry[2] + 1)) *
-                      KERNEL_PGDIR_ENTRY_COUNT) +
-                     KERNEL_PGDIR_ENTRY_COUNT - pmlEntry[1];
-
-            currVirtAddr += KERNEL_PAGE_SIZE * stride;
-            pageCount -= MIN(pageCount, stride);
-
-            /* We are dones with the rest of the hierarchy */
-            j = -1;
-          }
-          else if (j == 1)
-          {
-            stride = KERNEL_PGDIR_ENTRY_COUNT - pmlEntry[1];
-            currVirtAddr += KERNEL_PAGE_SIZE * stride;
-            pageCount -= MIN(pageCount, stride);
-
-            /* We are dones with the rest of the hierarchy */
-            j = -1;
+            return false;
           }
         }
-        else if (j == 0)
+        else if (kCheckFull == false)
         {
-          do
-          {
-            if ((pPageTable[j][pmlEntry[j]] & checkFlags) != checkFlags)
-            {
-              /* If the check is a full check and we have an unmapped
-               * region, return false
-               */
-              if (kCheckFull == true)
-              {
-                mapped = false;
-                pageCount = 0xFFFFFFFFFFFFFFFF;
-                break;
-              }
-            }
-            else if (kCheckFull == false || pageCount == 1)
-            {
-              /* If the check is not a full check and we have a mapp
-               * partial region, return true
-               */
-              mapped = true;
-              pageCount = 0;
-              break;
-            }
-
-            currVirtAddr += KERNEL_PAGE_SIZE;
-            --pageCount;
-            ++pmlEntry[0];
-          } while (pageCount > 0 && pmlEntry[0] < KERNEL_PGDIR_ENTRY_COUNT);
+          return true;
         }
+
+        stride = (j == 2)
+                   ? ((1ULL << 18) - ((currVirtAddr >> 12) & ((1ULL << 18) - 1)))
+                   : ((1ULL << 9)  - ((currVirtAddr >> 12) & ((1ULL << 9) - 1)));
+        stride = MIN(pageCount, stride);
+        currVirtAddr += stride * KERNEL_PAGE_SIZE;
+        pageCount    -= stride;
+        break;
       }
-    } while (pageCount > 0 && pageCount != 0xFFFFFFFFFFFFFFFF);
+
+      if (j == 0)
+      {
+        do
+        {
+          if (_PteMatchesFlags(pPageTable[0][pmlEntry[0]], kFlags) == false)
+          {
+            if (kCheckFull == true)
+            {
+              return false;
+            }
+          }
+          else if (kCheckFull == false)
+          {
+            return true;
+          }
+          else if (pageCount == 1)
+          {
+            mapped = true;
+          }
+
+          currVirtAddr += KERNEL_PAGE_SIZE;
+          --pageCount;
+          ++pmlEntry[0];
+        } while (pageCount > 0 && pmlEntry[0] < KERNEL_PGDIR_ENTRY_COUNT);
+      }
+    }
   }
 
-  if (kCheckFull == true && pageCount == 0)
-  {
-    mapped = true;
-  }
-
-  return mapped;
+  return (kCheckFull == true) ? true : mapped;
 }
 
 static E_Return _MemoryMap(const uintptr_t kVirtualAddress,
@@ -1568,6 +1628,8 @@ static E_Return _MemoryUnmap(const uintptr_t kVirtualAddress,
                              const uintptr_t kPageDir)
 {
   size_t          toUnmap;
+  size_t          totalSize;
+  uintptr_t       endAddress;
   bool            hasMapping;
   uint16_t        i;
   int8_t          j;
@@ -1578,137 +1640,123 @@ static E_Return _MemoryUnmap(const uintptr_t kVirtualAddress,
   uintptr_t       physAddr;
   S_IPIParameters ipiParams;
 
-  /* Check the alignements */
+  /* Validate alignment, non-zero count, overflow, and canonical range */
   if ((kVirtualAddress & PAGE_SIZE_MASK) != 0 ||
-      kPageCount == 0)
+      kPageCount == 0 ||
+      kPageCount > (UINT64_MAX / KERNEL_PAGE_SIZE))
   {
     return ERR_INVALID_PARAMETER;
   }
 
-  /* Check the canonical address */
-  if ((kVirtualAddress & ~sCanonicalBound) != 0)
+  totalSize  = kPageCount * KERNEL_PAGE_SIZE;
+  endAddress = kVirtualAddress + totalSize - 1U;
+  if (endAddress < kVirtualAddress)
   {
-    if ((kVirtualAddress & ~sCanonicalBound) !=
-        ~sCanonicalBound)
-    {
-      return ERR_INVALID_PARAMETER;
-    }
+    return ERR_INVALID_PARAMETER;
   }
 
-  /* Check if the mapping already exists, check if we need to update one or
-   * more page directory entries
-   */
+  if ((kVirtualAddress & ~sCanonicalBound) != 0 &&
+      (kVirtualAddress & ~sCanonicalBound) != ~sCanonicalBound)
+  {
+    return ERR_INVALID_PARAMETER;
+  }
+
+  if ((endAddress & ~sCanonicalBound) != 0 &&
+      (endAddress & ~sCanonicalBound) != ~sCanonicalBound)
+  {
+    return ERR_INVALID_PARAMETER;
+  }
+
+  /* Ensure start and end do not straddle the non-canonical hole */
+  if ((kVirtualAddress & ~sCanonicalBound) != (endAddress & ~sCanonicalBound))
+  {
+    return ERR_INVALID_PARAMETER;
+  }
+
+  /* Verify the entire range is currently mapped */
   hasMapping = _IsMapped(kVirtualAddress, kPageCount, kPageDir, true, 0);
   if (hasMapping == false)
   {
     return ERR_UNAUTHORIZED_ACTION;
   }
 
-  /* Apply the unmapping */
-  toUnmap = kPageCount;
-  currVirtAddr = kVirtualAddress;
-
+  toUnmap            = kPageCount;
+  currVirtAddr       = kVirtualAddress;
   ipiParams.function = IPI_FUNC_TLB_INVAL;
 
   while (toUnmap != 0)
   {
-    /* Skip unmapped regions */
-    hasMapping = false;
+    pmlEntry[3] = (currVirtAddr >> PML4_ENTRY_OFFSET) & PG_ENTRY_OFFSET_MASK;
+    pmlEntry[2] = (currVirtAddr >> PML3_ENTRY_OFFSET) & PG_ENTRY_OFFSET_MASK;
+    pmlEntry[1] = (currVirtAddr >> PML2_ENTRY_OFFSET) & PG_ENTRY_OFFSET_MASK;
+    pmlEntry[0] = (currVirtAddr >> PML1_ENTRY_OFFSET) & PG_ENTRY_OFFSET_MASK;
 
-    pmlEntry[3] = (currVirtAddr >> PML4_ENTRY_OFFSET) &
-                  PG_ENTRY_OFFSET_MASK;
-    pmlEntry[2] = (currVirtAddr >> PML3_ENTRY_OFFSET) &
-                  PG_ENTRY_OFFSET_MASK;
-    pmlEntry[1] = (currVirtAddr >> PML2_ENTRY_OFFSET) &
-                  PG_ENTRY_OFFSET_MASK;
-    pmlEntry[0] = (currVirtAddr >> PML1_ENTRY_OFFSET) &
-                  PG_ENTRY_OFFSET_MASK;
-
-    /* Get the memory mapping */
+    /* Walk the 4-level page hierarchy */
     for (j = 3; j >= 0; --j)
     {
       if (j != 3)
       {
         nextPtable = _MakeCanonical(pPageTable[j + 1][pmlEntry[j + 1]] &
-                                        ~PAGE_SIZE_MASK,
+                                      ~PAGE_SIZE_MASK,
                                     true);
-        pPageTable[j] = (uintptr_t *)GET_VIRT_MEM_ADDR(nextPtable);
+        pPageTable[j] = (uintptr_t*)GET_VIRT_MEM_ADDR(nextPtable);
       }
       else
       {
-        pPageTable[j] = (uintptr_t *)GET_VIRT_MEM_ADDR(kPageDir);
+        pPageTable[j] = (uintptr_t*)GET_VIRT_MEM_ADDR(kPageDir);
       }
     }
 
-    /* Remove entry in the four levels is needed  */
-    for (j = 0; j < 3 && toUnmap > 0; ++j)
+    /* Unmap PT entries (j == 0) */
+    do
     {
-      /* If first level, unmap */
-      if (j == 0)
+      pPageTable[0][pmlEntry[0]] = 0;
+      CPUInvalidateTLBEntry(currVirtAddr);
+
+      if (kPageCount <= 8U)
       {
-        do
+        ipiParams.pData = (void*)currVirtAddr;
+        CPUSendIPI(CPU_IPI_BROADCAST_TO_OTHER, &ipiParams);
+      }
+
+      currVirtAddr += KERNEL_PAGE_SIZE;
+      --toUnmap;
+      ++pmlEntry[0];
+    } while (toUnmap > 0 && pmlEntry[0] != KERNEL_PGDIR_ENTRY_COUNT);
+
+    /* Reclaim empty PT (j == 0), PD (j == 1), and PDPT (j == 2) tables */
+    for (j = 0; j < 3; ++j)
+    {
+      hasMapping = false;
+      for (i = 0; i < KERNEL_PGDIR_ENTRY_COUNT; ++i)
+      {
+        if ((pPageTable[j][i] & PAGE_FLAG_PRESENT) != 0)
         {
-          pPageTable[j][pmlEntry[0]] = 0;
-
-          CPUInvalidateTLBEntry(currVirtAddr);
-
-          /* Update other CPUs TLB */
-          ipiParams.pData = (void* )currVirtAddr;
-          CPUSendIPI(CPU_IPI_BROADCAST_TO_OTHER, &ipiParams);
-
-          currVirtAddr += KERNEL_PAGE_SIZE;
-          --toUnmap;
-          ++pmlEntry[0];
-        } while (toUnmap > 0 && pmlEntry[0] != KERNEL_PGDIR_ENTRY_COUNT);
-
-        /* Check if we can clean this directory entries */
-        hasMapping = false;
-        for (i = 0; i < KERNEL_PGDIR_ENTRY_COUNT; ++i)
-        {
-          if ((pPageTable[j][i] & PAGE_FLAG_PRESENT) != 0)
-          {
-            hasMapping = true;
-            break;
-          }
-        }
-
-        if (hasMapping == false)
-        {
-          /* Release the frames */
-          physAddr = _MakeCanonical(pPageTable[j + 1][pmlEntry[j + 1]] &
-                                        ~PAGE_SIZE_MASK,
-                                    true);
-          _ReleaseFrames(physAddr, 1);
-
-          /* Set the entry as unmapped in the previous level */
-          pPageTable[j + 1][pmlEntry[j + 1]] = 0;
+          hasMapping = true;
+          break;
         }
       }
-      else
+
+      if (hasMapping == true)
       {
-        /* Check if we can clean this directory entries */
-        for (i = 0; i < KERNEL_PGDIR_ENTRY_COUNT; ++i)
-        {
-          if ((pPageTable[j + 1][i] & PAGE_FLAG_PRESENT) != 0)
-          {
-            hasMapping = true;
-            break;
-          }
-        }
-
-        if (hasMapping == false)
-        {
-          /* Release the frames */
-          physAddr = _MakeCanonical(pPageTable[j + 1][pmlEntry[j + 1]] &
-                                        ~PAGE_SIZE_MASK,
-                                    true);
-          _ReleaseFrames(physAddr, 1);
-
-          /* Set the entry as unmapped in the previous level */
-          pPageTable[j + 1][pmlEntry[j + 1]] = 0;
-        }
+        /* If this level still has entries, no parent level can be empty */
+        break;
       }
+
+      /* Release the empty table frame and clear its entry in the parent level */
+      physAddr = _MakeCanonical(pPageTable[j + 1][pmlEntry[j + 1]] &
+                                  ~PAGE_SIZE_MASK,
+                                true);
+      _ReleaseFrames(physAddr, 1);
+      pPageTable[j + 1][pmlEntry[j + 1]] = 0;
     }
+  }
+
+  /* For larger unmaps, issue one full TLB shootdown IPI after clearing PTEs */
+  if (kPageCount > 8U)
+  {
+    ipiParams.pData = NULL;
+    CPUSendIPI(CPU_IPI_BROADCAST_TO_OTHER, &ipiParams);
   }
 
   return NO_ERROR;
@@ -1981,8 +2029,12 @@ static uintptr_t _MapTranslationTable(void)
   size_t                 initSize;
   size_t                 frameCount;
   size_t                 nbEntries;
+  size_t                 neededSize;
   uintptr_t              frameTable;
+  uintptr_t              alignedAddr;
   uintptr_t              physFrameTable;
+  S_KernelQueueNode*     pCursor;
+  S_MemoryRange*         pRange;
   const S_FDTMemoryNode* kpPhysMemNode;
 
   kpPhysMemNode = FDTGetMemory();
@@ -1995,7 +2047,6 @@ static uintptr_t _MapTranslationTable(void)
   size = 0;
   while (kpPhysMemNode != NULL)
   {
-    /* Align the base address and size */
     baseAddress = ALIGN_DOWN(FDTTOCPU64(kpPhysMemNode->baseAddress),
                              KERNEL_MEM_2MB);
     initSize = FDTTOCPU64(kpPhysMemNode->baseAddress) - baseAddress;
@@ -2008,43 +2059,48 @@ static uintptr_t _MapTranslationTable(void)
                false);
 
     size += initSize;
-
-    /* Go to next node */
     kpPhysMemNode = kpPhysMemNode->pNextNode;
   }
 
   /* Get the number of frames needed for the mapping */
-  nbEntries = (size + KERNEL_MEM_2MB - 1) / KERNEL_MEM_2MB;
-
-  /* Get the frames count */
+  nbEntries  = (size + KERNEL_MEM_2MB - 1) / KERNEL_MEM_2MB;
   frameCount = (nbEntries + KERNEL_PGDIR_ENTRY_COUNT - 1) /
                KERNEL_PGDIR_ENTRY_COUNT;
-  MEM_ASSERT(frameCount < 512,
+  MEM_ASSERT(frameCount > 0 && frameCount < 512,
              "Kernel does not support physical memory over 511GB",
              ERR_NOT_SUPPORTED,
              false);
 
-  /* Get a memory block aligned on 2MB */
-  physFrameTable = _GetBlock(&sPhysMemList, KERNEL_PAGE_SIZE);
-  frameTable = physFrameTable;
-  while ((frameTable & (KERNEL_MEM_2MB - 1)) != 0)
+  neededSize = frameCount * KERNEL_PAGE_SIZE;
+  frameTable = (uintptr_t)NULL;
+
+  /* Find a contiguous range containing a 2MB-aligned block >= 2MB */
+  SpinlockAcquire(&sPhysMemList.lock);
+  pCursor = sPhysMemList.pQueue->pHead;
+  while (pCursor != NULL)
   {
-    frameTable = _GetBlock(&sPhysMemList, KERNEL_PAGE_SIZE);
+    pRange      = (S_MemoryRange*)pCursor->pData;
+    alignedAddr = ALIGN_UP(MAX(pRange->base, KERNEL_MEM_2MB), KERNEL_MEM_2MB);
+
+    if (alignedAddr >= pRange->base &&
+        alignedAddr + neededSize > alignedAddr &&
+        alignedAddr + neededSize <= pRange->limit)
+    {
+      frameTable = alignedAddr;
+      break;
+    }
+
+    pCursor = pCursor->pNext;
   }
-  /* Get the rest of the frames */
-  if (frameCount > 1)
-  {
-    (void)_GetBlock(&sPhysMemList, KERNEL_PAGE_SIZE * (frameCount - 1));
-  }
-  /* Relinquishes the rest of the unused frames */
-  if (frameTable != physFrameTable)
-  {
-    _AddBlock(&sPhysMemList, physFrameTable, frameTable - physFrameTable);
-  }
+  SpinlockRelease(&sPhysMemList.lock);
+
   MEM_ASSERT(frameTable != (uintptr_t)NULL,
              "Not enough memory to support the physical memory.",
              ERR_NO_MEMORY,
              false);
+
+  /* Reserve only the exact aligned contiguous slice */
+  _RemoveBlock(&sPhysMemList, frameTable, neededSize);
 
   /* Map the table */
   physFrameTable = (uintptr_t)_physicalMapTranslationPage - KERNEL_MEM_OFFSET;
@@ -2064,7 +2120,6 @@ static uintptr_t _MapTranslationTable(void)
                    511ULL * KERNEL_MEM_2MB;
   CPUInvalidateTLBEntry(physFrameTable);
 
-  /* Return the first usable address */
   return frameTable;
 }
 
@@ -2196,7 +2251,9 @@ static void _CreateFlatMap(void)
 
 static void _CreateFramesMetadata(void)
 {
-  size_t                size;
+  size_t                entriesPerPage;
+  size_t                totalPages;
+  size_t                metaPages;
   uintptr_t             refCountPages;
   uintptr_t             refCountFrames;
   uintptr_t             base;
@@ -2204,65 +2261,71 @@ static void _CreateFramesMetadata(void)
   uintptr_t             blockSize;
   E_Return              error;
   S_KernelQueueNode*    pNode;
+  S_KernelQueueNode*    pNextNode;
   S_MemoryRange*        pRange;
   S_FrameMetadataTable* pMetaTable;
   S_FrameMetadataTable* pCursor;
   S_FrameMetadataTable* pLastCursor;
+  S_PendingFrameMeta*   pPendingList;
+  S_PendingFrameMeta*   pPending;
 
-  /* Create the frame meta table */
+  entriesPerPage = KERNEL_PAGE_SIZE / sizeof(S_FrameMetadata);
+  pPendingList   = NULL;
+
+  /* Pass 1: Reserve metadata frames from each usable physical block */
   pNode = sPhysMemList.pQueue->pHead;
   while (pNode != NULL)
   {
-    pRange = pNode->pData;
+    pNextNode  = pNode->pNext;
+    pRange     = (S_MemoryRange*)pNode->pData;
+    blockSize  = pRange->limit - pRange->base;
+    totalPages = blockSize / KERNEL_PAGE_SIZE;
 
-    /* Allocate a new node in the frame meta table */
-    pMetaTable = KMalloc(sizeof(S_FrameMetadataTable), KMALLOC_NO_FREE_POOL);
-
-    /* Allocate the reference count table from this block by iteration */
-    base = pRange->base;
-    limit = pRange->limit;
-    blockSize = limit - base;
-    while (true)
+    if (totalPages < 2U)
     {
-      /* Get the size in bytes of the reference count table */
-      size = (limit - base) / KERNEL_PAGE_SIZE * sizeof(S_FrameMetadata);
-      size = ALIGN_UP(size, KERNEL_PAGE_SIZE);
-
-      if (size + (limit - base) <= blockSize || base >= limit)
-      {
-        break;
-      }
-      base += KERNEL_PAGE_SIZE;
+      /* Too small to store metadata and at least 1 usable frame */
+      uintptr_t dropBase = pRange->base;
+      _RemoveBlock(&sPhysMemList, dropBase, blockSize);
+      pNode = pNextNode;
+      continue;
     }
 
-    MEM_ASSERT(base < limit,
-               "Failed to allocate frame meta reference count table, the "
-               "block is too small.",
-               ERR_NO_MEMORY,
-               false);
-
-    /* Get the frames */
+    metaPages      = (totalPages + entriesPerPage) / (entriesPerPage + 1U);
     refCountFrames = pRange->base;
+    base           = pRange->base + (metaPages * KERNEL_PAGE_SIZE);
+    limit          = pRange->limit;
 
-    /* Update the range */
-    pRange->base = base;
-    pNode->priority = KERNEL_VIRTUAL_ADDR_MAX - base;
+    _RemoveBlock(&sPhysMemList, refCountFrames, metaPages * KERNEL_PAGE_SIZE);
 
-    /* Setup the meta table info */
-    pMetaTable->firstFrame = base;
-    pMetaTable->lastFrame = limit;
+    pMetaTable = KMalloc(sizeof(S_FrameMetadataTable), KMALLOC_NO_FREE_POOL);
+    pMetaTable->firstFrame     = base;
+    pMetaTable->lastFrame      = limit;
+    pMetaTable->pRefCountTable = NULL;
+    pMetaTable->pNext          = NULL;
 
-    size /= KERNEL_PAGE_SIZE;
-    refCountPages = _AllocateKernelPages(size);
+    pPending = KMalloc(sizeof(S_PendingFrameMeta), KMALLOC_FREE_POOL);
+    pPending->pTable         = pMetaTable;
+    pPending->refCountFrames = refCountFrames;
+    pPending->metaPages      = metaPages;
+    pPending->pNext          = pPendingList;
+    pPendingList             = pPending;
+
+    pNode = pNextNode;
+  }
+
+  /* Pass 2: Map all metadata tables while spFramesMeta is still NULL */
+  pPending = pPendingList;
+  while (pPending != NULL)
+  {
+    refCountPages = _AllocateKernelPages(pPending->metaPages);
     MEM_ASSERT(refCountPages != (uintptr_t)NULL,
                "Failed to allocate frame meta reference count table",
                ERR_NO_MEMORY,
                false);
 
-    /* Map and initialize the table */
     error = _MemoryMap(refCountPages,
-                       refCountFrames,
-                       size,
+                       pPending->refCountFrames,
+                       pPending->metaPages,
                        MEMMGR_MAP_RW | MEMMGR_MAP_KERNEL,
                        (uintptr_t)spKernelPageDir - KERNEL_MEM_OFFSET);
     MEM_ASSERT(error == NO_ERROR,
@@ -2270,12 +2333,23 @@ static void _CreateFramesMetadata(void)
                ERR_NO_MEMORY,
                false);
 
-    pMetaTable->pRefCountTable = (S_FrameMetadata *)refCountPages;
-    memset(pMetaTable->pRefCountTable, 0, size * KERNEL_PAGE_SIZE);
+    pPending->pTable->pRefCountTable = (S_FrameMetadata*)refCountPages;
+    memset(pPending->pTable->pRefCountTable,
+           0,
+           pPending->metaPages * KERNEL_PAGE_SIZE);
 
-    /* Link the table */
+    pPending = pPending->pNext;
+  }
+
+  /* Pass 3: Link all tables into spFramesMeta sorted by firstFrame */
+  while (pPendingList != NULL)
+  {
+    pPending     = pPendingList;
+    pPendingList = pPending->pNext;
+    pMetaTable   = pPending->pTable;
+
     pLastCursor = NULL;
-    pCursor = spFramesMeta;
+    pCursor     = spFramesMeta;
     while (pCursor != NULL)
     {
       if (pCursor->firstFrame > pMetaTable->firstFrame)
@@ -2283,20 +2357,21 @@ static void _CreateFramesMetadata(void)
         break;
       }
       pLastCursor = pCursor;
-      pCursor = pCursor->pNext;
+      pCursor     = pCursor->pNext;
     }
 
     if (pLastCursor == NULL)
     {
       pMetaTable->pNext = spFramesMeta;
-      spFramesMeta = pMetaTable;
+      spFramesMeta      = pMetaTable;
     }
     else
     {
       pLastCursor->pNext = pMetaTable;
-      pMetaTable->pNext = pCursor;
+      pMetaTable->pNext  = pCursor;
     }
-    pNode = pNode->pNext;
+
+    KFree(pPending);
   }
 }
 
@@ -2841,7 +2916,7 @@ static inline void _GetReferenceIndexTable(const uintptr_t        kPhysAddr,
   while (*ppTable != NULL)
   {
     if (kPhysAddr >= (*ppTable)->firstFrame &&
-        kPhysAddr <= (*ppTable)->lastFrame)
+        kPhysAddr < (*ppTable)->lastFrame)
     {
       break;
     }
@@ -4022,68 +4097,46 @@ bool MemoryIsMappedWithFlags(const void*    kVirtualAddress,
                              const size_t   kSize,
                              const uint32_t kFlags)
 {
+  uintptr_t                startAddr;
+  uintptr_t                endAddr;
   uintptr_t                alignedAddress;
   size_t                   alignedSize;
   size_t                   pageCount;
   S_KernelProcess*         pProcess;
   S_ProcessMemoryMetadata* pMemData;
-  bool                     isMapped;
+  bool                     mapped;
 
-  /* Align address to page boundary */
-  alignedAddress = ALIGN_DOWN((uintptr_t)kVirtualAddress, KERNEL_PAGE_SIZE);
-  alignedSize = kSize + ((uintptr_t)kVirtualAddress - alignedAddress);
-  pageCount = (alignedSize + KERNEL_PAGE_SIZE - 1) / KERNEL_PAGE_SIZE;
-  pProcess = GetCurrentProcess();
-  pMemData = (S_ProcessMemoryMetadata *)pProcess->pMemoryData;
-  isMapped = _IsMapped(alignedAddress,
-                       pageCount,
-                       pMemData->PDPhysAddress,
-                       true,
-                       kFlags);
-  return isMapped;
-}
-
-bool MemoryStringIsMapped(const char*    kString,
-                          const size_t   kMaxLength,
-                          const uint32_t kFlags)
-{
-  size_t i;
-  size_t j;
-  size_t alignedSize;
-  size_t offset;
-  char*  alignedAddress;
-
-  alignedSize = kMaxLength +
-                (KERNEL_PAGE_SIZE - ((uintptr_t)kString & PAGE_SIZE_MASK));
-  alignedAddress = (void* )ALIGN_DOWN((uintptr_t)kString, KERNEL_PAGE_SIZE);
-  offset = (uintptr_t)kString - (uintptr_t)alignedAddress;
-
-  /* Try to read the string until we reach the page limit */
-  for (i = 0; i < alignedSize; i += KERNEL_PAGE_SIZE)
+  if (kVirtualAddress == NULL || kSize == 0)
   {
-    if (MemoryIsMappedWithFlags(alignedAddress,
-                                KERNEL_PAGE_SIZE,
-                                kFlags) == false)
-    {
-      break;
-    }
-
-    for (j = offset; j < MIN(KERNEL_PAGE_SIZE, alignedSize - i); ++j)
-    {
-      if (alignedAddress[j] == '\0')
-      {
-        alignedSize = i;
-        break;
-      }
-    }
-    if (alignedSize == i)
-    {
-      break;
-    }
-    alignedAddress += KERNEL_PAGE_SIZE;
-    offset = 0;
+    mapped = false;
   }
-  return (i <= alignedSize);
+  else
+  {
+    startAddr = (uintptr_t)kVirtualAddress;
+    endAddr   = startAddr + kSize - 1U;
+    if (endAddr < startAddr ||
+        _IsCanonicalAddress(startAddr) == false ||
+        _IsCanonicalAddress(endAddr) == false)
+    {
+      mapped = false;
+    }
+    else
+    {
+      alignedAddress = ALIGN_DOWN(startAddr, KERNEL_PAGE_SIZE);
+      alignedSize    = (endAddr - alignedAddress) + 1U;
+      pageCount      = (alignedSize + KERNEL_PAGE_SIZE - 1U) / KERNEL_PAGE_SIZE;
+      pProcess       = GetCurrentProcess();
+      pMemData       = (S_ProcessMemoryMetadata*)pProcess->pMemoryData;
+
+      mapped = _IsMapped(alignedAddress,
+                      pageCount,
+                      pMemData->PDPhysAddress,
+                      true,
+                      kFlags);
+    }
+  }
+
+  return mapped;
 }
 
 /*******************************************************************************
@@ -4113,26 +4166,23 @@ void* SyscallMemoryMap(void* pParam0,
   offset = (size_t)pParam4;
 
   /* Translate the flags to the internal format */
-  transFlags = 0;
-  if (prot & PROT_READ)
+  transFlags = MEMMGR_MAP_USER;
+  if ((prot & PROT_NONE) != 0)
+  {
+    *addr = (void*)(-EACCES);
+    return (void*)-1;
+  }
+  if ((prot & PROT_READ) != 0)
   {
     transFlags |= MEMMGR_MAP_RO;
   }
-  if (prot & PROT_WRITE)
+  if ((prot & PROT_WRITE) != 0)
   {
     transFlags |= MEMMGR_MAP_RW;
   }
-  if (prot & PROT_EXEC)
+  if ((prot & PROT_EXEC) != 0)
   {
     transFlags |= MEMMGR_MAP_EXEC;
-  }
-  if (flags & PROT_NONE)
-  {
-    transFlags |= MEMMGR_MAP_KERNEL;
-  }
-  else
-  {
-    transFlags |= MEMMGR_MAP_USER;
   }
 
   /* TODO: Ignore the flags that are not supported */
@@ -4140,30 +4190,38 @@ void* SyscallMemoryMap(void* pParam0,
   (void)offset;
   (void)fd;
 
-  mapped = MemoryUserAllocate(length, transFlags, GetCurrentProcess(), &error);
-  if (mapped == NULL || error != NO_ERROR)
+  if (MemoryIsMappedWithFlags(addr, sizeof(void*),
+      MEMMGR_MAP_USER | MEMMGR_MAP_KERNEL | MEMMGR_MAP_RW) == true)
   {
-    mapped = (void*)-1;
-    if (error == ERR_NO_MEMORY)
+    mapped = MemoryUserAllocate(length, transFlags, GetCurrentProcess(), &error);
+    if (mapped == NULL || error != NO_ERROR)
     {
-      *addr = (void*)(-ENOMEM);
-    }
-    else if (error == ERR_INVALID_PARAMETER)
-    {
-      *addr = (void*)(-EINVAL);
-    }
-    else if (error == ERR_UNAUTHORIZED_ACTION)
-    {
-      *addr = (void*)(-EPERM);
+      mapped = (void*)-1;
+      if (error == ERR_NO_MEMORY)
+      {
+        *addr = (void*)(-ENOMEM);
+      }
+      else if (error == ERR_INVALID_PARAMETER)
+      {
+        *addr = (void*)(-EINVAL);
+      }
+      else if (error == ERR_UNAUTHORIZED_ACTION)
+      {
+        *addr = (void*)(-EPERM);
+      }
+      else
+      {
+        *addr = (void*)(-EFAULT);
+      }
     }
     else
     {
-      *addr = (void*)(-EFAULT);
+      *addr = NULL;
     }
   }
   else
   {
-    *addr = NULL;
+    mapped = (void*)-1;
   }
 
   return mapped;

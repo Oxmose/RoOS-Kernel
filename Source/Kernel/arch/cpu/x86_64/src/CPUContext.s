@@ -168,8 +168,8 @@ CPUSaveContext:
   je __saveContextEnd
   mov rax, 0xFFFFFFFFFFFFFFFF
   mov rdx, 0xFFFFFFFFFFFFFFFF
-  mov rbx, [_xSaveoptSupported]
-  cmp rbx, 0
+  mov ebx, [_xSaveoptSupported]
+  cmp ebx, 0
   je __noXSaveopt
   xsaveopt64 [rdi]
   jmp __saveContextEnd
@@ -243,8 +243,8 @@ CPUSaveContextAndSchedule:
   je __saveContextEnd1
   mov rax, 0xFFFFFFFFFFFFFFFF
   mov rdx, 0xFFFFFFFFFFFFFFFF
-  mov rbx, [_xSaveoptSupported]
-  cmp rbx, 0
+  mov ebx, [_xSaveoptSupported]
+  cmp ebx, 0
   je __noXSaveopt1
   xsaveopt64 [rdi]
   jmp __saveContextEnd1
@@ -393,6 +393,8 @@ CPURestoreContextFromInterruptSignal:
 
   ; Prepare the return stack RFLAGS
   mov rax, [rdi + SIG_INTERRUPT_CTX_OFF_RFLAGS]
+  and rax, 0x00240CD5
+  or  rax, 0x00000202
   push rax
 
   ; Prepare the return stack CS:RIP
@@ -439,6 +441,8 @@ CPURestoreContextFromSyscallSignal:
   mov rsp, [rdi + SIG_SYSCALL_CTX_OFF_RSP]
   mov rbp, [rdi + SIG_SYSCALL_CTX_OFF_RBP]
   mov r11, [rdi + SIG_SYSCALL_CTX_OFF_R11]
+  and r11, 0x00240CD5
+  or  r11, 0x00000202
   mov rcx, [rdi + SIG_SYSCALL_CTX_OFF_RCX]
   mov rax, [rdi + SIG_SYSCALL_CTX_OFF_RAX]
   mov r15, [rdi + SIG_SYSCALL_CTX_OFF_R15]

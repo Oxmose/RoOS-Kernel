@@ -68,441 +68,441 @@
  * Intel 82571 / 82572 Family PCIe Hardware
  * ========================================================================== */
 /** @brief 82571EB Copper Network Controllers */
-#define E1000E_DEV_ID_82571EB_COPPER         0x105E
+#define E1000E_DEV_ID_82571EB_COPPER         0x105EU
 /** @brief 82571EB Fiber Network Controllers */
-#define E1000E_DEV_ID_82571EB_FIBER          0x105F
+#define E1000E_DEV_ID_82571EB_FIBER          0x105FU
 /** @brief 82571EB SerDes Network Controllers */
-#define E1000E_DEV_ID_82571EB_SERDES         0x1060
+#define E1000E_DEV_ID_82571EB_SERDES         0x1060U
 /** @brief 82571EB Quad Copper Network Controllers */
-#define E1000E_DEV_ID_82571EB_QUAD_COPPER    0x10A4
+#define E1000E_DEV_ID_82571EB_QUAD_COPPER    0x10A4U
 /** @brief 82571EB Quad Fiber Network Controllers */
-#define E1000E_DEV_ID_82571EB_QUAD_FIBER     0x10A5
+#define E1000E_DEV_ID_82571EB_QUAD_FIBER     0x10A5U
 /** @brief 82571EB Quad Copper Low-Power Network Controllers */
-#define E1000E_DEV_ID_82571EB_QUAD_COPPER_LP 0x10BC
+#define E1000E_DEV_ID_82571EB_QUAD_COPPER_LP 0x10BCU
 /** @brief 82571PT Quad Copper Network Controllers */
-#define E1000E_DEV_ID_82571PT_QUAD_COPPER    0x10D5
+#define E1000E_DEV_ID_82571PT_QUAD_COPPER    0x10D5U
 /** @brief 82571EB Dual SerDes Network Controllers */
-#define E1000E_DEV_ID_82571EB_SERDES_DUAL    0x10D9
+#define E1000E_DEV_ID_82571EB_SERDES_DUAL    0x10D9U
 /** @brief 82571EB Quad SerDes Network Controllers */
-#define E1000E_DEV_ID_82571EB_SERDES_QUAD    0x10DA
+#define E1000E_DEV_ID_82571EB_SERDES_QUAD    0x10DAU
 /** @brief 82572EI Copper Network Controllers */
-#define E1000E_DEV_ID_82572EI_COPPER         0x107D
+#define E1000E_DEV_ID_82572EI_COPPER         0x107DU
 /** @brief 82572EI Fiber Network Controllers */
-#define E1000E_DEV_ID_82572EI_FIBER          0x107E
+#define E1000E_DEV_ID_82572EI_FIBER          0x107EU
 /** @brief 82572EI SerDes Network Controllers */
-#define E1000E_DEV_ID_82572EI_SERDES         0x107F
+#define E1000E_DEV_ID_82572EI_SERDES         0x107FU
 /** @brief 82572EI Generic Network Controllers */
-#define E1000E_DEV_ID_82572EI                0x10B9
+#define E1000E_DEV_ID_82572EI                0x10B9U
 
 /* ==========================================================================
  * Intel 82573 / 82574 / 82583 Discrete PCIe Hardware
  * ========================================================================== */
 /** @brief 82573E Network Controllers */
-#define E1000E_DEV_ID_82573E                 0x108B
+#define E1000E_DEV_ID_82573E                 0x108BU
 /** @brief 82573E Intel AMT Network Controllers */
-#define E1000E_DEV_ID_82573E_IAMT            0x108C
+#define E1000E_DEV_ID_82573E_IAMT            0x108CU
 /** @brief 82573L Network Controllers */
-#define E1000E_DEV_ID_82573L                 0x109A
+#define E1000E_DEV_ID_82573L                 0x109AU
 /** @brief 82574L Network Controllers */
-#define E1000E_DEV_ID_82574L                 0x10D3
+#define E1000E_DEV_ID_82574L                 0x10D3U
 /** @brief 82574LA Network Controllers */
-#define E1000E_DEV_ID_82574LA                0x10F6
+#define E1000E_DEV_ID_82574LA                0x10F6U
 /** @brief 82583V Network Controllers */
-#define E1000E_DEV_ID_82583V                 0x150C
+#define E1000E_DEV_ID_82583V                 0x150CU
 
 /* ==========================================================================
  * Intel 80003ES2LAN Corporate Server Family
  * ========================================================================== */
 /** @brief 80003ES2LAN Dual-Port Copper Network Controllers */
-#define E1000E_DEV_ID_80003ES2LAN_COPPER_DPT 0x1096
+#define E1000E_DEV_ID_80003ES2LAN_COPPER_DPT 0x1096U
 /** @brief 80003ES2LAN Dual-Port SerDes Network Controllers */
-#define E1000E_DEV_ID_80003ES2LAN_SERDES_DPT 0x1098
+#define E1000E_DEV_ID_80003ES2LAN_SERDES_DPT 0x1098U
 /** @brief 80003ES2LAN Copper Network Controllers */
-#define E1000E_DEV_ID_80003ES2LAN_COPPER     0x10BA
+#define E1000E_DEV_ID_80003ES2LAN_COPPER     0x10BAU
 /** @brief 80003ES2LAN SerDes Network Controllers */
-#define E1000E_DEV_ID_80003ES2LAN_SERDES     0x10BB
+#define E1000E_DEV_ID_80003ES2LAN_SERDES     0x10BBU
 
 /* ==========================================================================
  * Intel ICH8 / ICH9 / ICH10 Integrated Platform LOM (LAN on Motherboard)
  * ========================================================================== */
 /** @brief ICH8 IGP Network Controllers (Intel AMT) */
-#define E1000E_DEV_ID_ICH8_IGP_AMT           0x1049
+#define E1000E_DEV_ID_ICH8_IGP_AMT           0x1049U
 /** @brief ICH8 IGP Mobile Network Controllers (Intel AMT) */
-#define E1000E_DEV_ID_ICH8_IGP_M_AMT         0x104A
+#define E1000E_DEV_ID_ICH8_IGP_M_AMT         0x104AU
 /** @brief ICH8 IGP Corporate/Desktop Network Controllers */
-#define E1000E_DEV_ID_ICH8_IGP_C             0x104B
+#define E1000E_DEV_ID_ICH8_IGP_C             0x104BU
 /** @brief ICH8 IGP Mobile Network Controllers (No AMT) */
-#define E1000E_DEV_ID_ICH8_IGP_M             0x104C
+#define E1000E_DEV_ID_ICH8_IGP_M             0x104CU
 /** @brief ICH8 IGP Mobile Network Controllers (Consumer) */
-#define E1000E_DEV_ID_ICH8_IGP_M_V           0x104D
+#define E1000E_DEV_ID_ICH8_IGP_M_V           0x104DU
 /** @brief ICH8 82562V 10/100 Network Connection */
-#define E1000E_DEV_ID_ICH8_IFE               0x10C4
+#define E1000E_DEV_ID_ICH8_IFE               0x10C4U
 /** @brief ICH8 82562V 10/100 Network Connection (G-Link) */
-#define E1000E_DEV_ID_ICH8_IFE_GT            0x10C5
+#define E1000E_DEV_ID_ICH8_IFE_GT            0x10C5U
 /** @brief ICH8 82567V-3 Network Connection */
-#define E1000E_DEV_ID_ICH8_82567V_3          0x1501
+#define E1000E_DEV_ID_ICH8_82567V_3          0x1501U
 
 /** @brief ICH9 IGP Corporate Network Controllers (Intel AMT) */
-#define E1000E_DEV_ID_ICH9_IGP_AMT           0x10BD
+#define E1000E_DEV_ID_ICH9_IGP_AMT           0x10BDU
 /** @brief ICH9 IGP Mobile Network Controllers */
-#define E1000E_DEV_ID_ICH9_IGP_M             0x10BF
+#define E1000E_DEV_ID_ICH9_IGP_M             0x10BFU
 /** @brief ICH9 IGP Corporate Desktop Network Controllers */
-#define E1000E_DEV_ID_ICH9_IGP_C             0x10C0
+#define E1000E_DEV_ID_ICH9_IGP_C             0x10C0U
 /** @brief ICH9 82562V 10/100 Connection (G-Link) */
-#define E1000E_DEV_ID_ICH9_IFE_G             0x10C2
+#define E1000E_DEV_ID_ICH9_IFE_G             0x10C2U
 /** @brief ICH9 82562V 10/100 Corporate Connection (GT-Link) */
-#define E1000E_DEV_ID_ICH9_IFE_GT            0x10C3
+#define E1000E_DEV_ID_ICH9_IFE_GT            0x10C3U
 /** @brief ICH9 IGP Mobile Network Controllers (Low Power) */
-#define E1000E_DEV_ID_ICH9_IGP_M_V           0x10CB
+#define E1000E_DEV_ID_ICH9_IGP_M_V           0x10CBU
 /** @brief ICH9 IGP Consumer Desktop Network Controllers */
-#define E1000E_DEV_ID_ICH9_BM                0x10E5
+#define E1000E_DEV_ID_ICH9_BM                0x10E5U
 /** @brief ICH9 IGP Mobile Network Controllers (Intel AMT) */
-#define E1000E_DEV_ID_ICH9_IGP_M_AMT         0x10F5
+#define E1000E_DEV_ID_ICH9_IGP_M_AMT         0x10F5U
 /** @brief ICH9 IGP Corporate Desktop Network Controllers (Alternate) */
-#define E1000E_DEV_ID_ICH9_IGP_C_ALT         0x294C
+#define E1000E_DEV_ID_ICH9_IGP_C_ALT         0x294CU
 
 /** @brief ICH10 Corporate Desktop Network Controllers (Intel AMT) */
-#define E1000E_DEV_ID_ICH10_R_BM_LM          0x10CC
+#define E1000E_DEV_ID_ICH10_R_BM_LM          0x10CCU
 /** @brief ICH10 Consumer Desktop Network Controllers */
-#define E1000E_DEV_ID_ICH10_R_BM_LF          0x10CD
+#define E1000E_DEV_ID_ICH10_R_BM_LF          0x10CDU
 /** @brief ICH10 Retail Desktop Network Controllers */
-#define E1000E_DEV_ID_ICH10_R_BM_V           0x10CE
+#define E1000E_DEV_ID_ICH10_R_BM_V           0x10CEU
 /** @brief ICH10 Corporate LOM Network Controllers */
-#define E1000E_DEV_ID_ICH10_D_BM_LM          0x10DE
+#define E1000E_DEV_ID_ICH10_D_BM_LM          0x10DEU
 /** @brief ICH10 Consumer LOM Network Controllers */
-#define E1000E_DEV_ID_ICH10_D_BM_LF          0x10DF
+#define E1000E_DEV_ID_ICH10_D_BM_LF          0x10DFU
 /** @brief ICH10 Retail LOM Network Controllers */
-#define E1000E_DEV_ID_ICH10_D_BM_V           0x1525
+#define E1000E_DEV_ID_ICH10_D_BM_V           0x1525U
 
 /* ==========================================================================
  * Intel PCH / PCH2 (82577 / 82578 / 82579) Integrated Generation
  * ========================================================================== */
 /** @brief PCH 82577LM Corporate Mobile Connections */
-#define E1000E_DEV_ID_PCH_M_HW_LM            0x10EA
+#define E1000E_DEV_ID_PCH_M_HW_LM            0x10EAU
 /** @brief PCH 82577V Consumer Mobile Connections */
-#define E1000E_DEV_ID_PCH_M_HW_V             0x10EB
+#define E1000E_DEV_ID_PCH_M_HW_V             0x10EBU
 /** @brief PCH 82578DM Corporate Desktop Connections */
-#define E1000E_DEV_ID_PCH_D_HW_LM            0x10EF
+#define E1000E_DEV_ID_PCH_D_HW_LM            0x10EFU
 /** @brief PCH 82578V Consumer Desktop Connections */
-#define E1000E_DEV_ID_PCH_D_HW_V             0x10F0
+#define E1000E_DEV_ID_PCH_D_HW_V             0x10F0U
 /** @brief PCH2 82579LM Corporate Network Connections */
-#define E1000E_DEV_ID_PCH2_LV_LM             0x1502
+#define E1000E_DEV_ID_PCH2_LV_LM             0x1502U
 /** @brief PCH2 82579V Consumer Network Connections */
-#define E1000E_DEV_ID_PCH2_LV_V              0x1503
+#define E1000E_DEV_ID_PCH2_LV_V              0x1503U
 
 /* ==========================================================================
  * Intel I217 / I218 / I219 PCH Integrated Generations (8-Series to 800-Series)
  * ========================================================================== */
 /** @brief Lynx Point I217-LM Corporate Network Connection */
-#define E1000E_DEV_ID_PCH_LPT_I217_LM        0x153A
+#define E1000E_DEV_ID_PCH_LPT_I217_LM        0x153AU
 /** @brief Lynx Point I217-V Consumer Network Connection */
-#define E1000E_DEV_ID_PCH_LPT_I217_V         0x153B
+#define E1000E_DEV_ID_PCH_LPT_I217_V         0x153BU
 
 /** @brief Lynx Point-LP I218-V Consumer Network Connection */
-#define E1000E_DEV_ID_PCH_LPTLP_I218_V       0x1559
+#define E1000E_DEV_ID_PCH_LPTLP_I218_V       0x1559U
 /** @brief Lynx Point-LP I218-LM Corporate Network Connection */
-#define E1000E_DEV_ID_PCH_LPTLP_I218_LM      0x155A
+#define E1000E_DEV_ID_PCH_LPTLP_I218_LM      0x155AU
 /** @brief Wildcat Point I218-LM2 Corporate Network Connection */
-#define E1000E_DEV_ID_PCH_I218_LM2           0x15A0
+#define E1000E_DEV_ID_PCH_I218_LM2           0x15A0U
 /** @brief Wildcat Point I218-V2 Consumer Network Connection */
-#define E1000E_DEV_ID_PCH_I218_V2            0x15A1
+#define E1000E_DEV_ID_PCH_I218_V2            0x15A1U
 /** @brief Wildcat Point I218-LM3 Corporate Network Connection */
-#define E1000E_DEV_ID_PCH_I218_LM3           0x15A2
+#define E1000E_DEV_ID_PCH_I218_LM3           0x15A2U
 /** @brief Wildcat Point I218-V3 Consumer Network Connection */
-#define E1000E_DEV_ID_PCH_I218_V3            0x15A3
+#define E1000E_DEV_ID_PCH_I218_V3            0x15A3U
 
 /** @brief Sunrise Point I219-LM (100-Series) */
-#define E1000E_DEV_ID_PCH_SPT_I219_LM        0x156F
+#define E1000E_DEV_ID_PCH_SPT_I219_LM        0x156FU
 /** @brief Sunrise Point I219-V (100-Series) */
-#define E1000E_DEV_ID_PCH_SPT_I219_V         0x1570
+#define E1000E_DEV_ID_PCH_SPT_I219_V         0x1570U
 /** @brief Sunrise Point I219-LM2 (100/200-Series) */
-#define E1000E_DEV_ID_PCH_SPT_I219_LM2       0x15B7
+#define E1000E_DEV_ID_PCH_SPT_I219_LM2       0x15B7U
 /** @brief Sunrise Point I219-V2 (100/200-Series) */
-#define E1000E_DEV_ID_PCH_SPT_I219_V2        0x15B8
+#define E1000E_DEV_ID_PCH_SPT_I219_V2        0x15B8U
 /** @brief Lewisburg I219-LM3 (C620 Server Chipset) */
-#define E1000E_DEV_ID_PCH_LBG_I219_LM3       0x15B9
+#define E1000E_DEV_ID_PCH_LBG_I219_LM3       0x15B9U
 /** @brief Kaby Lake / Sunrise Point I219-V5 (200-Series) */
-#define E1000E_DEV_ID_PCH_SPT_I219_V5        0x15D6
+#define E1000E_DEV_ID_PCH_SPT_I219_V5        0x15D6U
 /** @brief Kaby Lake / Sunrise Point I219-LM4 (200-Series) */
-#define E1000E_DEV_ID_PCH_SPT_I219_LM4       0x15D7
+#define E1000E_DEV_ID_PCH_SPT_I219_LM4       0x15D7U
 /** @brief Kaby Lake / Sunrise Point I219-V4 (200-Series) */
-#define E1000E_DEV_ID_PCH_SPT_I219_V4        0x15D8
+#define E1000E_DEV_ID_PCH_SPT_I219_V4        0x15D8U
 /** @brief Kaby Lake / Sunrise Point I219-LM5 (200-Series) */
-#define E1000E_DEV_ID_PCH_SPT_I219_LM5       0x15E3
+#define E1000E_DEV_ID_PCH_SPT_I219_LM5       0x15E3U
 
 /** @brief Cannon Lake / Coffee Lake I219-LM7 (300-Series) */
-#define E1000E_DEV_ID_PCH_CNP_I219_LM7       0x15BB
+#define E1000E_DEV_ID_PCH_CNP_I219_LM7       0x15BBU
 /** @brief Cannon Lake / Coffee Lake I219-V7 (300-Series) */
-#define E1000E_DEV_ID_PCH_CNP_I219_V7        0x15BC
+#define E1000E_DEV_ID_PCH_CNP_I219_V7        0x15BCU
 /** @brief Cannon Lake / Coffee Lake I219-LM6 (300-Series) */
-#define E1000E_DEV_ID_PCH_CNP_I219_LM6       0x15BD
+#define E1000E_DEV_ID_PCH_CNP_I219_LM6       0x15BDU
 /** @brief Cannon Lake / Coffee Lake I219-V6 (300-Series) */
-#define E1000E_DEV_ID_PCH_CNP_I219_V6        0x15BE
+#define E1000E_DEV_ID_PCH_CNP_I219_V6        0x15BEU
 
 /** @brief Ice Lake I219-LM8 (400-Series Mobile) */
-#define E1000E_DEV_ID_PCH_ICP_I219_LM8       0x15DF
+#define E1000E_DEV_ID_PCH_ICP_I219_LM8       0x15DFU
 /** @brief Ice Lake I219-V8 (400-Series Mobile) */
-#define E1000E_DEV_ID_PCH_ICP_I219_V8        0x15E0
+#define E1000E_DEV_ID_PCH_ICP_I219_V8        0x15E0U
 /** @brief Ice Lake I219-LM9 (400-Series Mobile) */
-#define E1000E_DEV_ID_PCH_ICP_I219_LM9       0x15E1
+#define E1000E_DEV_ID_PCH_ICP_I219_LM9       0x15E1U
 /** @brief Ice Lake I219-V9 (400-Series Mobile) */
-#define E1000E_DEV_ID_PCH_ICP_I219_V9        0x15E2
+#define E1000E_DEV_ID_PCH_ICP_I219_V9        0x15E2U
 
 /** @brief Comet Lake I219-LM11 (400-Series Desktop) */
-#define E1000E_DEV_ID_PCH_CMP_I219_LM11      0x0D4C
+#define E1000E_DEV_ID_PCH_CMP_I219_LM11      0x0D4CU
 /** @brief Comet Lake I219-V11 (400-Series Desktop) */
-#define E1000E_DEV_ID_PCH_CMP_I219_V11       0x0D4D
+#define E1000E_DEV_ID_PCH_CMP_I219_V11       0x0D4DU
 /** @brief Comet Lake I219-LM10 (400-Series Desktop) */
-#define E1000E_DEV_ID_PCH_CMP_I219_LM10      0x0D4E
+#define E1000E_DEV_ID_PCH_CMP_I219_LM10      0x0D4EU
 /** @brief Comet Lake I219-V10 (400-Series Desktop) */
-#define E1000E_DEV_ID_PCH_CMP_I219_V10       0x0D4F
+#define E1000E_DEV_ID_PCH_CMP_I219_V10       0x0D4FU
 
 /** @brief Comet Lake I219-LM12 (400-Series Workstation) */
-#define E1000E_DEV_ID_PCH_CMP_I219_LM12      0x0D53
+#define E1000E_DEV_ID_PCH_CMP_I219_LM12      0x0D53U
 /** @brief Comet Lake I219-V12 (400-Series Workstation) */
-#define E1000E_DEV_ID_PCH_CMP_I219_V12       0x0D55
+#define E1000E_DEV_ID_PCH_CMP_I219_V12       0x0D55U
 
 /** @brief Tiger Lake I219-LM15 (500-Series) */
-#define E1000E_DEV_ID_PCH_TGP_I219_LM15      0x15F4
+#define E1000E_DEV_ID_PCH_TGP_I219_LM15      0x15F4U
 /** @brief Tiger Lake I219-V15 (500-Series) */
-#define E1000E_DEV_ID_PCH_TGP_I219_V15       0x15F5
+#define E1000E_DEV_ID_PCH_TGP_I219_V15       0x15F5U
 /** @brief Tiger Lake I219-LM14 (500-Series) */
-#define E1000E_DEV_ID_PCH_TGP_I219_LM14      0x15F9
+#define E1000E_DEV_ID_PCH_TGP_I219_LM14      0x15F9U
 /** @brief Tiger Lake I219-V14 (500-Series) */
-#define E1000E_DEV_ID_PCH_TGP_I219_V14       0x15FA
+#define E1000E_DEV_ID_PCH_TGP_I219_V14       0x15FAU
 /** @brief Tiger Lake I219-LM13 (500-Series) */
-#define E1000E_DEV_ID_PCH_TGP_I219_LM13      0x15FB
+#define E1000E_DEV_ID_PCH_TGP_I219_LM13      0x15FBU
 /** @brief Tiger Lake I219-V13 (500-Series) */
-#define E1000E_DEV_ID_PCH_TGP_I219_V13       0x15FC
+#define E1000E_DEV_ID_PCH_TGP_I219_V13       0x15FCU
 
 /** @brief Alder Lake I219-LM17 (600-Series) */
-#define E1000E_DEV_ID_PCH_ADP_I219_LM17      0x1A1C
+#define E1000E_DEV_ID_PCH_ADP_I219_LM17      0x1A1CU
 /** @brief Alder Lake I219-V17 (600-Series) */
-#define E1000E_DEV_ID_PCH_ADP_I219_V17       0x1A1D
+#define E1000E_DEV_ID_PCH_ADP_I219_V17       0x1A1DU
 /** @brief Alder Lake I219-LM16 (600-Series) */
-#define E1000E_DEV_ID_PCH_ADP_I219_LM16      0x1A1E
+#define E1000E_DEV_ID_PCH_ADP_I219_LM16      0x1A1EU
 /** @brief Alder Lake I219-V16 (600-Series) */
-#define E1000E_DEV_ID_PCH_ADP_I219_V16       0x1A1F
+#define E1000E_DEV_ID_PCH_ADP_I219_V16       0x1A1FU
 
 /** @brief Raptor Lake I219-LM19 (700-Series) */
-#define E1000E_DEV_ID_PCH_RPL_I219_LM19      0x0DC5
+#define E1000E_DEV_ID_PCH_RPL_I219_LM19      0x0DC5U
 /** @brief Raptor Lake I219-V19 (700-Series) */
-#define E1000E_DEV_ID_PCH_RPL_I219_V19       0x0DC6
+#define E1000E_DEV_ID_PCH_RPL_I219_V19       0x0DC6U
 /** @brief Raptor Lake I219-LM18 (700-Series) */
-#define E1000E_DEV_ID_PCH_RPL_I219_LM18      0x0DC7
+#define E1000E_DEV_ID_PCH_RPL_I219_LM18      0x0DC7U
 /** @brief Raptor Lake I219-V18 (700-Series) */
-#define E1000E_DEV_ID_PCH_RPL_I219_V18       0x0DC8
+#define E1000E_DEV_ID_PCH_RPL_I219_V18       0x0DC8U
 
 /** @brief Meteor Lake I219-LM20 (800-Series) */
-#define E1000E_DEV_ID_PCH_MTP_I219_LM20      0x550A
+#define E1000E_DEV_ID_PCH_MTP_I219_LM20      0x550AU
 /** @brief Meteor Lake I219-V20 (800-Series) */
-#define E1000E_DEV_ID_PCH_MTP_I219_V20       0x550B
+#define E1000E_DEV_ID_PCH_MTP_I219_V20       0x550BU
 /** @brief Meteor Lake I219-LM21 (800-Series) */
-#define E1000E_DEV_ID_PCH_MTP_I219_LM21      0x550C
+#define E1000E_DEV_ID_PCH_MTP_I219_LM21      0x550CU
 /** @brief Meteor Lake I219-V21 (800-Series) */
-#define E1000E_DEV_ID_PCH_MTP_I219_V21       0x550D
+#define E1000E_DEV_ID_PCH_MTP_I219_V21       0x550DU
 /** @brief Arrow Lake I219-LM22 (800-Series) */
-#define E1000E_DEV_ID_PCH_ARL_I219_LM22      0x57A0
+#define E1000E_DEV_ID_PCH_ARL_I219_LM22      0x57A0U
 /** @brief Arrow Lake I219-V22 (800-Series) */
-#define E1000E_DEV_ID_PCH_ARL_I219_V22       0x57A1
+#define E1000E_DEV_ID_PCH_ARL_I219_V22       0x57A1U
 
 /* --- Registers: General --- */
 /** @brief Device Control Register */
-#define E1000E_CTRL 0x00000
+#define E1000E_CTRL 0x00000U
 /** @brief Device Status Register */
-#define E1000E_STATUS 0x00008
+#define E1000E_STATUS 0x00008U
 /** @brief EEPROM/FLASH Control Register */
-#define E1000E_EEC 0x00010
+#define E1000E_EEC 0x00010U
 /** @brief EEPROM Read Register */
-#define E1000E_EERD 0x00014
+#define E1000E_EERD 0x00014U
 /** @brief Extended Device Control Register */
-#define E1000E_CTRL_EXT 0x00018
+#define E1000E_CTRL_EXT 0x00018U
 /** @brief Flash Access Register */
-#define E1000E_FLA 0x0001C
+#define E1000E_FLA 0x0001CU
 /** @brief MDI Control Register */
-#define E1000E_MDIC 0x00020
+#define E1000E_MDIC 0x00020U
 /** @brief Flow Control Address Low */
-#define E1000E_FCAL 0x00028
+#define E1000E_FCAL 0x00028U
 /** @brief Flow Control Address High */
-#define E1000E_FCAH 0x0002C
+#define E1000E_FCAH 0x0002CU
 /** @brief Flow Control Type */
-#define E1000E_FCT 0x00030
+#define E1000E_FCT 0x00030U
 /** @brief VLAN Ether Type */
-#define E1000E_VET 0x00038
+#define E1000E_VET 0x00038U
 /** @brief Flow Control Transmit Timer Value */
-#define E1000E_FCTTV 0x00170
+#define E1000E_FCTTV 0x00170U
 /** @brief Flow Control Refresh Threshold Value */
-#define E1000E_FCRTV 0x05F40
+#define E1000E_FCRTV 0x05F40U
 /** @brief LED Control */
-#define E1000E_LEDCTL 0x00E00
+#define E1000E_LEDCTL 0x00E00U
 /** @brief Extended Configuration Control */
-#define E1000E_EXTCNF_CTRL 0x00F00
+#define E1000E_EXTCNF_CTRL 0x00F00U
 /** @brief Extended Configuration Size */
-#define E1000E_EXTCNF_SIZE 0x00F08
+#define E1000E_EXTCNF_SIZE 0x00F08U
 /** @brief Packet Buffer Allocation */
-#define E1000E_PBA 0x01000
+#define E1000E_PBA 0x01000U
 /** @brief MNG EEPROM Control Register */
-#define E1000E_EEMNGCTL 0x1010
+#define E1000E_EEMNGCTL 0x1010U
 /** @brief MNG EEPROM Read/Write data */
-#define E1000E_EEMNGDATA 0x1014
+#define E1000E_EEMNGDATA 0x1014U
 /** @brief MNG Flash Control Register */
-#define E1000E_FLMNGCTL 0x1018
+#define E1000E_FLMNGCTL 0x1018U
 /** @brief MNG FLASH Read data */
-#define E1000E_FLMNGDATA 0x101C
+#define E1000E_FLMNGDATA 0x101CU
 /** @brief MNG FLASH Read Counter */
-#define E1000E_FLMNGCNT 0x1020
+#define E1000E_FLMNGCNT 0x1020U
 /** @brief FLASH Timer Register */
-#define E1000E_FLASHT 0x01028
+#define E1000E_FLASHT 0x01028U
 /** @brief EEPROM Write Register */
-#define E1000E_EEWR 0x0102C
+#define E1000E_EEWR 0x0102CU
 /** @brief SW FLASH Burst Control Register */
-#define E1000E_FLSWCTL 0x1030
+#define E1000E_FLSWCTL 0x1030U
 /** @brief SW FLASH Burst Data Register */
-#define E1000E_FLSWDATA 0x1034
+#define E1000E_FLSWDATA 0x1034U
 /** @brief SW FLASH Burst Access Counter */
-#define E1000E_FLSWCNT 0x1038
+#define E1000E_FLSWCNT 0x1038U
 /** @brief FLASH Opcode Register */
-#define E1000E_FLOP 0x0103C
+#define E1000E_FLOP 0x0103CU
 /** @brief FLEEP Auto Load */
-#define E1000E_FLOL 0x1050
+#define E1000E_FLOL 0x1050U
 
 /* --- Registers: PCIe --- */
 /** @brief 3GIO Control Register */
-#define E1000E_GCR 0x05B00
+#define E1000E_GCR 0x05B00U
 /** @brief Function-Tag register */
-#define E1000E_FUNCTAG 0x05B08
+#define E1000E_FUNCTAG 0x05B08U
 /** @brief 3GIO Statistic Control Register #1 */
-#define E1000E_GSCL_1 0x05B10
+#define E1000E_GSCL_1 0x05B10U
 /** @brief 3GIO Statistic Control Registers #2 */
-#define E1000E_GSCL_2 0x05B14
+#define E1000E_GSCL_2 0x05B14U
 /** @brief 3GIO Statistic Control Register #3 */
-#define E1000E_GSCL_3 0x05B18
+#define E1000E_GSCL_3 0x05B18U
 /** @brief 3GIO Statistic Control Register #4 */
-#define E1000E_GSCL_4 0x05B1C
+#define E1000E_GSCL_4 0x05B1CU
 /** @brief 3GIO Statistic Counter Registers #0 */
-#define E1000E_GSCN_0 0x05B20
+#define E1000E_GSCN_0 0x05B20U
 /** @brief 3GIO Statistic Counter Registers #1 */
-#define E1000E_GSCN_1 0x05B24
+#define E1000E_GSCN_1 0x05B24U
 /** @brief 3GIO Statistic Counter Registers #2 */
-#define E1000E_GSCN_2 0x05B28
+#define E1000E_GSCN_2 0x05B28U
 /** @brief 3GIO Statistic Counter Registers #3 */
-#define E1000E_GSCN_3 0x05B2C
+#define E1000E_GSCN_3 0x05B2CU
 /** @brief Software Semaphore Register */
-#define E1000E_SWSM 0x05B50
+#define E1000E_SWSM 0x05B50U
 /** @brief 3GIO Control Register 2 */
-#define E1000E_GCR2 0x05B64
+#define E1000E_GCR2 0x05B64U
 /** @brief MSI—X PBA Clear  */
-#define E1000E_PBACLR 0x5B68
+#define E1000E_PBACLR 0x5B68U
 
 /* --- Registers: Interrupt --- */
 /** @brief Interrupt Cause Read Register */
-#define E1000E_ICR 0x000C0
+#define E1000E_ICR 0x000C0U
 /** @brief Interrupt Throttling Register */
-#define E1000E_ITR 0x000C4
+#define E1000E_ITR 0x000C4U
 /** @brief Extended Interrupt Throttle */
-#define E1000E_EITR 0x000E8
+#define E1000E_EITR 0x000E8U
 /** @brief Interrupt Cause Set Register */
-#define E1000E_ICS 0x000C8
+#define E1000E_ICS 0x000C8U
 /** @brief Interrupt Mask Set/Read Register */
-#define E1000E_IMS 0x000D0
+#define E1000E_IMS 0x000D0U
 /** @brief Interrupt Mask Clear Register */
-#define E1000E_IMC 0x000D8
+#define E1000E_IMC 0x000D8U
 /** @brief Interrupt Auto Clear */
-#define E1000E_EIAC 0x000DC
+#define E1000E_EIAC 0x000DCU
 /** @brief Interrupt Acknowledge Auto-Mask */
-#define E1000E_IAM 0x000E0
+#define E1000E_IAM 0x000E0U
 /** @brief Interrupt Vector Allocation Registers */
-#define E1000E_IVAR 0x000E4
+#define E1000E_IVAR 0x000E4U
 
 /* --- Registers: Receive --- */
 /** @brief Receive Control Register */
-#define E1000E_RCTL 0x00100
+#define E1000E_RCTL 0x00100U
 /** @brief Packet Split Receive Control Register */
-#define E1000E_PSRCTL 0x02170
+#define E1000E_PSRCTL 0x02170U
 /** @brief Flow Control Receive Threshold Low */
-#define E1000E_FCRTL 0x02160
+#define E1000E_FCRTL 0x02160U
 /** @brief Flow Control Receive Threshold High */
-#define E1000E_FCRTH 0x02168
+#define E1000E_FCRTH 0x02168U
 /** @brief Receive Descriptor Base Address Low queue 0 */
-#define E1000E_RDBAL0 0x02800
+#define E1000E_RDBAL0 0x02800U
 /** @brief Receive Descriptor Base Address High queue 0 */
-#define E1000E_RDBAH0 0x02804
+#define E1000E_RDBAH0 0x02804U
 /** @brief Receive Descriptor Length queue 0 */
-#define E1000E_RDLEN0 0x02808
+#define E1000E_RDLEN0 0x02808U
 /** @brief Receive Descriptor Head queue 0 */
-#define E1000E_RDH0 0x02810
+#define E1000E_RDH0 0x02810U
 /** @brief Receive Descriptor Tail queue 0 */
-#define E1000E_RDT0 0x02818
+#define E1000E_RDT0 0x02818U
 /** @brief Rx Interrupt Delay Timer [Packet Timer] */
-#define E1000E_RDTR 0x02820
+#define E1000E_RDTR 0x02820U
 /** @brief Receive Descriptor Control */
-#define E1000E_RXDCTL 0x02828
+#define E1000E_RXDCTL 0x02828U
 /** @brief Receive Interrupt Absolute Delay Timer */
-#define E1000E_RADV 0x0282C
+#define E1000E_RADV 0x0282CU
 /** @brief Receive Small Packet Detect Interrupt */
-#define E1000E_RSRPD 0x02C00
+#define E1000E_RSRPD 0x02C00U
 /** @brief Receive ACK Interrupt Delay Register */
-#define E1000E_RAID 0x02C08
+#define E1000E_RAID 0x02C08U
 /** @brief Receive Checksum Control */
-#define E1000E_RXCSUM 0x05000
+#define E1000E_RXCSUM 0x05000U
 /** @brief Receive Filter Control Register */
-#define E1000E_RFCTL 0x05008
+#define E1000E_RFCTL 0x05008U
 /** @brief Management VLAN TAG Value 0 */
-#define E1000E_MAVTV0 0x5010
+#define E1000E_MAVTV0 0x5010U
 /** @brief Management VLAN TAG Value 1 */
-#define E1000E_MAVTV1 0x5014
+#define E1000E_MAVTV1 0x5014U
 /** @brief Management VLAN TAG Value 2 */
-#define E1000E_MAVTV2 0x5018
+#define E1000E_MAVTV2 0x5018U
 /** @brief Management VLAN TAG Value 3 */
-#define E1000E_MAVTV3 0x501C
+#define E1000E_MAVTV3 0x501CU
 /** @brief Multicast Table Array */
-#define E1000E_MTA 0x05200
+#define E1000E_MTA 0x05200U
 /** @brief Receive Address Low (0) */
-#define E1000E_RAL_0 0x05400
+#define E1000E_RAL_0 0x05400U
 /** @brief Receive Address High (0) */
-#define E1000E_RAH_0 0x05404
+#define E1000E_RAH_0 0x05404U
 /** @brief Receive Address Low (1) */
-#define E1000E_RAL_1 0x05408
+#define E1000E_RAL_1 0x05408U
 /** @brief Receive Address High (1) */
-#define E1000E_RAH_1 0x0540C
+#define E1000E_RAH_1 0x0540CU
 /** @brief VLAN Filter Table Array */
-#define E1000E_VFTA 0x05600
+#define E1000E_VFTA 0x05600U
 /** @brief Receive Address Low (15) */
-#define E1000E_RAL_15 0x05478
+#define E1000E_RAL_15 0x05478U
 /** @brief Receive Address High (15) */
-#define E1000E_RAH_15 0x0547C
+#define E1000E_RAH_15 0x0547CU
 /** @brief Multiple Receive Queues Command register */
-#define E1000E_MRQC 0x05818
+#define E1000E_MRQC 0x05818U
 /** @brief Redirection Table */
-#define E1000E_RETA 0x05C00
+#define E1000E_RETA 0x05C00U
 /** @brief RSS Random Key Register */
-#define E1000E_RSSRK 0x05C80
+#define E1000E_RSSRK 0x05C80U
 
 /* --- Registers: Transmit --- */
 /** @brief Transmit Control Register */
-#define E1000E_TCTL 0x00400
+#define E1000E_TCTL 0x00400U
 /** @brief Transmit IPG Register */
-#define E1000E_TIPG 0x00410
+#define E1000E_TIPG 0x00410U
 /** @brief Adaptive IFS Throttle */
-#define E1000E_AIT 0x00458
+#define E1000E_AIT 0x00458U
 /** @brief Transmit Descriptor Base Address Low */
-#define E1000E_TDBAL 0x03800
+#define E1000E_TDBAL 0x03800U
 /** @brief Transmit Descriptor Base Address High */
-#define E1000E_TDBAH 0x03804
+#define E1000E_TDBAH 0x03804U
 /** @brief Transmit Descriptor Length */
-#define E1000E_TDLEN 0x03808
+#define E1000E_TDLEN 0x03808U
 /** @brief Transmit Descriptor Head */
-#define E1000E_TDH0 0x03810
+#define E1000E_TDH0 0x03810U
 /** @brief Transmit Descriptor Tail */
-#define E1000E_TDT0 0x03818
+#define E1000E_TDT0 0x03818U
 /** @brief Transmit Arbitration Count */
-#define E1000E_TARC 0x03840
+#define E1000E_TARC 0x03840U
 /** @brief Transmit Interrupt Delay Value */
-#define E1000E_TIDV 0x03820
+#define E1000E_TIDV 0x03820U
 /** @brief Transmit Descriptor Control */
-#define E1000E_TXDCTL 0x03828
+#define E1000E_TXDCTL 0x03828U
 /** @brief Transmit Absolute Interrupt Delay Value */
-#define E1000E_TADV 0x0382C
+#define E1000E_TADV 0x0382CU
 
 /* --- Registers: Statistic --- */
 /** @brief CRC Error Count */
@@ -512,227 +512,227 @@
 /** @brief RX Error Count */
 #define E1000E_RXERRC 0x0400C
 /** @brief Missed Packets Count */
-#define E1000E_MPC 0x04010
+#define E1000E_MPC 0x04010U
 /** @brief Single Collision Count */
-#define E1000E_SCC 0x04014
+#define E1000E_SCC 0x04014U
 /** @brief Excessive Collisions Count */
-#define E1000E_ECOL 0x04018
+#define E1000E_ECOL 0x04018U
 /** @brief Multiple Collision Count */
-#define E1000E_MCC 0x0401C
+#define E1000E_MCC 0x0401CU
 /** @brief Late Collisions Count */
-#define E1000E_LATECOL 0x04020
+#define E1000E_LATECOL 0x04020U
 /** @brief Collision Count */
-#define E1000E_COLC 0x04028
+#define E1000E_COLC 0x04028U
 /** @brief Defer Count */
-#define E1000E_DC 0x04030
+#define E1000E_DC 0x04030U
 /** @brief Transmit with No CRS */
-#define E1000E_TNCRS 0x04034
+#define E1000E_TNCRS 0x04034U
 /** @brief Carrier Extension Error Count */
-#define E1000E_CEXTERR 0x0403C
+#define E1000E_CEXTERR 0x0403CU
 /** @brief Receive Length Error Count */
-#define E1000E_RLEC 0x04040
+#define E1000E_RLEC 0x04040U
 /** @brief XON Received Count */
-#define E1000E_XONRXC 0x04048
+#define E1000E_XONRXC 0x04048U
 /** @brief XON Transmitted Count */
-#define E1000E_XONTXC 0x0404C
+#define E1000E_XONTXC 0x0404CU
 /** @brief XOFF Received Count */
-#define E1000E_XOFFRXC 0x04050
+#define E1000E_XOFFRXC 0x04050U
 /** @brief XOFF Transmitted Count */
-#define E1000E_XOFFTXC 0x04054
+#define E1000E_XOFFTXC 0x04054U
 /** @brief FC Received Unsupported Count */
-#define E1000E_FCRUC 0x04058
+#define E1000E_FCRUC 0x04058U
 /** @brief Packets Received [64 Bytes] Count */
-#define E1000E_PRC64 0x0405C
+#define E1000E_PRC64 0x0405CU
 /** @brief Packets Received [65-127 Bytes] Count */
-#define E1000E_PRC127 0x04060
+#define E1000E_PRC127 0x04060U
 /** @brief Packets Received [128-255 Bytes] Count */
-#define E1000E_PRC255 0x04064
+#define E1000E_PRC255 0x04064U
 /** @brief Packets Received [256-511 Bytes] Count */
-#define E1000E_PRC511 0x04068
+#define E1000E_PRC511 0x04068U
 /** @brief Packets Received [512-1023 Bytes] Count */
-#define E1000E_PRC1023 0x0406C
+#define E1000E_PRC1023 0x0406CU
 /** @brief Packets Received [1024 to Max Bytes] Count */
-#define E1000E_PRC1522 0x04070
+#define E1000E_PRC1522 0x04070U
 /** @brief Good Packets Received Count */
-#define E1000E_GPRC 0x04074
+#define E1000E_GPRC 0x04074U
 /** @brief Broadcast Packets Received Count */
-#define E1000E_BPRC 0x04078
+#define E1000E_BPRC 0x04078U
 /** @brief Multicast Packets Received Count */
-#define E1000E_MPRC 0x0407C
+#define E1000E_MPRC 0x0407CU
 /** @brief Good Packets Transmitted Count */
-#define E1000E_GPTC 0x04080
+#define E1000E_GPTC 0x04080U
 /** @brief Good Octets Received Count Low */
-#define E1000E_GORCL 0x04088
+#define E1000E_GORCL 0x04088U
 /** @brief Good Octets Received Count High */
-#define E1000E_GORCH 0x0408C
+#define E1000E_GORCH 0x0408CU
 /** @brief Good Octets Transmitted Count Low */
-#define E1000E_GOTCL 0x04090
+#define E1000E_GOTCL 0x04090U
 /** @brief Good Octets Transmitted Count High */
-#define E1000E_GOTCH 0x04094
+#define E1000E_GOTCH 0x04094U
 /** @brief Receive No Buffers Count */
-#define E1000E_RNBC 0x040A0
+#define E1000E_RNBC 0x040A0U
 /** @brief Receive Undersize Count */
-#define E1000E_RUC 0x040A4
+#define E1000E_RUC 0x040A4U
 /** @brief Receive Fragment Count */
-#define E1000E_RFC 0x040A8
+#define E1000E_RFC 0x040A8U
 /** @brief Receive Oversize Count */
-#define E1000E_ROC 0x040AC
+#define E1000E_ROC 0x040ACU
 /** @brief Receive Jabber Count */
-#define E1000E_RJC 0x040B0
+#define E1000E_RJC 0x040B0U
 /** @brief Management Packets Received Count */
-#define E1000E_MNGPRC 0x040B4
+#define E1000E_MNGPRC 0x040B4U
 /** @brief Management Packets Dropped Count */
-#define E1000E_MPDC 0x040B8
+#define E1000E_MPDC 0x040B8U
 /** @brief Management Packets Transmitted Count */
-#define E1000E_MPTC 0x040BC
+#define E1000E_MPTC 0x040BCU
 /** @brief Total Octets Received */
-#define E1000E_TORL 0x040C0
+#define E1000E_TORL 0x040C0U
 /** @brief Total Octets Received */
-#define E1000E_TORH 0x040C4
+#define E1000E_TORH 0x040C4U
 /** @brief Total Octets Transmitted */
-#define E1000E_TOT 0x040C8
+#define E1000E_TOT 0x040C8U
 /** @brief Total Packets Received */
-#define E1000E_TPR 0x040D0
+#define E1000E_TPR 0x040D0U
 /** @brief Total Packets Transmitted */
-#define E1000E_TPT 0x040D4
+#define E1000E_TPT 0x040D4U
 /** @brief Packets Transmitted [64 Bytes] Count */
-#define E1000E_PTC64 0x040D8
+#define E1000E_PTC64 0x040D8U
 /** @brief Packets Transmitted [65-127 Bytes] Count */
-#define E1000E_PTC127 0x040DC
+#define E1000E_PTC127 0x040DCU
 /** @brief Packets Transmitted [128-255 Bytes] Count */
-#define E1000E_PTC255 0x040E0
+#define E1000E_PTC255 0x040E0U
 /** @brief Packets Transmitted [256-511 Bytes] Count */
-#define E1000E_PTC511 0x040E4
+#define E1000E_PTC511 0x040E4U
 /** @brief Packets Transmitted [512-1023 Bytes] Count */
-#define E1000E_PTC1023 0x040E8
+#define E1000E_PTC1023 0x040E8U
 /** @brief Packets Transmitted [Greater than 1024 Bytes] Count */
-#define E1000E_PTC1522 0x040EC
+#define E1000E_PTC1522 0x040ECU
 /** @brief Multicast Packets Transmitted Count */
-#define E1000E_MCPTC 0x040F0
+#define E1000E_MCPTC 0x040F0U
 /** @brief Broadcast Packets Transmitted Count */
-#define E1000E_BPTC 0x040F4
+#define E1000E_BPTC 0x040F4U
 /** @brief TCP Segmentation Context Transmitted Count */
-#define E1000E_TSCTC 0x040F8
+#define E1000E_TSCTC 0x040F8U
 /** @brief TCP Segmentation Context Transmit Fail Count */
-#define E1000E_TSCTFC 0x040FC
+#define E1000E_TSCTFC 0x040FCU
 /** @brief Interrupt Assertion Count */
-#define E1000E_IAC 0x04100
+#define E1000E_IAC 0x04100U
 
 /* --- Registers: Management --- */
 /** @brief Wake Up Control Register */
-#define E1000E_WUC 0x05800
+#define E1000E_WUC 0x05800U
 /** @brief Wake Up Filter Control Register */
-#define E1000E_WUFC 0x05808
+#define E1000E_WUFC 0x05808U
 /** @brief Wake Up Status Register */
-#define E1000E_WUS 0x05810
+#define E1000E_WUS 0x05810U
 /** @brief Management Flex UDP/TCP Ports 0/1 */
-#define E1000E_MFUTP01 0x05828
+#define E1000E_MFUTP01 0x05828U
 /** @brief Management Flex UDP/TCP Port 2/3 */
-#define E1000E_MFUTP23 0x05830
+#define E1000E_MFUTP23 0x05830U
 /** @brief IP Address Valid */
-#define E1000E_IPAV 0x5838
+#define E1000E_IPAV 0x5838U
 /** @brief IPv4 Address Table */
-#define E1000E_IP4AT 0x05840
+#define E1000E_IP4AT 0x05840U
 /** @brief Management Control Register */
-#define E1000E_MANC 0x05820
+#define E1000E_MANC 0x05820U
 /** @brief Management Control to Host Register */
-#define E1000E_MANC2H 0x5860
+#define E1000E_MANC2H 0x5860U
 /** @brief Manageability Filters Valid */
-#define E1000E_MFVAL 0x5824
+#define E1000E_MFVAL 0x5824U
 /** @brief Manageability Decision Filters */
-#define E1000E_MDEF 0x5890
+#define E1000E_MDEF 0x5890U
 /** @brief IPv6 Address Table */
-#define E1000E_IP6AT 0x05880
+#define E1000E_IP6AT 0x05880U
 /** @brief Wake Up Packet Memory [128 Bytes] */
-#define E1000E_WUPM 0x05A00
+#define E1000E_WUPM 0x05A00U
 /** @brief Function Active and Power State to MNG */
-#define E1000E_FACTPS 0x05B30
+#define E1000E_FACTPS 0x05B30U
 /** @brief Flexible Filter Length Table */
-#define E1000E_FFLT 0x05F00
+#define E1000E_FFLT 0x05F00U
 /** @brief Flexible Filter Mask Table */
-#define E1000E_FFMT 0x09000
+#define E1000E_FFMT 0x09000U
 /** @brief Flexible TCO Filter Table */
-#define E1000E_FTFT 0x09400
+#define E1000E_FTFT 0x09400U
 /** @brief Flexible Filter Value Table */
-#define E1000E_FFVT 0x09800
+#define E1000E_FFVT 0x09800U
 
 /* --- Registers: Time --- */
 /** @brief RX Time Sync Control Register */
-#define E1000E_TSYNCRXCTL 0x0B620
+#define E1000E_TSYNCRXCTL 0x0B620U
 /** @brief RX Timestamp High */
-#define E1000E_RXSTMPH 0x0B628
+#define E1000E_RXSTMPH 0x0B628U
 /** @brief RX Timestamp Low */
-#define E1000E_RXSTMPL 0x0B624
+#define E1000E_RXSTMPL 0x0B624U
 /** @brief RX Timestamp Attributes Low */
-#define E1000E_RXSATRL 0x0B62C
+#define E1000E_RXSATRL 0x0B62CU
 /** @brief RX Timestamp Attributes High */
-#define E1000E_RXSATRH 0x0B630
+#define E1000E_RXSATRH 0x0B630U
 /** @brief RX Ethertype and Message Type Register */
-#define E1000E_RXCFGL 0x0B634
+#define E1000E_RXCFGL 0x0B634U
 /** @brief RX UDP Port */
-#define E1000E_RXUDP 0x0B638
+#define E1000E_RXUDP 0x0B638U
 /** @brief TX Time Sync Control Register */
-#define E1000E_TSYNCTXCTL 0x0B614
+#define E1000E_TSYNCTXCTL 0x0B614U
 /** @brief TX Timestamp Value Low */
-#define E1000E_TXSTMPL 0x0B618
+#define E1000E_TXSTMPL 0x0B618U
 /** @brief TX Timestamp Value High */
-#define E1000E_TXSTMPH 0x0B61C
+#define E1000E_TXSTMPH 0x0B61CU
 /** @brief System Time Register Low */
-#define E1000E_SYSTIML 0x0B600
+#define E1000E_SYSTIML 0x0B600U
 /** @brief System Time Register High */
-#define E1000E_SYSTIMH 0x0B604
+#define E1000E_SYSTIMH 0x0B604U
 /** @brief Increment Attributes Register */
-#define E1000E_TIMINCA 0x0B608
+#define E1000E_TIMINCA 0x0B608U
 /** @brief Time Adjustment Offset Register Low */
-#define E1000E_TIMADJL 0x0B60C
+#define E1000E_TIMADJL 0x0B60CU
 /** @brief Time Adjustment Offset Register High */
-#define E1000E_TIMADJH 0x0B610
+#define E1000E_TIMADJH 0x0B610U
 
 /* --- Registers: MSI-X --- */
 /** @brief MSI-X Table Entry Lower Address */
-#define E1000E_MSIXTADD 0x0000
+#define E1000E_MSIXTADD 0x0000U
 /** @brief MSI-X Table Entry Upper Address */
-#define E1000E_MSIXTUADD 0x0004
+#define E1000E_MSIXTUADD 0x0004U
 /** @brief MSI-X Table Entry Message */
-#define E1000E_MSIXTMSG 0x0008
+#define E1000E_MSIXTMSG 0x0008U
 /** @brief MSI-X Table Entry Vector Control */
-#define E1000E_MSIXTVCTRL 0x000C
+#define E1000E_MSIXTVCTRL 0x000CU
 /** @brief MSI-X PBA Bit Description */
-#define E1000E_MSIXPBA 0x02000
+#define E1000E_MSIXPBA 0x02000U
 
 /* --- Registers: Diagnostic --- */
 /** @brief PHY OEM Bits Register */
-#define E1000E_POEMB 0x00F10
+#define E1000E_POEMB 0x00F10U
 /** @brief Receive Data FIFO Head Register */
-#define E1000E_RDFH 0x02410
+#define E1000E_RDFH 0x02410U
 /** @brief Receive Data FIFO Tail Register */
-#define E1000E_RDFT 0x02418
+#define E1000E_RDFT 0x02418U
 /** @brief Receive Data FIFO Head Saved Register */
-#define E1000E_RDFHS 0x02420
+#define E1000E_RDFHS 0x02420U
 /** @brief Receive Data FIFO Tail Saved Register */
-#define E1000E_RDFTS 0x02428
+#define E1000E_RDFTS 0x02428U
 /** @brief Receive Data FIFO Packet Count */
-#define E1000E_RDFPC 0x02430
+#define E1000E_RDFPC 0x02430U
 /** @brief Transmit Data FIFO Head Register */
-#define E1000E_TDFH 0x03410
+#define E1000E_TDFH 0x03410U
 /** @brief Transmit Data FIFO Tail Register */
-#define E1000E_TDFT 0x03418
+#define E1000E_TDFT 0x03418U
 /** @brief Transmit Data FIFO Head Saved Register */
-#define E1000E_TDFHS 0x03420
+#define E1000E_TDFHS 0x03420U
 /** @brief Transmit Data FIFO Tail Saved Register */
-#define E1000E_TDFTS 0x03428
+#define E1000E_TDFTS 0x03428U
 /** @brief Transmit Data FIFO Packet Count */
-#define E1000E_TDFPC 0x03430
+#define E1000E_TDFPC 0x03430U
 /** @brief Packet Buffer Memory */
-#define E1000E_PBM 0x10000
+#define E1000E_PBM 0x10000U
 /** @brief Packet Buffer Size */
-#define E1000E_PBS 0x01008
+#define E1000E_PBS 0x01008U
 
 /* --- Registers: Power Management --- */
 /** @brief Energy Efficient Ethernet Register */
-#define E1000E_EEER 0x0E30
+#define E1000E_EEER 0x0E30U
 /** @brief Internal PHY Configuration Register */
-#define E1000E_IPCNFG 0x0E38
+#define E1000E_IPCNFG 0x0E38U
 
 /* --- Software Semaphore Register Bits --- */
 /** @brief Software EEPROM Semaphore Bit for the E1000E */
@@ -740,18 +740,18 @@
 
 /* --- MDIO Phy Clause --- */
 /** @brief MDIO Control Register */
-#define E1000E_PHY_MMD_CTRL 0x0D
+#define E1000E_PHY_MMD_CTRL 0x0DU
 /** @brief MDIO Data Register */
-#define E1000E_PHY_MMD_DATA 0x0E
+#define E1000E_PHY_MMD_DATA 0x0EU
 
 /** @brief E1000E EEPROM Signature Retry Delay in nanoseconds */
 #define E1000E_EEPROM_SIGNATURE_RETRY_DELAY_NS 20000000ULL
 /** @brief E1000E EEPROM Signature Retry Count */
-#define E1000E_EEPROM_SIGNATURE_RETRIES 5
+#define E1000E_EEPROM_SIGNATURE_RETRIES 5U
 /** @brief E1000E EEPROM Size in words */
-#define E1000E_EEPROM_SIZE 64
+#define E1000E_EEPROM_SIZE 64U
 /** @brief E1000E EEPROM Signature */
-#define E1000E_EEPROM_SIGNATURE 0xBABA
+#define E1000E_EEPROM_SIGNATURE 0xBABAU
 /** @brief EEPROM read timeout in nanoseconds */
 #define E1000E_EEPROM_READ_TIMEOUT_NS 5000000ULL
 /** @brief E1000E Semaphore Lock Timeout in nanoseconds */
@@ -766,11 +766,11 @@
 /** @brief MDIO Error flag */
 #define E1000E_MDIO_ERROR (1U << 30)
 /** @brief MDIO Address shift */
-#define E1000E_MDIO_ADDR_SHIFT 16
+#define E1000E_MDIO_ADDR_SHIFT 16U
 /** @brief MDIO PHY shift */
-#define E1000E_MDIO_PHY_SHIFT 21
+#define E1000E_MDIO_PHY_SHIFT 21U
 /** @brief MDIO Data mask */
-#define E1000E_MDIO_DATA_MASK 0xFFFF
+#define E1000E_MDIO_DATA_MASK 0xFFFFU
 /** @brief MDIO Access timeout in nanoseconds */
 #define E1000E_MDIO_ACCESS_TIMEOUT_NS 10000000ULL
 
@@ -839,25 +839,25 @@
 
 /* --- Initialization Values --- */
 /** @brief Default auto-negotiation mask */
-#define E1000E_AUTONEG_MASK 0x002F
+#define E1000E_AUTONEG_MASK 0x002FU
 /** @brief Default interrupt throttle value */
-#define E1000E_INT_THROTTLE_INIT 1000
+#define E1000E_INT_THROTTLE_INIT 1000U
 /** @brief Default RX interrupt delay value */
-#define E1000E_RX_INT_DELAY_INIT 0
+#define E1000E_RX_INT_DELAY_INIT 0U
 /** @brief Default TX interrupt delay value */
-#define E1000E_TX_INT_DELAY_INIT 8
+#define E1000E_TX_INT_DELAY_INIT 8U
 /** @brief Default absolute RX interrupt delay value */
-#define E1000E_RX_ABS_INT_DELAY_INIT 128
+#define E1000E_RX_ABS_INT_DELAY_INIT 128U
 /** @brief Default absolute TX interrupt delay value */
-#define E1000E_TX_ABS_INT_DELAY_INIT 32
+#define E1000E_TX_ABS_INT_DELAY_INIT 32U
 /** @brief Default RX checksum enable value */
 #define E1000E_ENABLE_XSUM_RX_INIT true
 /** @brief Default use of jumbo frames */
 #define E1000E_USE_JUMBO_FRAMES_INIT false
 /** @brief Default receive buffer count */
-#define E1000E_RX_BUFFER_COUNT 256
+#define E1000E_RX_BUFFER_COUNT 256U
 /** @brief Default transmit buffer count */
-#define E1000E_TX_BUFFER_COUNT 1024
+#define E1000E_TX_BUFFER_COUNT 1024U
 /** @brief Default unicast promiscuous mode */
 #define E1000E_ENABLE_UNICAST_PROMISCUOUS_INIT true
 /** @brief Default multicast promiscuous mode */
@@ -869,13 +869,13 @@
 
 /* --- Miscellaneous --- */
 /** @brief Receive buffer size */
-#define E1000E_RX_BUFFER_SIZE 2048
+#define E1000E_RX_BUFFER_SIZE 2048U
 /** @brief Receive buffer alignment */
-#define E1000E_RX_BUFFER_ALIGNMENT 128
+#define E1000E_RX_BUFFER_ALIGNMENT 128U
 /** @brief Transmit buffer size */
-#define E1000E_TX_BUFFER_SIZE 2048
+#define E1000E_TX_BUFFER_SIZE 2048U
 /** @brief Transmit buffer alignment */
-#define E1000E_TX_BUFFER_ALIGNMENT 128
+#define E1000E_TX_BUFFER_ALIGNMENT 128U
 
 /** @brief Receive Address Hash Register Valid Bit */
 #define E1000E_RAH_VALID (1U << 31)
@@ -889,9 +889,9 @@
 /** @brief Transmit Control Register: Pad Short Packets */
 #define E1000E_TCTL_PSP (1U << 3)
 /** @brief Transmit Control Register: Collision Threshold */
-#define E1000E_TCTL_CT_SHIFT 4
+#define E1000E_TCTL_CT_SHIFT 4U
 /** @brief Transmit Control Register: Collision Distance */
-#define E1000E_TCTL_COLD_SHIFT 12
+#define E1000E_TCTL_COLD_SHIFT 12U
 /** @brief Transmit Control Register: Software XOFF */
 #define E1000E_TCTL_SWXOFF (1U << 22)
 /** @brief Transmit Control Register: Re-transmit on Late Collision */
@@ -899,11 +899,11 @@
 /** @brief Transmit Control Register: No Re-transmit on underrun */
 #define E1000E_TCTL_UNORTX (1U << 25)
 /** @brief Transmit Control Register: Collision Threshold for Ethernet */
-#define E1000E_TCTL_CT_ETHER 0x10
+#define E1000E_TCTL_CT_ETHER 0x10U
 /** @brief Transmit Control Register: Collision Distance for Full Duplex */
-#define E1000E_TCTL_COLD_FULL 0x40
+#define E1000E_TCTL_COLD_FULL 0x40U
 /** @brief Transmit Control Register: Collision Distance for Half Duplex */
-#define E1000E_TCTL_COLD_HALF 0x200
+#define E1000E_TCTL_COLD_HALF 0x200U
 
 /* --- Device Control Register Bits --- */
 /** @brief Full Duplex Enable */
@@ -913,13 +913,13 @@
 /** @brief Speed Link Up */
 #define E1000E_CTRL_SLU (1U << 6)
 /** @brief Speed Selection mask */
-#define E1000E_CTRL_SPD_SEL (3 << 8)
+#define E1000E_CTRL_SPD_SEL (3U << 8)
 /** @brief Speed Selection 10 Mbps */
-#define E1000E_CTRL_SPD_SEL_10 (0 << 8)
+#define E1000E_CTRL_SPD_SEL_10 (0U << 8)
 /** @brief Speed Selection 100 Mbps */
 #define E1000E_CTRL_SPD_SEL_100 (1U << 8)
 /** @brief Speed Selection 1000 Mbps */
-#define E1000E_CTRL_SPD_SEL_1000 (2 << 8)
+#define E1000E_CTRL_SPD_SEL_1000 (2U << 8)
 /** @brief Force Speed Selection */
 #define E1000E_CTRL_FRCSPEED (1U << 11)
 /** @brief Force Duplex Selection */
@@ -964,7 +964,7 @@
 /** @brief Interrupt Mask Set/Read Register: PHY Interrupt */
 #define E1000E_IMS_PHYINT (1U << 12)
 /** @brief Interrupt Mask Set/Read Register: General Purpose Interrupts */
-#define E1000E_IMS_GPI (3 << 13)
+#define E1000E_IMS_GPI (3U << 13)
 /**
  * @brief Interrupt Mask Set/Read Register: Transmit Descriptor Low Threshold
  * hit
@@ -998,9 +998,9 @@
 
 /* --- Device PBA Register Bits --- */
 /** @brief E1000 PBA (Packet Buffer Allocation) Register value mask */
-#define E1000E_PBA_RX_MASK 0x0000FFFF
+#define E1000E_PBA_RX_MASK 0x0000FFFFU
 /** @brief E1000 PBA (Packet Buffer Allocation) Register value shift */
-#define E1000E_PBA_RX_SHIFT 0
+#define E1000E_PBA_RX_SHIFT 0U
 
 /* --- Status Register Bits --- */
 /** @brief Status Register: Link Up */
@@ -1020,74 +1020,74 @@
 
 /* --- Standard IEEE 802.3 Clause 22 Registers (0 - 15) --- */
 /** @brief PHY Control Register */
-#define E1000E_PHY_CTRL 0x00
+#define E1000E_PHY_CTRL 0x00U
 /** @brief PHY Status Register*/
-#define E1000E_PHY_STATUS 0x01
+#define E1000E_PHY_STATUS 0x01U
 /** @brief PHY Identifier Register 1  */
-#define E1000E_PHY_ID1 0x02
+#define E1000E_PHY_ID1 0x02U
 /** @brief PHY Identifier Register 2 */
-#define E1000E_PHY_ID2 0x03
+#define E1000E_PHY_ID2 0x03U
 /** @brief Auto-Negotiation Advertisement Register */
-#define E1000E_PHY_AUTONEG_ADV 0x04
+#define E1000E_PHY_AUTONEG_ADV 0x04U
 /** @brief Auto-Negotiation Link Partner Ability Register */
-#define E1000E_PHY_LP_ABILITY 0x05
+#define E1000E_PHY_LP_ABILITY 0x05U
 /** @brief Auto-Negotiation Expansion Register */
-#define E1000E_PHY_AUTONEG_EXP 0x06
+#define E1000E_PHY_AUTONEG_EXP 0x06U
 /** @brief Auto-Negotiation Next Page Transmit Register */
-#define E1000E_PHY_NEXT_PAGE_TX 0x07
+#define E1000E_PHY_NEXT_PAGE_TX 0x07U
 /** @brief Auto-Negotiation Link Partner Next Page Register */
-#define E1000E_PHY_LP_NEXT_PAGE 0x08
+#define E1000E_PHY_LP_NEXT_PAGE 0x08U
 /** @brief 1000BASE-T Control Register */
-#define E1000E_PHY_1000T_CTRL 0x09
+#define E1000E_PHY_1000T_CTRL 0x09U
 /** @brief 1000BASE-T Status Register */
-#define E1000E_PHY_1000T_STATUS 0x0A
+#define E1000E_PHY_1000T_STATUS 0x0AU
 /** @brief Extended Status Register */
-#define E1000E_PHY_EXT_STATUS 0x0F
+#define E1000E_PHY_EXT_STATUS 0x0FU
 
 
 /* --- Miscellaneous --- */
 /** @brief E1000 PBA (Packet Buffer Allocation) Register default value */
-#define E1000E_PBA_RX_DEFAULT 0x00000030
+#define E1000E_PBA_RX_DEFAULT 0x00000030U
 
 /** @brief E1000 FCRTL Register XON Enable Bit */
 #define E1000E_FCRTL_XONE (1U << 31)
 
 /** @brief E1000E RXDCTL Register Packet Threshold Mask */
-#define E1000E_RXDCTL_PTHRESH_MASK 0x0000003F
+#define E1000E_RXDCTL_PTHRESH_MASK 0x0000003FU
 /** @brief E1000E RXDCTL Register Header Threshold Mask */
-#define E1000E_RXDCTL_HTHRESH_MASK 0x00003F00
+#define E1000E_RXDCTL_HTHRESH_MASK 0x00003F00U
 /** @brief E1000E RXDCTL Register Writeback Threshold Mask */
-#define E1000E_RXDCTL_WTHRESH_MASK 0x003F0000
+#define E1000E_RXDCTL_WTHRESH_MASK 0x003F0000U
 
 /** @brief E1000E RXDCTL Register Packet Threshold Default Value */
-#define E1000E_RXDCTL_PTHRESH_DEFAULT 0x1F
+#define E1000E_RXDCTL_PTHRESH_DEFAULT 0x1FU
 /** @brief E1000E RXDCTL Register Header Threshold Default Value */
-#define E1000E_RXDCTL_HTHRESH_DEFAULT 0x01
+#define E1000E_RXDCTL_HTHRESH_DEFAULT 0x01U
 /** @brief E1000E RXDCTL Register Writeback Threshold Default Value */
-#define E1000E_RXDCTL_WTHRESH_DEFAULT 0x00
+#define E1000E_RXDCTL_WTHRESH_DEFAULT 0x00U
 /** @brief E1000E RXDCTL Register Granularity Bit */
 #define E1000E_RXDCTL_GRAN (1U << 24)
 
 /** @brief E1000E TXDCTL Register Packet Threshold Mask */
-#define E1000E_TXDCTL_PTHRESH_MASK 0x0000003F
+#define E1000E_TXDCTL_PTHRESH_MASK 0x0000003FU
 /** @brief E1000E TXDCTL Register Header Threshold Mask */
-#define E1000E_TXDCTL_HTHRESH_MASK 0x00003F00
+#define E1000E_TXDCTL_HTHRESH_MASK 0x00003F00U
 /** @brief E1000E TXDCTL Register Writeback Threshold Mask */
-#define E1000E_TXDCTL_WTHRESH_MASK 0x003F0000
+#define E1000E_TXDCTL_WTHRESH_MASK 0x003F0000U
 /** @brief E1000E TXDCTL Register Packet Threshold Default Value */
-#define E1000E_TXDCTL_PTHRESH_DEFAULT 0x1F
+#define E1000E_TXDCTL_PTHRESH_DEFAULT 0x1FU
 /** @brief E1000E TXDCTL Register Header Threshold Default Value */
-#define E1000E_TXDCTL_HTHRESH_DEFAULT 0x01
+#define E1000E_TXDCTL_HTHRESH_DEFAULT 0x01U
 /** @brief E1000E TXDCTL Register Writeback Threshold Default Value */
-#define E1000E_TXDCTL_WTHRESH_DEFAULT 0x00
+#define E1000E_TXDCTL_WTHRESH_DEFAULT 0x00U
 /** @brief E1000E TXDCTL Register Granularity Bit */
 #define E1000E_TXDCTL_GRAN (1U << 24)
 
 /* --- EEPROM --- */
 /** @brief EEPROM Read Status Flags: Address Shift */
-#define E1000E_EERD_ADDR_SHIFT 2
+#define E1000E_EERD_ADDR_SHIFT 2U
 /** @brief EEPROM Read Status Flags: Data Shift */
-#define E1000E_EERD_DATA_SHIFT 16
+#define E1000E_EERD_DATA_SHIFT 16U
 /** @brief EEPROM Read Status Flags: Start */
 #define E1000E_EERD_START (1U << 0)
 /** @brief EEPROM Read Status Flags: Done */
@@ -1112,12 +1112,10 @@
 #define E1000E_GCR_L1_ACT_WITHOUT_L0S_RX (1U << 27)
 
 /** @brief Maximum number of multicast addresses supported */
-#define E1000E_MULTICAST_TABLE_SIZE 128
+#define E1000E_MULTICAST_TABLE_SIZE 128U
 /** @brief Maximum number of VLAN filters supported */
-#define E1000E_VLAN_FILTER_TABLE_SIZE 128
+#define E1000E_VLAN_FILTER_TABLE_SIZE 128U
 
-/** @brief Receive Checksum Control Register: Clear Mask */
-#define E1000E_RXCSUM_CLEAR_MASK 0xFFFFFFFF
 /** @brief Receive Checksum Control Register: IPv4 Offload */
 #define E1000E_RXCSUM_IPOFL (1U << 8)
 /** @brief Receive Checksum Control Register: TCP/UDP Offload */
@@ -1131,14 +1129,14 @@
 
 
 /** @brief Number of nanoseconds to wait for status updates */
-#define E1000E_STAT_UPDATE_INTERVAL_NS 2000000000
+#define E1000E_STAT_UPDATE_INTERVAL_NS 2000000000U
 /** @brief Number of times to wait for transactions to complete */
-#define E1000E_TRANSACTION_WAIT_COUNT 500
+#define E1000E_TRANSACTION_WAIT_COUNT 500U
 /** @brief Number of nanoseconds to wait for transactions to complete */
-#define E1000E_TRANSACTION_WAIT_NS 20000000
+#define E1000E_TRANSACTION_WAIT_NS 20000000U
 
 /** @brief Transmit Buffer Size */
-#define E1000E_TX_BUFFER_SIZE 2048
+#define E1000E_TX_BUFFER_SIZE 2048U
 
 /** @brief Transmit Descriptor Command: End of Packet */
 #define E1000E_TX_CMD_EOP (1U << 0)
@@ -1203,7 +1201,7 @@
 /** @brief PHY Control Register: Full Duplex */
 #define E1000E_PHY_CTRL_FD (1U << 8)
 /** @brief PHY Control Register: Speed Selection 10 Mbps */
-#define E1000E_PHY_CTRL_SPEED_10 0
+#define E1000E_PHY_CTRL_SPEED_10 0U
 /** @brief PHY Control Register: Speed Selection 100 Mbps */
 #define E1000E_PHY_CTRL_SPEED_100 (1U << 13)
 /** @brief PHY Control Register: Speed Selection 1000 Mbps */
@@ -1239,24 +1237,24 @@
 
 /* --- Auto-Negotiation Masks --- */
 /** @brief Auto-Negotiation Mask: 1000BASE-T Full Duplex */
-#define E1000E_AUTONEG_MASK_1000_FULL 0x20
+#define E1000E_AUTONEG_MASK_1000_FULL 0x20U
 /** @brief Auto-Negotiation Mask: 1000BASE-T Half Duplex */
-#define E1000E_AUTONEG_MASK_1000_HALF 0x10
+#define E1000E_AUTONEG_MASK_1000_HALF 0x10U
 /** @brief Auto-Negotiation Mask: 100BASE-TX Full Duplex */
-#define E1000E_AUTONEG_MASK_100_FULL 0x08
+#define E1000E_AUTONEG_MASK_100_FULL 0x08U
 /** @brief Auto-Negotiation Mask: 100BASE-TX Half Duplex */
-#define E1000E_AUTONEG_MASK_100_HALF 0x04
+#define E1000E_AUTONEG_MASK_100_HALF 0x04U
 /** @brief Auto-Negotiation Mask: 10BASE-T Full Duplex */
-#define E1000E_AUTONEG_MASK_10_FULL 0x02
+#define E1000E_AUTONEG_MASK_10_FULL 0x02U
 /** @brief Auto-Negotiation Mask: 10BASE-T Half Duplex */
-#define E1000E_AUTONEG_MASK_10_HALF 0x01
+#define E1000E_AUTONEG_MASK_10_HALF 0x01U
 /** @brief Auto-Negotiation Mask: Off */
-#define E1000E_AUTONEG_MASK_OFF 0x00
+#define E1000E_AUTONEG_MASK_OFF 0x00U
 
 /** @brief Maximum number per batch to clean TX descriptors */
-#define E1000E_TX_CLEAN_BUDGET 128
+#define E1000E_TX_CLEAN_BUDGET 128U
 /** @brief Maximum number of times to poll the device */
-#define E1000E_POLL_MAX_BUDGET 64
+#define E1000E_POLL_MAX_BUDGET 64U
 
 /* --- Transmit Descriptor Status Bits --- */
 /** @brief Transmit Descriptor Status: Descriptor Done */
@@ -1314,26 +1312,26 @@
 /** @brief Interrupt Vector Assignment Register: Other Traffic Control Enable */
 #define E1000E_IVAR_OTC_EN  (1U << 19)
 /** @brief Interrupt Vector Assignment Register: RX Queue 0 Vector */
-#define E1000E_IVAR_RXQ0(VECTOR) ((VECTOR & 0x7) << 0)
+#define E1000E_IVAR_RXQ0(VECTOR) ((VECTOR & 0x7U) << 0)
 /** @brief Interrupt Vector Assignment Register: RX Queue 1 Vector */
-#define E1000E_IVAR_RXQ1(VECTOR) ((VECTOR & 0x7) << 4)
+#define E1000E_IVAR_RXQ1(VECTOR) ((VECTOR & 0x7U) << 4)
 /** @brief Interrupt Vector Assignment Register: TX Queue 0 Vector */
-#define E1000E_IVAR_TXQ0(VECTOR) ((VECTOR & 0x7) << 8)
+#define E1000E_IVAR_TXQ0(VECTOR) ((VECTOR & 0x7U) << 8)
 /** @brief Interrupt Vector Assignment Register: TX Queue 1 Vector */
-#define E1000E_IVAR_TXQ1(VECTOR) ((VECTOR & 0x7) << 12)
+#define E1000E_IVAR_TXQ1(VECTOR) ((VECTOR & 0x7U) << 12)
 /** @brief Interrupt Vector Assignment Register: Other Traffic Control Vector */
-#define E1000E_IVAR_OTHER(VECTOR) ((VECTOR & 0x7) << 16)
+#define E1000E_IVAR_OTHER(VECTOR) ((VECTOR & 0x7U) << 16)
 
 /** @brief Interrupt Vector Assignment RX Queue 0 Vector */
-#define E1000E_RXQ0_VECTOR 0
+#define E1000E_RXQ0_VECTOR 0U
 /** @brief Interrupt Vector Assignment RX Queue 1 Vector */
-#define E1000E_RXQ1_VECTOR 0
+#define E1000E_RXQ1_VECTOR 0U
 /** @brief Interrupt Vector Assignment TX Queue 0 Vector */
-#define E1000E_TXQ0_VECTOR 0
+#define E1000E_TXQ0_VECTOR 0U
 /** @brief Interrupt Vector Assignment TX Queue 1 Vector */
-#define E1000E_TXQ1_VECTOR 0
+#define E1000E_TXQ1_VECTOR 0U
 /** @brief Interrupt Vector Assignment Other Traffic Control Vector */
-#define E1000E_OTC_VECTOR  0
+#define E1000E_OTC_VECTOR  0U
 
 /*******************************************************************************
  * STRUCTURES AND TYPES
@@ -1568,13 +1566,13 @@ typedef struct S_E1000EDriver
   bool crcStripping;
 
   /** @brief Whether the RX operation is running. */
-  bool rxOperationRunning;
+  T_U32Atomic rxOperationRunning;
   /** @brief Whether the TX operation is running. */
   T_U32Atomic txOperationRunning;
   /** @brief Whether the TX complete operation is running. */
-  bool txCompleteOperationRunning;
+  T_U32Atomic txCompleteOperationRunning;
   /** @brief Whether the link operation is running. */
-  bool linkOperationRunning;
+  T_U32Atomic linkOperationRunning;
   /** @brief Whether the IOCTL operation is running. */
   T_U32Atomic ioctlOperationRunning;
 
@@ -2322,10 +2320,10 @@ static S_PCIDriver sX86E1000EDriver =
   .pDescription = "X86 Intel E1000E Driver for roOs",
   .pVersion = "1.0",
   .vendorID = INTEL_VENDOR_ID,
-  .deviceID = 0xFFFF,
-  .devClass = 0x02,
-  .devSubClass = 0x00,
-  .devProgIf = 0xFF,
+  .deviceID = 0xFFFFU,
+  .devClass = 0x02U,
+  .devSubClass = 0x00U,
+  .devProgIf = 0xFFU,
   .pDriverAttach = _Attach
 };
 /** @brief E1000E driver linked list. */
@@ -2344,6 +2342,7 @@ static E_Return _SemaphoreLock(S_E1000EDriver*         pDriver,
   uint32_t swSemaphore;
   uint32_t semaphoreValue;
   uint32_t semaphoreReg;
+  bool     acquired;
 
   switch (kSemaphore)
   {
@@ -2364,6 +2363,7 @@ static E_Return _SemaphoreLock(S_E1000EDriver*         pDriver,
 
   if (error == NO_ERROR)
   {
+    acquired = false;
     timeout = TimeGetUptime() + E1000E_SEMAPHORE_LOCK_TIMEOUT_NS;
     do
     {
@@ -2374,11 +2374,13 @@ static E_Return _SemaphoreLock(S_E1000EDriver*         pDriver,
       swSemaphore = _MMIORead32(E1000E_REG(pDriver->barAddress, semaphoreReg));
       if ((swSemaphore & semaphoreValue) != 0)
       {
+        acquired = true;
         break;
       }
+      CPUPause();
     } while (TimeGetUptime() < timeout);
 
-    if (TimeGetUptime() >= timeout)
+    if (acquired == false)
     {
       KERNEL_ERROR("E1000E semaphore lock timeout\n");
       error = ERR_EXCEEDED_LIMIT;
@@ -2409,10 +2411,10 @@ static void _SemaphoreUnlock(S_E1000EDriver*         pDriver,
       break;
     default:
       KERNEL_ERROR("E1000E invalid semaphore unlock request\n");
-      semaphoreValue = 0;
+      semaphoreValue = 0U;
   }
 
-  if (semaphoreValue != 0)
+  if (semaphoreValue != 0U)
   {
     swSemaphore = _MMIORead32(E1000E_REG(pDriver->barAddress, semaphoreReg));
     _MMIOWrite32(E1000E_REG(pDriver->barAddress, semaphoreReg),
@@ -2430,7 +2432,7 @@ static E_Return _ValidateEEPROM(const S_E1000EDriver* kpDriver)
 
   for (retry = 0; retry < E1000E_EEPROM_SIGNATURE_RETRIES; ++retry)
   {
-    checksum = 0;
+    checksum = 0U;
     for (i = 0; i < E1000E_EEPROM_SIZE; ++i)
     {
       error = _ReadEEPROM(kpDriver, i, &signature);
@@ -2485,7 +2487,7 @@ static E_Return _ReadEEPROM(const S_E1000EDriver* kpDriver,
   if (error == NO_ERROR)
   {
     regValue = E1000E_EERD_START |
-              ((kAddress & 0x3FFF) << E1000E_EERD_ADDR_SHIFT);
+              ((kAddress & 0x3FFFU) << E1000E_EERD_ADDR_SHIFT);
     _MMIOWrite32(E1000E_REG(kpDriver->barAddress, E1000E_EERD), regValue);
 
     timeout = TimeGetUptime() + E1000E_EEPROM_READ_TIMEOUT_NS;
@@ -2496,6 +2498,7 @@ static E_Return _ReadEEPROM(const S_E1000EDriver* kpDriver,
       {
         break;
       }
+      CPUPause();
     } while ((regValue & E1000E_EERD_DONE) == 0);
 
     if ((regValue & E1000E_EERD_DONE) != 0)
@@ -2537,8 +2540,8 @@ static E_Return _ReadMDIO(const S_E1000EDriver* kpDriver,
     if (error == NO_ERROR)
     {
       regValue = E1000E_MDIO_READ |
-                ((kRegAddress & 0x1F) << E1000E_MDIO_ADDR_SHIFT) |
-                ((kpDriver->phyAddress & 0x1F) << E1000E_MDIO_PHY_SHIFT);
+                ((kRegAddress & 0x1FU) << E1000E_MDIO_ADDR_SHIFT) |
+                ((kpDriver->phyAddress & 0x1FU) << E1000E_MDIO_PHY_SHIFT);
       _MMIOWrite32(E1000E_REG(kpDriver->barAddress, E1000E_MDIC), regValue);
 
       timeout = TimeGetUptime() + E1000E_MDIO_ACCESS_TIMEOUT_NS;
@@ -2549,6 +2552,7 @@ static E_Return _ReadMDIO(const S_E1000EDriver* kpDriver,
         {
           break;
         }
+        CPUPause();
       } while ((regValue & E1000E_MDIO_DONE) == 0 &&
               (regValue & E1000E_MDIO_ERROR) == 0);
 
@@ -2606,6 +2610,7 @@ static E_Return _WriteMDIO(const S_E1000EDriver* kpDriver,
         {
           break;
         }
+        CPUPause();
       } while ((regValue & E1000E_MDIO_DONE) == 0 &&
               (regValue & E1000E_MDIO_ERROR) == 0);
 
@@ -2677,7 +2682,7 @@ static E_Return _Attach(S_PCIDevice* pDevice)
           }
           else
           {
-            function = 0xFF;
+            function = 0xFFU;
           }
 
           err = _SetupDeviceInterrupts(pE1000EDriver);
@@ -2963,6 +2968,9 @@ static void _LoadDefaultDevice(S_E1000EDriver* pDriver)
 {
   uint64_t macAddress;
   uint32_t registerVal;
+  uint16_t macWord0;
+  uint16_t macWord1;
+  uint16_t macWord2;
 
   /* Initialize the device's settings */
   pDriver->rxBufferCount              = E1000E_RX_BUFFER_COUNT;
@@ -2989,19 +2997,29 @@ static void _LoadDefaultDevice(S_E1000EDriver* pDriver)
   registerVal = _MMIORead32(E1000E_REG(pDriver->barAddress, E1000E_RAL_0));
   macAddress = registerVal;
   registerVal = _MMIORead32(E1000E_REG(pDriver->barAddress, E1000E_RAH_0));
-  macAddress |= ((uint64_t)(registerVal & 0xFFFF) << 32);
+  macAddress |= ((uint64_t)(registerVal & 0xFFFFU) << 32);
   if (registerVal & E1000E_RAH_VALID)
   {
     pDriver->networkDevice.macAddress = macAddress;
   }
   else
   {
-    pDriver->networkDevice.macAddress = 0;
-    KERNEL_ERROR("E1000E device %04X:%04X:%04X failed to read MAC address from"
-                 " registers\n",
-                 pDriver->pPCIDevice->bus,
-                 pDriver->pPCIDevice->slot,
-                 pDriver->pPCIDevice->function);
+    if (_ReadEEPROM(pDriver, 0x00U, &macWord0) == NO_ERROR &&
+        _ReadEEPROM(pDriver, 0x01U, &macWord1) == NO_ERROR &&
+        _ReadEEPROM(pDriver, 0x02U, &macWord2) == NO_ERROR)
+    {
+      pDriver->networkDevice.macAddress = (uint64_t)macWord0 |
+                                          ((uint64_t)macWord1 << 16) |
+                                          ((uint64_t)macWord2 << 32);
+    }
+    else
+    {
+      pDriver->networkDevice.macAddress = 0;
+      KERNEL_ERROR("E1000E device %04X:%04X:%04X failed to read MAC address\n",
+                   pDriver->pPCIDevice->bus,
+                   pDriver->pPCIDevice->slot,
+                   pDriver->pPCIDevice->function);
+    }
   }
 
   /* Get the MDIO PHY address */
@@ -3016,7 +3034,7 @@ static E_Return _DetectDevice(S_PCIDevice* pDevice, S_E1000EDriver* pDriver)
   pDriver->barAddress = PCIGetBARAddress(pDevice->pFunction, 0);
   pDriver->barSize    = PCIGetBARSize(pDevice->pFunction, 0);
 
-  if (pDriver->barAddress != 0 || pDriver->barSize != 0)
+  if (pDriver->barAddress != 0 && pDriver->barSize != 0)
   {
     KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
                  MODULE_NAME,
@@ -3048,6 +3066,7 @@ static E_Return _DetectDevice(S_PCIDevice* pDevice, S_E1000EDriver* pDriver)
       }
       /* Load the default configuration */
       _LoadDefaultDevice(pDriver);
+      retCode = NO_ERROR;
 
       KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
                     MODULE_NAME,
@@ -3056,17 +3075,17 @@ static E_Return _DetectDevice(S_PCIDevice* pDevice, S_E1000EDriver* pDriver)
                     pDriver->pPCIDevice->bus,
                     pDriver->pPCIDevice->slot,
                     pDriver->pPCIDevice->function,
-                    (uint8_t)(pDriver->networkDevice.macAddress & 0xFF),
-                    (uint8_t)((pDriver->networkDevice.macAddress >> 8) & 0xFF),
-                    (uint8_t)((pDriver->networkDevice.macAddress >> 16) & 0xFF),
-                    (uint8_t)((pDriver->networkDevice.macAddress >> 24) & 0xFF),
-                    (uint8_t)((pDriver->networkDevice.macAddress >> 32) & 0xFF),
-                    (uint8_t)((pDriver->networkDevice.macAddress >> 40) & 0xFF));
+                    (uint8_t)(pDriver->networkDevice.macAddress & 0xFFU),
+                    (uint8_t)((pDriver->networkDevice.macAddress >> 8) & 0xFFU),
+                    (uint8_t)((pDriver->networkDevice.macAddress >> 16) & 0xFFU),
+                    (uint8_t)((pDriver->networkDevice.macAddress >> 24) & 0xFFU),
+                    (uint8_t)((pDriver->networkDevice.macAddress >> 32) & 0xFFU),
+                    (uint8_t)((pDriver->networkDevice.macAddress >> 40) & 0xFFU));
     }
     else
     {
-      pDriver->barAddress = 0;
-      pDriver->barSize = 0;
+      pDriver->barAddress = 0U;
+      pDriver->barSize = 0U;
       KERNEL_ERROR("Failed to map BAR for device %04X:%04X:%04X\n",
                    pDriver->pPCIDevice->bus,
                    pDriver->pPCIDevice->slot,
@@ -3075,8 +3094,9 @@ static E_Return _DetectDevice(S_PCIDevice* pDevice, S_E1000EDriver* pDriver)
   }
   else
   {
-    pDriver->barAddress = 0;
-    pDriver->barSize = 0;
+    retCode = ERR_NOT_FOUND;
+    pDriver->barAddress = 0U;
+    pDriver->barSize = 0U;
     KERNEL_ERROR("Failed to detect BAR for device %04X:%04X:%04X\n",
                   pDriver->pPCIDevice->bus,
                   pDriver->pPCIDevice->slot,
@@ -3091,21 +3111,21 @@ static void _ResetDevice(S_E1000EDriver* pDriver)
   uint32_t regValue;
 
   /* Clear interrupts */
-  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_IMC), 0x01FFFFFF);
+  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_IMC), 0x01FFFFFFU);
 
   /* Disable RX and TX */
-  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RCTL), 0);
+  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RCTL), 0U);
   _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TCTL), E1000E_TCTL_PSP);
 
   /* Clear RX and TX descriptors */
   _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDH0), 0);
   _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDT0), 0);
-  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDH0 + 0x100), 0);
-  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDT0 + 0x100), 0);
+  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDH0 + 0x100U), 0);
+  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDT0 + 0x100U), 0);
   _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TDH0), 0);
   _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TDT0), 0);
-  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TDH0 + 0x100), 0);
-  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TDT0 + 0x100), 0);
+  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TDH0 + 0x100U), 0);
+  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TDT0 + 0x100U), 0);
 
   /* Wait for the disable to take effect */
   SleepNs(E1000E_RESET_TIMEOUT_NS, NULL);
@@ -3119,7 +3139,7 @@ static void _ResetDevice(S_E1000EDriver* pDriver)
   SleepNs(E1000E_RESET_TIMEOUT_NS, NULL);
 
   /* Clear interrupts and pending events */
-  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_IMC), 0x01FFFFFF);
+  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_IMC), 0x01FFFFFFU);
   _MMIORead32(E1000E_REG(pDriver->barAddress, E1000E_ICR));
 }
 
@@ -3169,7 +3189,7 @@ static E_Return _AllocateDeviceRXResources(S_E1000EDriver* pDriver)
                         KERNEL_PAGE_SIZE);
 
   /* Allocate the RX buffer descriptor ring */
-  pDriver->rxDescriptorIdx   = 0;
+  pDriver->rxDescriptorIdx   = 0U;
   pDriver->pRXFragmentList   = NULL;
   pDriver->pRXDescriptorRing = MemoryKernelAllocate(toAllocate,
                                                     MEMMGR_MAP_KERNEL |
@@ -3180,6 +3200,7 @@ static E_Return _AllocateDeviceRXResources(S_E1000EDriver* pDriver)
   if (retCode == NO_ERROR)
   {
     /* Allocate the RX buffer descriptor addresses */
+    memset(pDriver->pRXDescriptorRing, 0, toAllocate);
     pDriver->pRXDescriptorAddresses = (void *)
       ((uintptr_t)pDriver->pRXDescriptorRing +
        (pDriver->rxBufferCount * sizeof(S_RXBufferDescriptor)));
@@ -3241,10 +3262,10 @@ static E_Return _AllocateDeviceTXResources(S_E1000EDriver* pDriver)
                         KERNEL_PAGE_SIZE);
 
   /* Allocate the TX buffer descriptor ring */
-  pDriver->txDescriptorIdx      = 0;
-  pDriver->txDescriptorCleanIdx = 0;
-  pDriver->txService            = 0;
-  pDriver->txTicket             = 0;
+  pDriver->txDescriptorIdx      = 0U;
+  pDriver->txDescriptorCleanIdx = 0U;
+  pDriver->txService            = 0U;
+  pDriver->txTicket             = 0U;
 
   pDriver->pTXDescriptorRing = MemoryKernelAllocate(toAllocate,
                                                    MEMMGR_MAP_KERNEL |
@@ -3254,6 +3275,7 @@ static E_Return _AllocateDeviceTXResources(S_E1000EDriver* pDriver)
   if (retCode == NO_ERROR)
   {
     /* ALlocate the TX buffer descriptor addresses */
+    memset(pDriver->pTXDescriptorRing, 0, toAllocate);
     pDriver->pTXDescriptorMeta = (void *)
       ((uintptr_t)pDriver->pTXDescriptorRing +
        (pDriver->txBufferCount * sizeof(S_TXBufferDescriptor)));
@@ -3287,20 +3309,20 @@ static void _SetDeviceMAC(S_E1000EDriver* pDriver, const uint64_t kMACAddress)
                pDriver->pPCIDevice->bus,
                pDriver->pPCIDevice->slot,
                pDriver->pPCIDevice->function,
-               (uint8_t)(kMACAddress & 0xFF),
-               (uint8_t)((kMACAddress >> 8) & 0xFF),
-               (uint8_t)((kMACAddress >> 16) & 0xFF),
-               (uint8_t)((kMACAddress >> 24) & 0xFF),
-               (uint8_t)((kMACAddress >> 32) & 0xFF),
-               (uint8_t)((kMACAddress >> 40) & 0xFF));
+               (uint8_t)(kMACAddress & 0xFFU),
+               (uint8_t)((kMACAddress >> 8) & 0xFFU),
+               (uint8_t)((kMACAddress >> 16) & 0xFFU),
+               (uint8_t)((kMACAddress >> 24) & 0xFFU),
+               (uint8_t)((kMACAddress >> 32) & 0xFFU),
+               (uint8_t)((kMACAddress >> 40) & 0xFFU));
 
-  macAddress = ((kMACAddress & 0x0000FFFFFFFFFFFF) |
+  macAddress = ((kMACAddress & 0x0000FFFFFFFFFFFFULL) |
                 (((uint64_t)E1000E_RAH_VALID) << 32));
   /* Write the MAC address to the device */
   _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RAL_0),
-               macAddress & 0xFFFFFFFF);
+               macAddress & 0xFFFFFFFFU);
   _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RAH_0),
-               (macAddress >> 32) & 0xFFFFFFFF);
+               (macAddress >> 32) & 0xFFFFFFFFU);
 }
 
 static void _ReleaseDeviceResources(S_E1000EDriver* pDriver)
@@ -3319,6 +3341,13 @@ static void _ReleaseDeviceRXResources(S_E1000EDriver* pDriver)
                pDriver->pPCIDevice->bus,
                pDriver->pPCIDevice->slot,
                pDriver->pPCIDevice->function);
+
+  /* Free any partially assembled RX fragment list */
+  if (pDriver->pRXFragmentList != NULL)
+  {
+    NetManagerFreeFragmentList(pDriver->pRXFragmentList, &pDriver->networkDevice);
+    pDriver->pRXFragmentList = NULL;
+  }
 
   /* Free the RX buffer descriptor ring */
   retCode = MemoryKernelFree(pDriver->pRXDescriptorRing,
@@ -3344,6 +3373,15 @@ static void _ReleaseDeviceTXResources(S_E1000EDriver* pDriver)
                pDriver->pPCIDevice->bus,
                pDriver->pPCIDevice->slot,
                pDriver->pPCIDevice->function);
+  /* Release any uncompleted TX buffers still attached to the ring */
+  for (uint32_t i = 0; i < pDriver->txBufferCount; ++i)
+  {
+    if (pDriver->pTXDescriptorMeta[i] != NULL)
+    {
+      NetManagerNotifyTXComplete(pDriver->pTXDescriptorMeta[i], false);
+      pDriver->pTXDescriptorMeta[i] = NULL;
+    }
+  }
 
   /* Free the TX buffer descriptor ring */
   retCode = MemoryKernelFree(pDriver->pTXDescriptorRing,
@@ -3363,23 +3401,23 @@ static void _InitializeControlFlow(S_E1000EDriver* pDriver)
   if (pDriver->flowControl != FLOW_CONTROL_NONE)
   {
     /* Set flow mac address (as per IEEE 802.3x) */
-    _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_FCAL), 0x00C28001);
-    _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_FCAH), 0x00000100);
+    _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_FCAL), 0x00C28001U);
+    _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_FCAH), 0x00000100U);
 
     /* Set the flow control timer (as per IEEE 802.3x) */
-    _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_FCT), 0x00008808);
-    _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_FCTTV), 0x0000FFFF);
+    _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_FCT), 0x00008808U);
+    _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_FCTTV), 0x0000FFFFU);
 
     /* Set the low and high watermarks for the flow control */
     regValue = _MMIORead32(E1000E_REG(pDriver->barAddress, E1000E_PBA));
     rxPBA = (regValue & E1000E_PBA_RX_MASK) >> E1000E_PBA_RX_SHIFT;
-    if (rxPBA == 0 || rxPBA == 0xFFFF)
+    if (rxPBA == 0 || rxPBA == 0xFFFFU)
     {
       rxPBA = E1000E_PBA_RX_DEFAULT;
     }
-    rxPBA *= 1024;
-    lowWatermark  = ((rxPBA * 50) / 100) & 0x0000FFF8;
-    highWatermark = ((rxPBA * 80) / 100) & 0x0000FFF8;
+    rxPBA *= 1024U;
+    lowWatermark  = ((rxPBA * 50) / 100) & 0x0000FFF8U;
+    highWatermark = ((rxPBA * 80) / 100) & 0x0000FFF8U;
 
     _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_FCRTH), highWatermark);
     _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_FCRTL),
@@ -3455,20 +3493,6 @@ static void _InitializeDeviceRX(S_E1000EDriver* pDriver)
     pRXDescRing[i].bufferAddress = physAddr;
     pRXDescRing[i].length = pDriver->bufferSize;
   }
-
-  /* Initialize the RX descriptor ring status */
-  physAddr = (uintptr_t)MemoryMgrGetPhysAddr((uintptr_t)pRXDescRing,
-                                             NULL,
-                                             NULL);
-  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDBAL0),
-               physAddr & 0xFFFFFFFF);
-  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDBAH0),
-               (physAddr >> 32) & 0xFFFFFFFF);
-  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDLEN0),
-               pDriver->rxBufferCount * sizeof(S_RXBufferDescriptor));
-  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDH0), 0);
-  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDT0),
-               pDriver->rxBufferCount - 1);
 
   /* Initialize the RX descriptor control register */
   configReg = _MMIORead32(E1000E_REG(pDriver->barAddress, E1000E_RXDCTL));
@@ -3554,11 +3578,27 @@ static void _InitializeDeviceRX(S_E1000EDriver* pDriver)
   /* Write configuration to the device */
   _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RCTL), configReg);
 
+  /* Initialize the RX descriptor ring status */
+  physAddr = (uintptr_t)MemoryMgrGetPhysAddr((uintptr_t)pRXDescRing,
+                                             NULL,
+                                             NULL);
+  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDBAL0),
+               physAddr & 0xFFFFFFFFU);
+  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDBAH0),
+               (physAddr >> 32) & 0xFFFFFFFFU);
+  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDLEN0),
+               pDriver->rxBufferCount * sizeof(S_RXBufferDescriptor));
+  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDH0), 0U);
+  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDT0),
+               pDriver->rxBufferCount - 1U);
+  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDH0 + 0x100U), 0);
+  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDT0 + 0x100U), 0);
+
   /* Initialize the interrupt throttle */
   _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDTR),
-                pDriver->rxIntDelay & 0x0000FFFF);
+                pDriver->rxIntDelay & 0x0000FFFFU);
   _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RADV),
-                pDriver->rxAbsIntDelay & 0x0000FFFF);
+                pDriver->rxAbsIntDelay & 0x0000FFFFU);
 
   KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
                MODULE_NAME,
@@ -3579,13 +3619,15 @@ static void _InitializeDeviceTX(S_E1000EDriver* pDriver)
       NULL,
       NULL);
   _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TDBAL),
-               physAddr & 0xFFFFFFFF);
+               physAddr & 0xFFFFFFFFU);
   _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TDBAH),
-               (physAddr >> 32) & 0xFFFFFFFF);
+               (physAddr >> 32) & 0xFFFFFFFFU);
   _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TDLEN),
                pDriver->txBufferCount * sizeof(S_TXBufferDescriptor));
-  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TDH0), 0);
-  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TDT0), 0);
+  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TDH0), 0U);
+  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TDT0), 0U);
+  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TDH0 + 0x100U), 0U);
+  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TDT0 + 0x100U), 0U);
 
   regValue = _MMIORead32(E1000E_REG(pDriver->barAddress, E1000E_TXDCTL));
   regValue &= ~(E1000E_TXDCTL_PTHRESH_MASK |
@@ -3605,9 +3647,9 @@ static void _InitializeDeviceTX(S_E1000EDriver* pDriver)
 
   /* Initialize the interrupt throttle */
   _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TIDV),
-                pDriver->txIntDelay & 0x0000FFFF);
+                pDriver->txIntDelay & 0x0000FFFFU);
   _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TADV),
-                pDriver->txAbsIntDelay & 0x0000FFFF);
+                pDriver->txAbsIntDelay & 0x0000FFFFU);
 
   KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
                MODULE_NAME,
@@ -3747,6 +3789,7 @@ static void _SetPhyForced(S_E1000EDriver* pDriver)
   uint32_t regValue;
   uint16_t phyValue;
   E_Return retCode;
+  uint64_t timeout;
 
   KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
                 MODULE_NAME,
@@ -3775,7 +3818,7 @@ static void _SetPhyForced(S_E1000EDriver* pDriver)
   regValue &= ~E1000E_CTRL_SPD_SEL;
   if (pDriver->linkSpeed == LINK_SPEED_10MBPS)
   {
-    phyValue = E1000E_PHY_CTRL_SPEED_10;
+    phyValue |= E1000E_PHY_CTRL_SPEED_10;
     regValue |= E1000E_CTRL_SPD_SEL_10;
   }
   else if (pDriver->linkSpeed == LINK_SPEED_100MBPS)
@@ -3814,9 +3857,15 @@ static void _SetPhyForced(S_E1000EDriver* pDriver)
     else
     {
       /* Wait for the PHY to be ready */
+      timeout = TimeGetUptime() + E1000E_PHY_INIT_TIMEOUT_NS;
       do
       {
         retCode = _ReadMDIO(pDriver, E1000E_PHY_CTRL, (uint16_t*)&regValue);
+        if (TimeGetUptime() > timeout)
+        {
+          break;
+        }
+        CPUPause();
       } while (retCode == NO_ERROR && (regValue & E1000E_PHY_CTRL_RESET) != 0);
       KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
                     MODULE_NAME,
@@ -3960,7 +4009,7 @@ static void _SetPhyAutoNeg(S_E1000EDriver* pDriver)
                   pDriver->pPCIDevice->function);
   }
 
-  regValue = 0;
+  regValue = 0U;
   retCode  = _ReadMDIO(pDriver, E1000E_PHY_CTRL, (uint16_t*)&regValue);
   if (retCode == NO_ERROR)
   {
@@ -4098,7 +4147,7 @@ static void _InitializePhy(S_E1000EDriver* pDriver)
       ipcnfg = _MMIORead32(E1000E_REG(pDriver->barAddress, E1000E_IPCNFG));
       ipcnfg &= ~(E1000E_IPCNFG_EEE_100M_AN | E1000E_IPCNFG_EEE_1G_AN);
       _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_IPCNFG), ipcnfg);
-      _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_EEER), 0);
+      _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_EEER), 0U);
 
       /* Disable EEE advertisement on Phy */
       if (_WriteMDIO(pDriver, E1000E_PHY_MMD_CTRL, 0x0007) == NO_ERROR)
@@ -4126,8 +4175,8 @@ static void _ConfigurePowerManagement(S_E1000EDriver* pDriver,
   if (kEnableActiveMode == true)
   {
     /* Clear any pending Wakeup Status flags (WUS) and disable WoL */
-    _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_WUFC), 0);
-    _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_WUS), 0xFFFFFFFF);
+    _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_WUFC), 0U);
+    _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_WUS), 0xFFFFFFFFU);
     regValue = _MMIORead32(E1000E_REG(pDriver->barAddress, E1000E_WUC));
     regValue &= ~(E1000E_WUC_PME_EN | E1000E_WUC_APME);
     regValue |= E1000E_WUC_PME_STATUS;
@@ -4205,7 +4254,7 @@ static void _SetupMulticastTable(S_E1000EDriver* pDriver)
   /* Clear the multicast table */
   for (i = 0; i < E1000E_MULTICAST_TABLE_SIZE; ++i)
   {
-    _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_MTA + i * 4), 0);
+    _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_MTA + i * 4U), 0U);
   }
 
   KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
@@ -4223,7 +4272,7 @@ static void _SetupVLAN(S_E1000EDriver* pDriver)
   /* Disable VLAN filtering  */
   for (i = 0; i < E1000E_VLAN_FILTER_TABLE_SIZE; ++i)
   {
-    _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_VFTA + (i * 4)), 0);
+    _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_VFTA + (i * 4U)), 0U);
   }
 
   KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
@@ -4347,14 +4396,15 @@ static E_Return _DevUplinkSafe(S_E1000EDriver* pDriver)
 
       /* Initialize the device's RXChecksum settings */
       regValue = _MMIORead32(E1000E_REG(pDriver->barAddress, E1000E_RXCSUM));
-      regValue &= E1000E_RXCSUM_CLEAR_MASK;
+      regValue &= ~(E1000E_RXCSUM_IPOFL | E1000E_RXCSUM_TUOFL | E1000E_RXCSUM_PCDD);
       if (pDriver->enableXSumRx == true)
       {
         regValue |= E1000E_RXCSUM_IPOFL  |
                     E1000E_RXCSUM_TUOFL  |
                     E1000E_RXCSUM_PCDD;
-        _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RXCSUM), regValue);
       }
+      _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RXCSUM), regValue);
+
       pDriver->txCtxValid = false;
 
       /* Initialize the device's control flow */
@@ -4381,13 +4431,13 @@ static E_Return _DevUplinkSafe(S_E1000EDriver* pDriver)
                                                 E1000E_STAT_UPDATE_INTERVAL_NS,
                                                 pDriver->handlerCore);
 
-      /* Enable all interrupts */
-      regValue = _MMIORead32(E1000E_REG(pDriver->barAddress, E1000E_ICR));
-      _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_IMS), intEnabled);
-
       /* Initialize the device's RX and TX */
       _InitializeDeviceRX(pDriver);
       _InitializeDeviceTX(pDriver);
+
+      /* Enable all interrupts */
+      regValue = _MMIORead32(E1000E_REG(pDriver->barAddress, E1000E_ICR));
+      _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_IMS), intEnabled);
 
       pDriver->rxDropUntilEOP = false;
       pDriver->isInitialized = true;
@@ -4424,9 +4474,8 @@ static E_Return _DevUplinkSafe(S_E1000EDriver* pDriver)
 
 static E_Return _DevDownlinkSafe(S_E1000EDriver* pDriver)
 {
-  E_Return     retCode;
-  uint32_t     regValue;
-  S_NetBuffer* pBuffer;
+  E_Return retCode;
+  uint32_t regValue;
 
   KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
                MODULE_NAME,
@@ -4455,27 +4504,29 @@ static E_Return _DevDownlinkSafe(S_E1000EDriver* pDriver)
     retCode = _WaitForTransactionCompletion(pDriver);
     if (retCode == NO_ERROR)
     {
-      /* Release the device's resources */
-      _ReleaseDeviceResources(pDriver);
-
       /* Shut down the device */
       _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_IMC), 0x01FFFFFF);
 
       /* Disable RX and TX */
-      _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RCTL), 0);
+      _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RCTL), 0U);
       _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TCTL),
                    E1000E_TCTL_PSP);
 
       /* Clear RX and TX descriptors */
-      _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDH0), 0);
-      _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDT0), 0);
-      _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDH0 + 0x100), 0);
-      _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDT0 + 0x100), 0);
-      _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TDH0), 0);
-      _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TDT0), 0);
+      _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDH0), 0U);
+      _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDT0), 0U);
+      _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDH0 + 0x100), 0U);
+      _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDT0 + 0x100U), 0U);
+      _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TDH0), 0U);
+      _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TDT0), 0U);
+      _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TDH0 + 0x100U), 0U);
+      _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TDT0 + 0x100U), 0U);
 
       /* Wait for the disable to take effect */
       SleepNs(E1000E_RESET_TIMEOUT_NS, NULL);
+
+      /* Release the device's resources */
+      _ReleaseDeviceResources(pDriver);
 
       /* Setup power management */
       _ConfigurePowerManagement(pDriver, false);
@@ -4504,11 +4555,6 @@ static E_Return _DevDownlinkSafe(S_E1000EDriver* pDriver)
                    pDriver->pPCIDevice->slot,
                    pDriver->pPCIDevice->function);
     }
-
-
-    /* Wake all waiting threads */
-    pBuffer = NetBufferAllocate(&pDriver->networkDevice, 10);
-    NetManagerNotifyTXComplete(pBuffer, false);
   }
   else
   {
@@ -4541,10 +4587,10 @@ static E_Return _WaitForTransactionCompletion(S_E1000EDriver* pDriver)
   SleepNs(E1000E_TRANSACTION_WAIT_NS, NULL);
 
   waitCount = 0;
-  while ((pDriver->rxOperationRunning == true ||
+  while ((pDriver->rxOperationRunning  > 0 ||
           pDriver->txOperationRunning > 0 ||
-          pDriver->txCompleteOperationRunning == true ||
-          pDriver->linkOperationRunning == true ||
+          pDriver->txCompleteOperationRunning > 0 ||
+          pDriver->linkOperationRunning > 0 ||
           pDriver->ioctlOperationRunning > 0) &&
           waitCount < E1000E_TRANSACTION_WAIT_COUNT)
   {
@@ -4637,8 +4683,8 @@ static ssize_t _TransmitPacket(struct S_NetworkDevice* pDevice,
       }
       else
       {
-        ipcss = 0;
-        ipcso = 0;
+        ipcss = 0U;
+        ipcso = 0U;
       }
       if ((kpBuffer->checksumFlags & NET_BUFFER_CHECKSUM_TX_UDP) != 0)
       {
@@ -4652,8 +4698,8 @@ static ssize_t _TransmitPacket(struct S_NetworkDevice* pDevice,
       }
       else
       {
-        tucss = 0;
-        tucso = 0;
+        tucss = 0U;
+        tucso = 0U;
       }
     }
     else
@@ -4680,14 +4726,14 @@ static ssize_t _TransmitPacket(struct S_NetworkDevice* pDevice,
     tailIdx = pDriver->txDescriptorIdx;
     if (tailIdx >= pDriver->txDescriptorCleanIdx)
     {
-      availableDescriptors = (pDriver->txBufferCount - 1) -
+      availableDescriptors = (pDriver->txBufferCount - 1U) -
                              (tailIdx - pDriver->txDescriptorCleanIdx);
     }
     else
     {
-      availableDescriptors = pDriver->txDescriptorCleanIdx - tailIdx - 1;
+      availableDescriptors = pDriver->txDescriptorCleanIdx - tailIdx - 1U;
     }
-    requiredPackets = (kpBuffer->length + E1000E_TX_BUFFER_SIZE - 1) /
+    requiredPackets = (kpBuffer->length + E1000E_TX_BUFFER_SIZE - 1U) /
                       E1000E_TX_BUFFER_SIZE;
     if (needNewCtx == true)
     {
@@ -4711,12 +4757,12 @@ static ssize_t _TransmitPacket(struct S_NetworkDevice* pDevice,
         tailIdx = pDriver->txDescriptorIdx;
         if (tailIdx >= pDriver->txDescriptorCleanIdx)
         {
-          availableDescriptors = (pDriver->txBufferCount - 1) -
+          availableDescriptors = (pDriver->txBufferCount - 1U) -
                                  (tailIdx - pDriver->txDescriptorCleanIdx);
         }
         else
         {
-          availableDescriptors = pDriver->txDescriptorCleanIdx - tailIdx - 1;
+          availableDescriptors = pDriver->txDescriptorCleanIdx - tailIdx - 1U;
         }
       }
     }
@@ -4726,7 +4772,8 @@ static ssize_t _TransmitPacket(struct S_NetworkDevice* pDevice,
       /* Force RS if this is the last packet of a burst OR ring space is 50% */
       forceRS = kIsLastOfBurst ||
                 ((availableDescriptors - requiredPackets) <=
-                 (pDriver->txBufferCount / 2));
+                 (pDriver->txBufferCount / 2)) ||
+                ((tailIdx % (E1000E_TX_CLEAN_BUDGET / 2U)) == 0U);
 
       /* Update the transmit descriptor tail */
       pDriver->txDescriptorIdx = (tailIdx + requiredPackets) %
@@ -4743,8 +4790,6 @@ static ssize_t _TransmitPacket(struct S_NetworkDevice* pDevice,
 
       /* Get the transmit ticket for this burst */
       transmitTicket = pDriver->txTicket++;
-
-      SpinlockRelease(&pDriver->txRingLock);
 
       /* Emit Context Descriptor if offload parameters changed */
       if (needNewCtx == true)
@@ -4830,32 +4875,37 @@ static ssize_t _TransmitPacket(struct S_NetworkDevice* pDevice,
         {
           pExtDesc = (S_TXExtDataDescriptor*)&pDriver->pTXDescriptorRing[tailIdx];
           pExtDesc->bufferAddress = physAddr;
-          pExtDesc->cmdAndLen     = ((uint32_t)packetSize & 0xFFFFF) |
+          pExtDesc->cmdAndLen     = ((uint32_t)packetSize & 0xFFFFFU) |
                                     (E1000E_TX_DTYP_DATA << 20) |
                                     ((E1000E_TX_CMD_DEXT | regValue) << 24);
-          pExtDesc->status        = 0;
+          pExtDesc->status        = 0U;
           pExtDesc->popts         = popts;
-          pExtDesc->special       = 0;
+          pExtDesc->special       = 0U;
         }
         else
         {
           pDriver->pTXDescriptorRing[tailIdx].bufferAddress = physAddr;
           pDriver->pTXDescriptorRing[tailIdx].length        = packetSize;
           pDriver->pTXDescriptorRing[tailIdx].cmd           = regValue;
-          pDriver->pTXDescriptorRing[tailIdx].status        = 0;
+          pDriver->pTXDescriptorRing[tailIdx].status        = 0U;
         }
 
         /* Update the transmit descriptor tail */
         tailIdx = (tailIdx + 1) % pDriver->txBufferCount;
       }
 
+      /* Publish updated descriptor index after all descriptors are written */
+      pDriver->txDescriptorIdx = tailIdx;
+      SpinlockRelease(&pDriver->txRingLock);
+
       /* Wait for the transmit service to complete */
-      while (pDriver->txService != transmitTicket)
+      while (AtomicLoad32(&pDriver->txService) != transmitTicket)
       {
         CPUPause();
       }
 
       /* Update the transmit descriptor tail */
+      CPUMemoryFenceRelease();
       _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TDT0), tailIdx);
 
       /* Increment the transmit service */
@@ -4913,58 +4963,60 @@ static ssize_t _IOControl(struct S_NetworkDevice* pDevice,
   {
     retCode = _DevDownlink(pDevice);
   }
-  else if (pDriver->isInitialized == true)
-  {
-    AtomicIncrement32(&pDriver->ioctlOperationRunning);
-
-    switch (kCommand)
-    {
-      case VFS_IOCTL_NET_GET_STATS:
-        retCode = _IOControlGetStats(pDriver, pArg);
-        break;
-      case VFS_IOCTL_NET_RESET_STATS:
-        retCode = _IOControlResetStats(pDriver);
-        break;
-      case VFS_IOCTL_NET_SET_MAC_ADDRESS:
-        retCode = _IOControlSetMACAddress(pDriver, pArg);
-        break;
-      case VFS_IOCTL_NET_GET_MAC_ADDRESS:
-        retCode = _IOControlGetMACAddress(pDriver, pArg);
-        break;
-      case VFS_IOCTL_NET_SET_LOOPBACK_MODE:
-        retCode = _IOControlSetLoopbackMode(pDriver, pArg);
-        break;
-      case VFS_IOCTL_NET_GET_LINK_STATUS:
-        retCode = _IOControlGetLinkStatus(pDriver, pArg);
-        break;
-      case VFS_IOCTL_NET_SET_AUTONEG:
-        retCode = _IOControlSetAutoNeg(pDriver);
-        break;
-      case VFS_IOCTL_NET_FORCE_SPD_DPX:
-        retCode = _IOControlForceSpeedDuplex(pDriver, pArg);
-        break;
-      default:
-        KERNEL_ERROR("E1000E device %04X:%04X:%04X ioctl command 0x%08X not "
-                    "supported\n",
-                    pDriver->pPCIDevice->bus,
-                    pDriver->pPCIDevice->slot,
-                    pDriver->pPCIDevice->function,
-                    kCommand);
-        retCode = -EINVAL;
-        break;
-    }
-
-    AtomicDecrement32(&pDriver->ioctlOperationRunning);
-  }
   else
   {
-    KERNEL_ERROR("E1000E device %04X:%04X:%04X ioctl requested on uninitialized"
-                 " device\n",
-                 pDriver->pPCIDevice->bus,
-                 pDriver->pPCIDevice->slot,
-                 pDriver->pPCIDevice->function);
-    retCode = -ENODEV;
+    AtomicIncrement32(&pDriver->ioctlOperationRunning);
+    if (pDriver->isInitialized == true)
+    {
+      switch (kCommand)
+      {
+        case VFS_IOCTL_NET_GET_STATS:
+          retCode = _IOControlGetStats(pDriver, pArg);
+          break;
+        case VFS_IOCTL_NET_RESET_STATS:
+          retCode = _IOControlResetStats(pDriver);
+          break;
+        case VFS_IOCTL_NET_SET_MAC_ADDRESS:
+          retCode = _IOControlSetMACAddress(pDriver, pArg);
+          break;
+        case VFS_IOCTL_NET_GET_MAC_ADDRESS:
+          retCode = _IOControlGetMACAddress(pDriver, pArg);
+          break;
+        case VFS_IOCTL_NET_SET_LOOPBACK_MODE:
+          retCode = _IOControlSetLoopbackMode(pDriver, pArg);
+          break;
+        case VFS_IOCTL_NET_GET_LINK_STATUS:
+          retCode = _IOControlGetLinkStatus(pDriver, pArg);
+          break;
+        case VFS_IOCTL_NET_SET_AUTONEG:
+          retCode = _IOControlSetAutoNeg(pDriver);
+          break;
+        case VFS_IOCTL_NET_FORCE_SPD_DPX:
+          retCode = _IOControlForceSpeedDuplex(pDriver, pArg);
+          break;
+        default:
+          KERNEL_ERROR("E1000E device %04X:%04X:%04X ioctl command 0x%08X not "
+                      "supported\n",
+                      pDriver->pPCIDevice->bus,
+                      pDriver->pPCIDevice->slot,
+                      pDriver->pPCIDevice->function,
+                      kCommand);
+          retCode = -EINVAL;
+          break;
+      }
+    }
+    else
+    {
+      KERNEL_ERROR("E1000E device %04X:%04X:%04X ioctl requested on uninitialized"
+                  " device\n",
+                  pDriver->pPCIDevice->bus,
+                  pDriver->pPCIDevice->slot,
+                  pDriver->pPCIDevice->function);
+      retCode = -ENODEV;
+    }
+    AtomicDecrement32(&pDriver->ioctlOperationRunning);
   }
+
 
   return retCode;
 }
@@ -4995,7 +5047,7 @@ static bool _E1000EInterruptHandler(void)
   SpinlockReleaseISR(&sDriverListLock);
 
 
-  if (pDriver != NULL)
+  if (pDriver != NULL && pDriver->isInitialized == true)
   {
     if (pDriver->useMSIXInterrupts == true)
     {
@@ -5037,8 +5089,24 @@ static void _HandleInterruptWorker(void* pDriverPtr)
   uint32_t        intRx;
   uint32_t        intTx;
   uint32_t        intOther;
+  uint32_t        intEnabled;
+  uint32_t        pendingICR;
 
   pDriver = (S_E1000EDriver *)pDriverPtr;
+
+  if (pDriver->isInitialized == false)
+  {
+    return;
+  }
+
+  if (pDriver->useMSIXInterrupts == true)
+  {
+    intEnabled = E1000E_ENABLED_INTERRUPTS_MSIX;
+  }
+  else
+  {
+    intEnabled = E1000E_ENABLED_INTERRUPTS_MSI;
+  }
 
   KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
                MODULE_NAME,
@@ -5048,13 +5116,13 @@ static void _HandleInterruptWorker(void* pDriverPtr)
                pDriver->pPCIDevice->function);
 
   /* Catch if status is 0, which means no interrupt is pending (spurious) */
-  icrStatus = AtomicExchange32(&pDriver->cachedICR, 0);
+  icrStatus = AtomicExchange32(&pDriver->cachedICR, 0U);
   if (icrStatus != 0)
   {
     if (pDriver->useMSIXInterrupts == true)
     {
-      intRx = E1000E_IMS_RXQ0 | E1000E_IMS_RXQ1;
-      intTx = E1000E_IMS_TXQ0 | E1000E_IMS_TXQ1;
+      intRx = E1000E_IMS_RXQ0;
+      intTx = E1000E_IMS_TXQ0;
       intOther = E1000E_IMS_OTH | E1000E_IMS_LSC;
     }
     else
@@ -5083,17 +5151,16 @@ static void _HandleInterruptWorker(void* pDriverPtr)
   }
 
   /* Re-enable the interrupt in the device */
-  if (pDriver->useMSIXInterrupts == true)
-  {
-    _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_IMS),
-                 E1000E_ENABLED_INTERRUPTS_MSIX);
-  }
-  else
-  {
-    _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_IMS),
-                 E1000E_ENABLED_INTERRUPTS_MSI);
-  }
+  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_IMS), intEnabled);
 
+  /* Read ICR to potentially handle new interrupts */
+  pendingICR = _MMIORead32(E1000E_REG(pDriver->barAddress, E1000E_ICR));
+  if ((pendingICR & intEnabled) != 0U)
+  {
+    _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_IMC), intEnabled);
+    AtomicOr32(&pDriver->cachedICR, pendingICR);
+    NetManagerSubmitTask(&pDriver->networkDevice);
+  }
 }
 
 static void _HandleLinkStatusChange(void* pDriverPtr)
@@ -5103,7 +5170,7 @@ static void _HandleLinkStatusChange(void* pDriverPtr)
 
   pDriver = (S_E1000EDriver *)pDriverPtr;
 
-  pDriver->linkOperationRunning = true;
+  AtomicIncrement32(&pDriver->linkOperationRunning);
 
   /* Read the link status */
   status = _MMIORead32(E1000E_REG(pDriver->barAddress, E1000E_STATUS));
@@ -5160,7 +5227,7 @@ static void _HandleLinkStatusChange(void* pDriverPtr)
                  pDriver->pPCIDevice->function);
   }
 
-  pDriver->linkOperationRunning = false;
+  AtomicDecrement32(&pDriver->linkOperationRunning);
 }
 
 static void _CompleteTransmit(S_E1000EDriver* pDriver, bool* pIsMoreToClean)
@@ -5174,7 +5241,7 @@ static void _CompleteTransmit(S_E1000EDriver* pDriver, bool* pIsMoreToClean)
   uint32_t                 freeCount;
   S_KernelThread*          pCurThread;
 
-  pDriver->txCompleteOperationRunning = true;
+  AtomicIncrement32(&pDriver->txCompleteOperationRunning);
 
   KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
               MODULE_NAME,
@@ -5239,6 +5306,7 @@ static void _CompleteTransmit(S_E1000EDriver* pDriver, bool* pIsMoreToClean)
                         pDriver->pTXDescriptorMeta[cleanIdx],
                         pDriver->pTXDescriptorMeta[cleanIdx]->length);
             freeBuffers[freeCount] = pDriver->pTXDescriptorMeta[cleanIdx];
+            pDriver->pTXDescriptorMeta[cleanIdx] = NULL;
             ++freeCount;
           }
 
@@ -5295,7 +5363,7 @@ static void _CompleteTransmit(S_E1000EDriver* pDriver, bool* pIsMoreToClean)
                        pDriver->txDescriptorIdx);
   }
 
-  pDriver->txCompleteOperationRunning = false;
+  AtomicDecrement32(&pDriver->txCompleteOperationRunning);
 }
 
 static void _HandleReceivedPacket(S_E1000EDriver* pDriver)
@@ -5319,7 +5387,7 @@ static void _HandleReceivedPacket(S_E1000EDriver* pDriver)
   pRXDescRing = pDriver->pRXDescriptorRing;
   pFragmentList = pDriver->pRXFragmentList;
 
-  pDriver->rxOperationRunning = true;
+  AtomicIncrement32(&pDriver->rxOperationRunning);
 
   do
   {
@@ -5357,10 +5425,10 @@ static void _HandleReceivedPacket(S_E1000EDriver* pDriver)
         /* Drop the packet and recycle it directly */
         ++pDriver->stats.rxDropped;
         pRXDescRing[pktIdx].length   = pDriver->bufferSize;
-        pRXDescRing[pktIdx].status   = 0;
-        pRXDescRing[pktIdx].checksum = 0;
-        pRXDescRing[pktIdx].errors   = 0;
-        pktIdx = (pktIdx + 1) % pDriver->rxBufferCount;
+        pRXDescRing[pktIdx].status   = 0U;
+        pRXDescRing[pktIdx].checksum = 0U;
+        pRXDescRing[pktIdx].errors   = 0U;
+        pktIdx = (pktIdx + 1U) % pDriver->rxBufferCount;
         ++pollBudget;
 
         continue;
@@ -5399,10 +5467,10 @@ static void _HandleReceivedPacket(S_E1000EDriver* pDriver)
           /* Drop the packet and recycle it directly */
           ++pDriver->stats.rxDropped;
           pRXDescRing[pktIdx].length   = pDriver->bufferSize;
-          pRXDescRing[pktIdx].status   = 0;
-          pRXDescRing[pktIdx].checksum = 0;
-          pRXDescRing[pktIdx].errors   = 0;
-          pktIdx = (pktIdx + 1) % pDriver->rxBufferCount;
+          pRXDescRing[pktIdx].status   = 0U;
+          pRXDescRing[pktIdx].checksum = 0U;
+          pRXDescRing[pktIdx].errors   = 0U;
+          pktIdx = (pktIdx + 1U) % pDriver->rxBufferCount;
           ++pollBudget;
 
           continue;
@@ -5424,8 +5492,8 @@ static void _HandleReceivedPacket(S_E1000EDriver* pDriver)
           pFragmentList->pFragments[0].buffer.virtAddr = virtAddr;
           pFragmentList->pFragments[0].buffer.physAddr = physAddr;
           pFragmentList->pFragments[0].size = pktSize;
-          pFragmentList->pFragments[0].checksumFlags = 0;
-          pFragmentList->fragmentCount = 1;
+          pFragmentList->pFragments[0].checksumFlags = 0U;
+          pFragmentList->fragmentCount = 1U;
 
           pDriver->pRXFragmentList = pFragmentList;
         }
@@ -5444,7 +5512,7 @@ static void _HandleReceivedPacket(S_E1000EDriver* pDriver)
         pFragmentList->pFragments[fragmentIdx].buffer.virtAddr = virtAddr;
         pFragmentList->pFragments[fragmentIdx].buffer.physAddr = physAddr;
         pFragmentList->pFragments[fragmentIdx].size = pktSize;
-        pFragmentList->pFragments[fragmentIdx].checksumFlags = 0;
+        pFragmentList->pFragments[fragmentIdx].checksumFlags = 0U;
         ++pFragmentList->fragmentCount;
       }
 
@@ -5469,15 +5537,22 @@ static void _HandleReceivedPacket(S_E1000EDriver* pDriver)
                                           &packetBuffer);
 
         /* Check if the packet is complete */
-        if ((pRXDescRing[pktIdx].status & E1000E_RXD_STAT_EOP) ==
-             E1000E_RXD_STAT_EOP ||
-            pFragmentList->fragmentCount >= NET_MGR_MAX_FRAGMENT_COUNT)
+        if ((pRXDescRing[pktIdx].status & E1000E_RXD_STAT_EOP) == E1000E_RXD_STAT_EOP)
         {
           /* Process the complete packet */
           NetManagerProcessReceivedPacket(pFragmentList,
                                           &pDriver->networkDevice);
           pDriver->pRXFragmentList = NULL;
           pFragmentList = NULL;
+        }
+        else if (pFragmentList->fragmentCount >= NET_MGR_MAX_FRAGMENT_COUNT)
+        {
+          /* Oversized fragmented frame: drop fragment list and drain until EOP */
+          NetManagerFreeFragmentList(pFragmentList, &pDriver->networkDevice);
+          pDriver->pRXFragmentList = NULL;
+          pFragmentList = NULL;
+          pDriver->rxDropUntilEOP = true;
+          ++pDriver->stats.rxDropped;
         }
       }
       else
@@ -5493,55 +5568,58 @@ static void _HandleReceivedPacket(S_E1000EDriver* pDriver)
         pDriver->pRXDescriptorAddresses[pktIdx].physAddr =
             packetBuffer.physAddr;
         pRXDescRing[pktIdx].bufferAddress = packetBuffer.physAddr;
-        pRXDescRing[pktIdx].length = pDriver->bufferSize;
-        pRXDescRing[pktIdx].status = 0;
-        pRXDescRing[pktIdx].checksum = 0;
-        pRXDescRing[pktIdx].errors = 0;
+        pRXDescRing[pktIdx].length   = pDriver->bufferSize;
+        pRXDescRing[pktIdx].status   = 0U;
+        pRXDescRing[pktIdx].checksum = 0U;
+        pRXDescRing[pktIdx].errors   = 0U;
       }
       else
       {
         if (pDriver->pRXFragmentList != NULL)
         {
           /* Drop the fragment list */
-          NetManagerProcessReceivedPacket(pDriver->pRXFragmentList,
-                                          &pDriver->networkDevice);
+          NetManagerFreeFragmentList(pDriver->pRXFragmentList,
+                                     &pDriver->networkDevice);
           pDriver->pRXFragmentList = NULL;
           pFragmentList = NULL;
+        }
+        if ((rxStatus & E1000E_RXD_STAT_EOP) == 0)
+        {
+          pDriver->rxDropUntilEOP = true;
         }
 
         /* Backpressure: drop the packet */
         ++pDriver->stats.rxDropped;
-        pRXDescRing[pktIdx].length = pDriver->bufferSize;
-        pRXDescRing[pktIdx].status = 0;
-        pRXDescRing[pktIdx].checksum = 0;
-        pRXDescRing[pktIdx].errors = 0;
-        // KERNEL_ERROR("E1000E device %04X:%04X:%04X no free buffer available,"
-        //             " dropping packet\n",
-        //             pDriver->pPCIDevice->bus,
-        //             pDriver->pPCIDevice->slot,
-        //             pDriver->pPCIDevice->function);
+        pRXDescRing[pktIdx].length   = pDriver->bufferSize;
+        pRXDescRing[pktIdx].status   = 0U;
+        pRXDescRing[pktIdx].checksum = 0U;
+        pRXDescRing[pktIdx].errors   = 0U;
+
+        pktIdx = (pktIdx + 1U) % pDriver->rxBufferCount;
+        ++pollBudget;
+        continue;
       }
 
       /* Move to the next descriptor */
-      pktIdx = (pktIdx + 1) % pDriver->rxBufferCount;
+      pktIdx = (pktIdx + 1U) % pDriver->rxBufferCount;
       ++pollBudget;
     }
 
     /* Update the tail index */
     if (pktIdx == 0)
     {
-      tail = pDriver->rxBufferCount - 1;
+      tail = pDriver->rxBufferCount - 1U;
     }
     else
     {
-      tail = pktIdx - 1;
+      tail = pktIdx - 1U;
     }
 
     /* Update the receive descriptor index */
     pDriver->rxDescriptorIdx = pktIdx;
     if (pollBudget == E1000E_POLL_MAX_BUDGET)
     {
-      _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDT0), tail & 0xFFFF);
+      _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDT0), tail & 0xFFFFU);
       /* We still have packets to read, simply yield */
       pCurThread = GetCurrentThread();
       CPUSaveContextAndSchedule(pCurThread->pVCpu);
@@ -5556,16 +5634,16 @@ static void _HandleReceivedPacket(S_E1000EDriver* pDriver)
                pDriver->pPCIDevice->function,
                tail);
 
-  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDT0), tail & 0xFFFF);
+  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDT0), tail & 0xFFFFU);
 
-  pDriver->rxOperationRunning = false;
+  AtomicDecrement32(&pDriver->rxOperationRunning);
 }
 
 static void _UpdateStatistics(void* pDriver)
 {
-  uint32_t       regLow;
-  uint32_t       regHigh;
-  uintptr_t      bar;
+  uint32_t        regLow;
+  uint32_t        regHigh;
+  uintptr_t       bar;
   S_E1000EDriver* pDev;
 
   pDev = (S_E1000EDriver*)pDriver;
@@ -5604,7 +5682,7 @@ static void _UpdateStatistics(void* pDriver)
   pDev->stats.txAbortedErrors   += _MMIORead32(E1000E_REG(bar, E1000E_ECOL));
   pDev->stats.txCarrierErrors   += _MMIORead32(E1000E_REG(bar, E1000E_TNCRS));
   pDev->stats.txFifoErrors      += _MMIORead32(E1000E_REG(bar, E1000E_LATECOL));
-  pDev->stats.txWindowErrors    += pDev->stats.txFifoErrors;
+  pDev->stats.txWindowErrors    = pDev->stats.txFifoErrors;
   pDev->stats.txErrors = pDev->stats.txAbortedErrors +
                             pDev->stats.txCarrierErrors +
                             pDev->stats.txFifoErrors;
@@ -5629,15 +5707,22 @@ static void _UpdateStatistics(void* pDriver)
 
 static ssize_t _IOControlGetStats(S_E1000EDriver* pDriver, void* pArg)
 {
-  ssize_t  retCode;
+  ssize_t         retCode;
+  uint32_t        mapFlags;
+  S_KernelThread* pCurThread;
+
+  pCurThread = GetCurrentThread();
+  mapFlags = MEMMGR_MAP_KERNEL | MEMMGR_MAP_RW;
+  if (pCurThread->type == THREAD_TYPE_USER)
+  {
+    mapFlags |= MEMMGR_MAP_USER;
+  }
 
   /* Validate parameters */
   if (pArg != NULL &&
-      MemoryStringIsMapped(pArg,
-                           sizeof(S_NetworkStatistics),
-                           MEMMGR_MAP_USER |
-                           MEMMGR_MAP_KERNEL |
-                           MEMMGR_MAP_RW) == true)
+      MemoryIsMappedWithFlags(pArg,
+                              sizeof(S_NetworkStatistics),
+                              mapFlags) == true)
   {
     _UpdateStatistics(pDriver);
 
@@ -5666,7 +5751,7 @@ static ssize_t _IOControlResetStats(S_E1000EDriver* pDriver)
 {
   SpinlockAcquire(&pDriver->statsLock);
 
-  memset(&pDriver->stats, 0, sizeof(S_NetworkStatistics));
+  memset(&pDriver->stats, 0U, sizeof(S_NetworkStatistics));
 
   SpinlockRelease(&pDriver->statsLock);
 
@@ -5675,20 +5760,27 @@ static ssize_t _IOControlResetStats(S_E1000EDriver* pDriver)
 
 static ssize_t _IOControlSetMACAddress(S_E1000EDriver* pDriver, void* pArg)
 {
-  ssize_t  retCode;
-  uint64_t macAddress;
-  E_Return internalErr;
+  ssize_t         retCode;
+  uint64_t        macAddress;
+  E_Return        internalErr;
+  uint32_t        mapFlags;
+  S_KernelThread* pCurThread;
+
+  pCurThread = GetCurrentThread();
+  mapFlags = MEMMGR_MAP_KERNEL | MEMMGR_MAP_RW;
+  if (pCurThread->type == THREAD_TYPE_USER)
+  {
+    mapFlags |= MEMMGR_MAP_USER;
+  }
 
   /* Validate parameters */
   if (pArg != NULL &&
-      MemoryStringIsMapped(pArg,
-                           sizeof(uint64_t),
-                           MEMMGR_MAP_USER |
-                           MEMMGR_MAP_KERNEL |
-                           MEMMGR_MAP_RW) == true)
+      MemoryIsMappedWithFlags(pArg,
+                              sizeof(uint64_t),
+                              mapFlags) == true)
   {
     /* Validate the MAC address */
-    macAddress = (*(uint64_t*)pArg) & 0x0000FFFFFFFFFFFF;
+    macAddress = (*(uint64_t*)pArg) & 0x0000FFFFFFFFFFFFULL;
     if ((macAddress & 0x1ULL) != 0)
     {
       KERNEL_ERROR("E1000E device %04X:%04X:%04X ioctl set MAC address called"
@@ -5698,7 +5790,7 @@ static ssize_t _IOControlSetMACAddress(S_E1000EDriver* pDriver, void* pArg)
                    pDriver->pPCIDevice->function);
       retCode = -EINVAL;
     }
-    else if (macAddress == 0 || macAddress == 0x0000FFFFFFFFFFFF)
+    else if (macAddress == 0 || macAddress == 0x0000FFFFFFFFFFFFULL)
     {
       KERNEL_ERROR("E1000E device %04X:%04X:%04X ioctl set MAC address called"
                    " with invalid MAC address\n",
@@ -5717,12 +5809,12 @@ static ssize_t _IOControlSetMACAddress(S_E1000EDriver* pDriver, void* pArg)
                   pDriver->pPCIDevice->bus,
                   pDriver->pPCIDevice->slot,
                   pDriver->pPCIDevice->function,
-                  (uint8_t)(macAddress & 0xFF),
-                  (uint8_t)((macAddress >> 8) & 0xFF),
-                  (uint8_t)((macAddress >> 16) & 0xFF),
-                  (uint8_t)((macAddress >> 24) & 0xFF),
-                  (uint8_t)((macAddress >> 32) & 0xFF),
-                  (uint8_t)((macAddress >> 40) & 0xFF));
+                  (uint8_t)(macAddress & 0xFFU),
+                  (uint8_t)((macAddress >> 8) & 0xFFU),
+                  (uint8_t)((macAddress >> 16) & 0xFFU),
+                  (uint8_t)((macAddress >> 24) & 0xFFU),
+                  (uint8_t)((macAddress >> 32) & 0xFFU),
+                  (uint8_t)((macAddress >> 40) & 0xFFU));
 
       internalErr = KernelMutexLock(&pDriver->configLock);
       E1000E_ASSERT(internalErr == NO_ERROR,
@@ -5752,17 +5844,23 @@ static ssize_t _IOControlSetMACAddress(S_E1000EDriver* pDriver, void* pArg)
 
 static ssize_t _IOControlGetMACAddress(S_E1000EDriver* pDriver, void* pArg)
 {
-  ssize_t   retCode;
-  uint64_t* pMACAddress;
-  E_Return  internalErr;
+  ssize_t         retCode;
+  uint64_t*       pMACAddress;
+  E_Return        internalErr;
+  uint32_t        mapFlags;
+  S_KernelThread* pCurThread;
+
+  pCurThread = GetCurrentThread();
+  mapFlags = MEMMGR_MAP_KERNEL | MEMMGR_MAP_RW;
+  if (pCurThread->type == THREAD_TYPE_USER)
+  {
+    mapFlags |= MEMMGR_MAP_USER;
+  }
+
 
   /* Validate parameters */
   if (pArg != NULL &&
-      MemoryStringIsMapped(pArg,
-                           sizeof(uint64_t),
-                           MEMMGR_MAP_USER |
-                           MEMMGR_MAP_KERNEL |
-                           MEMMGR_MAP_RW) == true)
+      MemoryIsMappedWithFlags(pArg, sizeof(uint64_t), mapFlags) == true)
   {
     internalErr = KernelMutexLock(&pDriver->configLock);
     E1000E_ASSERT(internalErr == NO_ERROR,
@@ -5771,7 +5869,7 @@ static ssize_t _IOControlGetMACAddress(S_E1000EDriver* pDriver, void* pArg)
 
 
     pMACAddress  = (uint64_t*)pArg;
-    *pMACAddress = pDriver->networkDevice.macAddress & 0x0000FFFFFFFFFFFF;
+    *pMACAddress = pDriver->networkDevice.macAddress & 0x0000FFFFFFFFFFFFULL;
 
     internalErr = KernelMutexUnlock(&pDriver->configLock);
     E1000E_ASSERT(internalErr == NO_ERROR,
@@ -5791,17 +5889,24 @@ static ssize_t _IOControlGetMACAddress(S_E1000EDriver* pDriver, void* pArg)
 
 static ssize_t _IOControlSetLoopbackMode(S_E1000EDriver* pDriver, void* pArg)
 {
-  ssize_t  retCode;
-  E_Return internalErr;
-  bool     isLoopbackEnabled;
+  ssize_t         retCode;
+  E_Return        internalErr;
+  bool            isLoopbackEnabled;
+  uint32_t        mapFlags;
+  S_KernelThread* pCurThread;
+
+  pCurThread = GetCurrentThread();
+  mapFlags = MEMMGR_MAP_KERNEL | MEMMGR_MAP_RW;
+  if (pCurThread->type == THREAD_TYPE_USER)
+  {
+    mapFlags |= MEMMGR_MAP_USER;
+  }
 
   /* Validate parameters */
   if (pArg != NULL &&
-      MemoryStringIsMapped(pArg,
-                           sizeof(bool),
-                           MEMMGR_MAP_USER |
-                           MEMMGR_MAP_KERNEL |
-                           MEMMGR_MAP_RO) == true)
+      MemoryIsMappedWithFlags(pArg,
+                              sizeof(bool),
+                              mapFlags) == true)
   {
     isLoopbackEnabled = *(bool*)pArg;
     KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
@@ -5854,15 +5959,22 @@ static ssize_t _IOControlSetLoopbackMode(S_E1000EDriver* pDriver, void* pArg)
 
 static ssize_t _IOControlGetLinkStatus(S_E1000EDriver* pDriver, void* pArg)
 {
-  ssize_t retCode;
+  ssize_t         retCode;
+  uint32_t        mapFlags;
+  S_KernelThread* pCurThread;
+
+  pCurThread = GetCurrentThread();
+  mapFlags = MEMMGR_MAP_KERNEL | MEMMGR_MAP_RW;
+  if (pCurThread->type == THREAD_TYPE_USER)
+  {
+    mapFlags |= MEMMGR_MAP_USER;
+  }
 
   /* Validate parameters */
   if (pArg != NULL &&
-      MemoryStringIsMapped(pArg,
-                           sizeof(bool),
-                           MEMMGR_MAP_USER |
-                           MEMMGR_MAP_KERNEL |
-                           MEMMGR_MAP_RW) == true)
+      MemoryIsMappedWithFlags(pArg,
+                              sizeof(bool),
+                              mapFlags) == true)
   {
     if (pDriver->isInitialized == true)
     {
@@ -5943,14 +6055,21 @@ static ssize_t _IOControlForceSpeedDuplex(S_E1000EDriver* pDriver, void* pArg)
   S_NetworkLinkConfig* pConfig;
   bool                 valid;
   E_Return             internalErr;
+  uint32_t             mapFlags;
+  S_KernelThread*      pCurThread;
+
+  pCurThread = GetCurrentThread();
+  mapFlags = MEMMGR_MAP_KERNEL | MEMMGR_MAP_RW;
+  if (pCurThread->type == THREAD_TYPE_USER)
+  {
+    mapFlags |= MEMMGR_MAP_USER;
+  }
 
   /* Validate parameters */
   if (pArg != NULL &&
-      MemoryStringIsMapped(pArg,
-                           sizeof(S_NetworkLinkConfig),
-                           MEMMGR_MAP_USER |
-                           MEMMGR_MAP_KERNEL |
-                           MEMMGR_MAP_RW) == true)
+      MemoryIsMappedWithFlags(pArg,
+                              sizeof(S_NetworkLinkConfig),
+                              mapFlags) == true)
   {
 
     /* Gather parameters */
@@ -6057,7 +6176,7 @@ static uint32_t _ReclaimTXDescriptorsLocked(S_E1000EDriver* pDriver,
       {
         lastDoneIdx = scanIdx;
       }
-      scanIdx = (scanIdx + 1) % pDriver->txBufferCount;
+      scanIdx = (scanIdx + 1U) % pDriver->txBufferCount;
     }
 
     /* Everything up through lastDoneIdx is transmitted in FIFO order */
@@ -6066,7 +6185,7 @@ static uint32_t _ReclaimTXDescriptorsLocked(S_E1000EDriver* pDriver,
       while (freeCount < kMaxBuffers)
       {
         finishedIdx = cleanIdx;
-        pDriver->pTXDescriptorRing[cleanIdx].status = 0;
+        pDriver->pTXDescriptorRing[cleanIdx].status = 0U;
 
         if (pDriver->pTXDescriptorMeta[cleanIdx] != NULL)
         {
@@ -6075,7 +6194,7 @@ static uint32_t _ReclaimTXDescriptorsLocked(S_E1000EDriver* pDriver,
           ++freeCount;
         }
 
-        cleanIdx = (cleanIdx + 1) % pDriver->txBufferCount;
+        cleanIdx = (cleanIdx + 1U) % pDriver->txBufferCount;
 
         if (finishedIdx == lastDoneIdx)
         {

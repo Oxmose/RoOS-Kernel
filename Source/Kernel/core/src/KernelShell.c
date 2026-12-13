@@ -608,7 +608,7 @@ static void _ShellNetTX(const char* args)
   startTime = TimeGetUptime();
   for (uint32_t i = 0; i < 10000; ++i)
   {
-    if (i % 100 == 0)
+    if (i % 200 == 0)
     {
       KPrintf("%d%%\n", i / 100);
     }

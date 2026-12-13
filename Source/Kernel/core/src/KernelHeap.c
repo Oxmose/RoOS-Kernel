@@ -480,10 +480,12 @@ static void* _KMalloc(const size_t kSize, S_ProcessHeap* pHeap)
   size_t    len;
   void*     allocated;
   size_t    alignLeft;
+  uint32_t  intState;
 
   if (kSize != 0)
   {
-    SpinlockAcquire(&pHeap->lock);
+    KERNEL_ENTER_CRITICAL_LOCAL(intState);
+    SpinlockAcquireISR(&pHeap->lock);
 
     /* Ensure to stay aligned */
     alignLeft = (HEADER_SIZE + kSize) & (ALIGN - 1);
@@ -510,6 +512,7 @@ static void* _KMalloc(const size_t kSize, S_ProcessHeap* pHeap)
         ++n;
         if (n >= NUM_SIZES)
         {
+          while (1) {};
           allocated = NULL;
           break;
         }
@@ -548,10 +551,12 @@ static void* _KMalloc(const size_t kSize, S_ProcessHeap* pHeap)
     }
     else
     {
+      while (1) {};
       allocated = NULL;
     }
 
-    SpinlockRelease(&pHeap->lock);
+    SpinlockReleaseISR(&pHeap->lock);
+    KERNEL_EXIT_CRITICAL_LOCAL(intState);
   }
   else
   {
@@ -565,12 +570,14 @@ static void* _KMallocNoFree(const size_t kSize)
 {
   void*     allocated;
   uintptr_t allocAlign;
+  uint32_t  intState;
 
   allocated = NULL;
 
   if (kSize != 0)
   {
-    SpinlockAcquire(&sLock);
+    KERNEL_ENTER_CRITICAL_LOCAL(intState);
+    SpinlockAcquireISR(&sLock);
 
     allocAlign = (sNonFreeHeapHead + (ALIGN - 1)) & ~((uintptr_t)ALIGN - 1);
     if (allocAlign + kSize <= sNonFreeHeapEnd)
@@ -579,7 +586,8 @@ static void* _KMallocNoFree(const size_t kSize)
       sNonFreeHeapHead = kSize + allocAlign;
     }
 
-    SpinlockRelease(&sLock);
+    SpinlockReleaseISR(&sLock);
+    KERNEL_EXIT_CRITICAL_LOCAL(intState);
   }
 
   return allocated;
@@ -587,9 +595,10 @@ static void* _KMallocNoFree(const size_t kSize)
 
 void _KFree(void* ptr, S_ProcessHeap* pHeap)
 {
-  S_Chunk* pChunk;
-  S_Chunk* pNext;
-  S_Chunk* pPrev;
+  S_Chunk*  pChunk;
+  S_Chunk*  pNext;
+  S_Chunk*  pPrev;
+  uint32_t  intState;
 
   KHEAP_ASSERT(
     pHeap->baseAddress <= (uintptr_t)ptr && pHeap->endAddress > (uintptr_t)ptr,
@@ -598,7 +607,8 @@ void _KFree(void* ptr, S_ProcessHeap* pHeap)
     pHeap != &sKernelHeap);
 
 
-  SpinlockAcquire(&pHeap->lock);
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  SpinlockAcquireISR(&pHeap->lock);
 
   pChunk = (S_Chunk*)((int8_t*)ptr - HEADER_SIZE);
 
@@ -632,7 +642,8 @@ void _KFree(void* ptr, S_ProcessHeap* pHeap)
     _PushFree(pChunk, pHeap);
   }
 
-  SpinlockRelease(&pHeap->lock);
+  SpinlockReleaseISR(&pHeap->lock);
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
 }
 
 

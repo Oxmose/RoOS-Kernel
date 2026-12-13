@@ -30,7 +30,7 @@
  * CONSTANTS
  ******************************************************************************/
 /* TODO: Move */
-#define SOC_MAX_CPU_COUNT 64
+#define SOC_MAX_CPU_COUNT 32
 #define THREAD_NAME_MAX_LENGTH 32
 /** @brief Defines the table size for a CPU bitmask. */
 #define CPU_MASK_TABLE_SIZE \

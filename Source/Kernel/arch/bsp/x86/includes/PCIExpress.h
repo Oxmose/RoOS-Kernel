@@ -208,6 +208,8 @@ typedef struct S_PCIDevice
   bool isMSIEnabled;
   /** @brief Indicates if MSIX is enabled for the device. */
   bool isMSIXEnabled;
+  /** @brief Number of currently enabled MSI-X vectors on this device. */
+  uint16_t msixActiveVectors;
   /** @brief The bus number of the device. */
   uint8_t bus;
   /** @brief The slot number of the device. */

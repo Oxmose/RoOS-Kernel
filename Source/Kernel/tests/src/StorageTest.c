@@ -17,6 +17,7 @@
 #include <KernelHeap.h>
 #include <Scheduler.h>
 #include <VirtualFS.h>
+#include <KernelOutput.h>
 
 #include <TestFramework.h>
 
@@ -249,7 +250,8 @@ static void* _StorageConcurrentRead(void* pArgs)
                                sStorageThreadBuffers[pContext->index],
                                STORAGE_TEST_TRANSFER_SIZE);
   VFSClose(fd);
-  (void)GetCurrentThread();
+  SleepNs(1000000000, NULL);
+
   return NULL;
 }
 
@@ -389,8 +391,19 @@ static void _TestStorageConcurrencySMP(void)
                                  STORAGE_TEST_TRANSFER_SIZE),
                           TEST_STORAGE_ENABLED);
   }
+  for (i = 1; i < createdCount; ++i)
+  {
+    for (uint32_t j = 0; j < STORAGE_TEST_TRANSFER_SIZE; ++j)
+    {
+      if (sStorageThreadBuffers[0][j] != sStorageThreadBuffers[i][j])
+      {
+        KPrintf("Mismatch at thread %d, byte %d: 0x%02X != 0x%02X\n",
+                i, j, sStorageThreadBuffers[0][j],
+                sStorageThreadBuffers[i][j]);
+      }
+    }
+  }
 }
-
 
 static void* StorageTestEntry(void* args)
 {

@@ -921,7 +921,7 @@ static void* _NetManagerTestRoutine(void* pArg)
   }
   if (periodicSemaphoreInitialized)
   {
-    error = KernelSemaphoreDestroy(&periodicSemaphore, INFINITE_TIME_VALUE);
+    error = KernelSemaphoreDestroy(&periodicSemaphore);
     TEST_POINT_ASSERT_RCODE(TEST_NETMANAGER_PERIODIC_SEMAPHORE_DESTROY_ID,
                             error == NO_ERROR,
                             NO_ERROR,

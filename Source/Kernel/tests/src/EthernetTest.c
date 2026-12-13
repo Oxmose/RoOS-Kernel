@@ -7,6 +7,7 @@
 #include <KernelError.h>
 #include <KernelSemaphore.h>
 #include <Scheduler.h>
+#include <TimerManager.h>
 #include <TestFramework.h>
 
 #define ETHERNET_TEST_THREADS 4U

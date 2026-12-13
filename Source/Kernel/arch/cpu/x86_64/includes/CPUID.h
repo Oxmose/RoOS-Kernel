@@ -818,6 +818,26 @@ size_t CPUIDGetFlagsString(char*                 pBuffer,
  */
 const S_CPUFlagsInfo* CPUIDGetFlags(void);
 
+/**
+ * @brief Performs a CPUID instruction.
+ *
+ * @details Performs a CPUID instruction with the specified leaf and subleaf.
+ * The results are stored in the provided output parameters.
+ *
+ * @param[in] kLeaf The CPUID leaf to read.
+ * @param[in] kSubleaf The CPUID subleaf to read.
+ * @param[out] pEax The value of the EAX register.
+ * @param[out] pEbx The value of the EBX register.
+ * @param[out] pEcx The value of the ECX register.
+ * @param[out] pEdx The value of the EDX register.
+ */
+void CPUID(const uint32_t kLeaf,
+           const uint32_t kSubleaf,
+           uint32_t*      pEax,
+           uint32_t*      pEbx,
+           uint32_t*      pEcx,
+           uint32_t*      pEdx);
+
 #endif /* #ifndef __X8664_CPUID_H_ */
 
 /************************************ EOF *************************************/

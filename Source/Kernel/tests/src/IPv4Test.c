@@ -9,6 +9,7 @@
 #include <KernelSemaphore.h>
 #include <Scheduler.h>
 #include <TestFramework.h>
+#include <TimerManager.h>
 
 #define IPV4_TEST_THREADS 4U
 #define IPV4_TEST_ITERATIONS 96U

@@ -1846,9 +1846,9 @@ void* SyscallVFSOpen(void* pParam0,
 
   kpPath = pParam0;
 
-  if (MemoryStringIsMapped(kpPath,
-                           VFS_PATH_MAX_LENGTH,
-                           MEMMGR_MAP_USER | MEMMGR_MAP_RO) == true)
+  if (MemoryIsMappedWithFlags(kpPath,
+                              VFS_PATH_MAX_LENGTH,
+                              MEMMGR_MAP_USER | MEMMGR_MAP_RO) == true)
   {
     flags  = (int32_t)(uintptr_t)pParam1;
     mode   = (int32_t)(uintptr_t)pParam2;

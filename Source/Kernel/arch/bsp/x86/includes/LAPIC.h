@@ -84,7 +84,7 @@ uintptr_t LAPICGetBaseAddress(void);
  *
  * @return The LAPIC identifier is returned.
  */
-uint8_t LAPICGetLAPICId(void);
+uint32_t LAPICGetLAPICId(void);
 
 /**
  * @brief Enables a CPU given its LAPIC id.
@@ -94,7 +94,7 @@ uint8_t LAPICGetLAPICId(void);
  *
  * @param[in] kLAPICId The LAPIC identifier for the CPU to start.
  */
-void LAPICStartCpu(const uint8_t kLAPICId);
+void LAPICStartCpu(const uint32_t kLAPICId);
 
 /**
  * @brief Sends an IPI to a CPU given its LAPIC id.
@@ -104,7 +104,7 @@ void LAPICStartCpu(const uint8_t kLAPICId);
  * @param[in] kLAPICId The LAPIC identifier IPI destination.
  * @param[in] kVector The vector used to trigger the IPI.
  */
-void LAPICSendIPI(const uint8_t kLAPICId, const uint8_t kVector);
+void LAPICSendIPI(const uint32_t kLAPICId, const uint8_t kVector);
 
 /**
  * @brief Initializes a secondary CPU LAPIC.
@@ -119,11 +119,8 @@ void LAPICInitApCPU(void);
  *
  * @details Initializes a secondary CPU LAPIC Timer. This function
  * initializes the secondary CPU LAPIC timer interrupts and settings.
- *
- * @param[in] kCpuId The CPU identifier for which we should enable the LAPIC
- * timer.
  */
-void LAPICTimerInitApCPU(const uint8_t kCpuId);
+void LAPICTimerInitApCPU(void);
 
 #endif /* #ifndef __X86_LAPIC_H_ */
 

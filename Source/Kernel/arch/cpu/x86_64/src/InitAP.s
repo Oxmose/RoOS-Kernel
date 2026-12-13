@@ -145,9 +145,9 @@ __kinitApPM64bEntry:
   ; Get our CPU id based on the booted CPU count and update booted CPU count
   xor rcx, rcx
   mov ecx, [_bootedCPUCount]
-  mov rax, rcx
-  add rax, 1
-  mov [_bootedCPUCount], rax
+  mov eax, ecx
+  add eax, 1
+  mov [_bootedCPUCount], eax
 
   ; Set the stack base on the CPU id
   mov rbx, KERNEL_STACK_SIZE
