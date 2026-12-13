@@ -23,6 +23,7 @@
 
 /* Included headers */
 #include <Panic.h>
+#include <errno.h>
 #include <X64Cpu.h>
 #include <stdint.h>
 #include <string.h>
@@ -53,10 +54,19 @@
 #define MODULE_NAME "X86 Keyboard"
 
 /** @brief Defines the maximal size of the keyboard input buffer */
-#define KBD_INPUT_BUFFER_SIZE 128
+#define KBD_INPUT_BUFFER_SIZE 128U
 
 /** @brief Defines the read available status on the keyboard */
-#define KBD_INT_STATUS_DATA_AVAILABLE 0x01
+#define KBD_INT_STATUS_DATA_AVAILABLE 0x01U
+/** @brief Defines the input buffer full status bit on the keyboard */
+#define KBD_INT_STATUS_INPUT_FULL 0x02U
+/** @brief Bounded spin timeout for PS/2 controller status polling */
+#define KBD_POLL_TIMEOUT 100000U
+
+/** @brief PS/2 extended scancode prefix */
+#define KBD_SCANCODE_EXTENDED 0xE0U
+/** @brief PS/2 key release bit mask */
+#define KBD_SCANCODE_RELEASE_MASK 0x80U
 
 /** @brief Keyboard specific key code: backspace. */
 #define KEY_BACKSPACE '\b'
@@ -65,16 +75,22 @@
 /** @brief Keyboard specific key code: return. */
 #define KEY_RETURN '\n'
 /** @brief Keyboard specific key code: left shift. */
-#define KEY_LSHIFT 0x0400
+#define KEY_LSHIFT 0x0400U
 /** @brief Keyboard specific key code: right shift. */
-#define KEY_RSHIFT 0x0500
+#define KEY_RSHIFT 0x0500U
+/** @brief Internal state flag: Left Shift is pressed */
+#define KBD_FLAG_LSHIFT (1U << 0)
+/** @brief Internal state flag: Right Shift is pressed */
+#define KBD_FLAG_RSHIFT (1U << 1)
+/** @brief Internal state flag: Previous scancode was 0xE0 prefix */
+#define KBD_FLAG_EXTENDED (1U << 2)
 
 /** @brief The IRQ number for the keyboard. */
-#define KEYBOARD_IRQ_NUMBER 1
+#define KEYBOARD_IRQ_NUMBER 1U
 /** @brief The keyboard command port. */
-#define KEYBOARD_COMMAND_PORT 0x64
+#define KEYBOARD_COMMAND_PORT 0x64U
 /** @brief The keyboard data port. */
-#define KEYBOARD_DATA_PORT 0x60
+#define KEYBOARD_DATA_PORT 0x60U
 
 /** @brief The VFS path for the keyboard. */
 #define KEYBOARD_VFS_PATH "/dev/kbd"
@@ -87,9 +103,9 @@
 typedef struct
 {
   /** @brief Regular mapping. */
-  uint16_t regular[128];
+  uint16_t regular[128U];
   /** @brief Maj mapping. */
-  uint16_t shifted[128];
+  uint16_t shifted[128U];
 } S_KeyMapper;
 
 
@@ -112,7 +128,7 @@ typedef struct
   T_VFSDriver vfsDriver;
   /** @brief Buffer lock */
   T_Spinlock bufferLock;
-} S_KeyboardControler;
+} S_KeyboardController;
 
 /*******************************************************************************
  * MACROS
@@ -189,7 +205,7 @@ static ssize_t _KeyboardRead(void*        pDrvCtrl,
  * @return When the keycode corresponds to a character, the chacater is
  * returned, otherwise, the NULL character is returned.
  */
-static char _ManageKeycode(const int8_t kKey);
+static char _ManageKeycode(const uint8_t kKey);
 
 /**
  * @brief Keyboard VFS open hook.
@@ -268,7 +284,7 @@ static S_LayerDriver  sX86KeyboardDriver =
 static bool sKeyboardInitialized = false;
 
 /** @brief Stores the keyboard used for input, only one can be used */
-static S_KeyboardControler sInputCtrl;
+static S_KeyboardController sInputCtrl;
 
 /** @brief Keyboard map. */
 static const S_KeyMapper ksQwertyMap =
@@ -456,11 +472,56 @@ static E_Return _Attach(void)
   E_Return retCode;
   E_Return error;
   int32_t  interruptLine;
+  uint32_t timeout;
 
   if (sKeyboardInitialized == false)
   {
     /* Init structures */
-    memset(&sInputCtrl, 0, sizeof(S_KeyboardControler));
+    memset(&sInputCtrl, 0, sizeof(S_KeyboardController));
+
+    /* Initialize the lock */
+    SPINLOCK_INIT(sInputCtrl.bufferLock);
+
+    /* Init buffer */
+    sInputCtrl.inputBufferStartCursor = 0;
+    sInputCtrl.inputBufferEndCursor   = 0;
+
+    /* Flush any stale bytes from the PS/2 output buffer */
+    timeout = KBD_POLL_TIMEOUT;
+    while (((CPUPortReadByte(KEYBOARD_COMMAND_PORT) &
+            KBD_INT_STATUS_DATA_AVAILABLE) != 0) && (timeout > 0U))
+    {
+      (void)CPUPortReadByte(KEYBOARD_DATA_PORT);
+      --timeout;
+    }
+
+    /* Set typematic settings (value first, then port) */
+    timeout = KBD_POLL_TIMEOUT;
+    while (((CPUPortReadByte(KEYBOARD_COMMAND_PORT) &
+            KBD_INT_STATUS_INPUT_FULL) != 0) && (timeout > 0U))
+    {
+      --timeout;
+    }
+    CPUPortWriteByte(0xF3, KEYBOARD_DATA_PORT);
+
+    timeout = KBD_POLL_TIMEOUT;
+    while (((CPUPortReadByte(KEYBOARD_COMMAND_PORT) &
+            KBD_INT_STATUS_INPUT_FULL) != 0) && (timeout > 0U))
+    {
+      --timeout;
+    }
+    CPUPortWriteByte(0x20, KEYBOARD_DATA_PORT);
+
+    timeout = KBD_POLL_TIMEOUT;
+    while (((CPUPortReadByte(KEYBOARD_COMMAND_PORT) &
+            KBD_INT_STATUS_DATA_AVAILABLE) == 0) && (timeout > 0U))
+    {
+      --timeout;
+    }
+    if (timeout > 0U)
+    {
+      (void)CPUPortReadByte(KEYBOARD_DATA_PORT);
+    }
 
     /* Init semaphore */
     retCode = KernelSemaphoreInit(&sInputCtrl.inputBufferSem,
@@ -472,11 +533,6 @@ static E_Return _Attach(void)
       interruptLine = AllocateInterruptLine();
       if (interruptLine >= 0)
       {
-        IOAPICSetupIRQ(KEYBOARD_IRQ_NUMBER,
-                       interruptLine,
-                       0,
-                       IOAPIC_TRIGGER_MODE_EDGE,
-                       IOAPIC_POLARITY_HIGH);
         sInputCtrl.irqNumber = interruptLine;
         /* Register the interrupt */
         retCode = InterruptRegister(interruptLine, _KeyboardInterruptHandler);
@@ -495,23 +551,12 @@ static E_Return _Attach(void)
                                                     NULL);
           if (sInputCtrl.vfsDriver != VFS_DRIVER_INVALID)
           {
-            /* Set typematic settings */
-            while ((CPUPortReadByte(KEYBOARD_COMMAND_PORT) & 2) != 0){}
-            CPUPortWriteByte(0xF3, KEYBOARD_DATA_PORT);
-            while ((CPUPortReadByte(KEYBOARD_COMMAND_PORT) & 2) != 0){}
-            CPUPortWriteByte(0x20, KEYBOARD_DATA_PORT);
-            while ((CPUPortReadByte(KEYBOARD_COMMAND_PORT) & 2) != 0){}
-            CPUPortReadByte(KEYBOARD_DATA_PORT);
-
-            /* Set the interrupt mask */
-            InterruptSetEOI(interruptLine);
-
-            /* Initialize the lock */
-            SPINLOCK_INIT(sInputCtrl.bufferLock);
-
-            /* Init buffer */
-            sInputCtrl.inputBufferStartCursor = 0;
-            sInputCtrl.inputBufferEndCursor   = 0;
+            sKeyboardInitialized = true;
+            IOAPICSetupIRQ(KEYBOARD_IRQ_NUMBER,
+                           interruptLine,
+                           0,
+                           IOAPIC_TRIGGER_MODE_EDGE,
+                           IOAPIC_POLARITY_HIGH);
           }
           else
           {
@@ -521,9 +566,7 @@ static E_Return _Attach(void)
                        "Failed to unregister keyboard interrupt",
                        error);
 
-            IOAPICDisableIRQ(KEYBOARD_IRQ_NUMBER);
             FreeInterruptLine(interruptLine);
-
             error = KernelSemaphoreDestroy(&sInputCtrl.inputBufferSem);
             KBD_ASSERT(error == NO_ERROR,
                       "Failed to destroy keyboard semaphore",
@@ -534,7 +577,6 @@ static E_Return _Attach(void)
         }
         else
         {
-          IOAPICDisableIRQ(KEYBOARD_IRQ_NUMBER);
           FreeInterruptLine(interruptLine);
           error = KernelSemaphoreDestroy(&sInputCtrl.inputBufferSem);
           KBD_ASSERT(error == NO_ERROR,
@@ -556,10 +598,6 @@ static E_Return _Attach(void)
     retCode = ERR_UNAUTHORIZED_ACTION;
   }
 
-  if (retCode == NO_ERROR)
-  {
-    sKeyboardInitialized = true;
-  }
   return retCode;
 }
 
@@ -569,10 +607,21 @@ static bool _KeyboardInterruptHandler(void)
   E_Return error;
   size_t   availableSpace;
   bool     schedule;
+  bool     enqueued;
 
   if (sKeyboardInitialized == true)
   {
-    /* Set EOI */
+    /* Read data from hardware BEFORE sending EOI */
+    if ((CPUPortReadByte(KEYBOARD_COMMAND_PORT) &
+         KBD_INT_STATUS_DATA_AVAILABLE) != 0)
+    {
+      data = CPUPortReadByte(KEYBOARD_DATA_PORT);
+      data = (uint8_t)_ManageKeycode(data);
+    }
+    else
+    {
+      data = 0;
+    }
     InterruptSetEOI(sInputCtrl.irqNumber);
 
     /* Check is we received a data */
@@ -581,6 +630,8 @@ static bool _KeyboardInterruptHandler(void)
 
     if (data != 0)
     {
+      enqueued = false;
+
       /* Try to add the new data to the buffer */
       SpinlockAcquireISR(&sInputCtrl.bufferLock);
 
@@ -605,11 +656,13 @@ static bool _KeyboardInterruptHandler(void)
         sInputCtrl.inputBufferEndCursor =
             (sInputCtrl.inputBufferEndCursor + 1) %
             KBD_INPUT_BUFFER_SIZE;
+
+        enqueued = true;
       }
 
       SpinlockReleaseISR(&sInputCtrl.bufferLock);
 
-      if (availableSpace > 1)
+      if (enqueued == true)
       {
         /* Post the semaphore */
         error = KernelSemaphorePost(&sInputCtrl.inputBufferSem);
@@ -647,10 +700,15 @@ static ssize_t _KeyboardRead(void*        pDrvCtrl,
 
   (void)pDrvCtrl;
 
+  if (pBuffer == NULL && kBufferSize > 0U)
+  {
+    return -EINVAL;
+  }
+
   if (sKeyboardInitialized == true)
   {
     readBytes = 0;
-    toRead = kBufferSize;
+    toRead    = kBufferSize;
     while (toRead != 0)
     {
       /* Copy if we can */
@@ -661,7 +719,7 @@ static ssize_t _KeyboardRead(void*        pDrvCtrl,
                   error);
 
       KERNEL_ENTER_CRITICAL_LOCAL(intState);
-      SpinlockAcquire(&sInputCtrl.bufferLock);
+      SpinlockAcquireISR(&sInputCtrl.bufferLock);
 
       if (sInputCtrl.inputBufferEndCursor >=
           sInputCtrl.inputBufferStartCursor)
@@ -693,7 +751,7 @@ static ssize_t _KeyboardRead(void*        pDrvCtrl,
       toRead -= bytesToRead;
       usedSpace -= bytesToRead;
 
-      SpinlockRelease(&sInputCtrl.bufferLock);
+      SpinlockReleaseISR(&sInputCtrl.bufferLock);
       KERNEL_EXIT_CRITICAL_LOCAL(intState);
 
       /* If we can still read data, post the semaphore, we read what we had to
@@ -711,34 +769,49 @@ static ssize_t _KeyboardRead(void*        pDrvCtrl,
   }
   else
   {
-    readBytes = -1;
+    readBytes = -ENODEV;
   }
 
   return readBytes;
 }
 
-static char _ManageKeycode(const int8_t kKey)
+static char _ManageKeycode(const uint8_t kKey)
 {
-  char retChar;
-  bool mod;
-  bool shifted;
+  char    retChar;
+  bool    mod;
+  bool    shifted;
+  uint8_t scancode;
 
   retChar = 0;
 
-  /* Manage push of release */
-  if (kKey >= 0)
+  if (kKey == KBD_SCANCODE_EXTENDED)
+  {
+    sInputCtrl.flags |= KBD_FLAG_EXTENDED;
+    return 0;
+  }
+
+  if ((sInputCtrl.flags & KBD_FLAG_EXTENDED) != 0U)
+  {
+    sInputCtrl.flags &= ~KBD_FLAG_EXTENDED;
+    return 0;
+  }
+
+  scancode = kKey & ~KBD_SCANCODE_RELEASE_MASK;
+
+  /* Manage press or release */
+  if ((kKey & KBD_SCANCODE_RELEASE_MASK) == 0U)
   {
     mod = false;
 
     /* Manage modifiers */
-    switch(ksQwertyMap.regular[kKey])
+    switch(ksQwertyMap.regular[scancode])
     {
       case KEY_LSHIFT:
-        sInputCtrl.flags |= KEY_LSHIFT;
+        sInputCtrl.flags |= KBD_FLAG_LSHIFT;
         mod = true;
         break;
       case KEY_RSHIFT:
-        sInputCtrl.flags |= KEY_RSHIFT;
+        sInputCtrl.flags |= KBD_FLAG_RSHIFT;
         mod = true;
         break;
       default:
@@ -747,25 +820,25 @@ static char _ManageKeycode(const int8_t kKey)
 
     /* Manage only set characters */
     if (mod == false &&
-        (ksQwertyMap.regular[kKey] != 0 || ksQwertyMap.shifted[kKey] != 0))
+        (ksQwertyMap.regular[scancode] != 0 || ksQwertyMap.shifted[scancode] != 0))
     {
-      shifted = (sInputCtrl.flags & KEY_LSHIFT) != 0 ||
-                (sInputCtrl.flags & KEY_RSHIFT) != 0;
-      retChar = (shifted > 0) ?
-                  ksQwertyMap.shifted[kKey] :
-                  ksQwertyMap.regular[kKey];
+      shifted = ((sInputCtrl.flags & KBD_FLAG_LSHIFT) != 0U) ||
+                ((sInputCtrl.flags & KBD_FLAG_RSHIFT) != 0U);
+      retChar = (shifted == true) ?
+                  (char)ksQwertyMap.shifted[scancode] :
+                  (char)ksQwertyMap.regular[scancode];
     }
   }
   else
   {
     /* Manage modifiers */
-    switch(ksQwertyMap.shifted[kKey + 128])
+    switch(ksQwertyMap.shifted[scancode])
     {
       case KEY_LSHIFT:
-        sInputCtrl.flags &= ~KEY_LSHIFT;
+        sInputCtrl.flags &= ~KBD_FLAG_LSHIFT;
         break;
       case KEY_RSHIFT:
-        sInputCtrl.flags &= ~KEY_RSHIFT;
+        sInputCtrl.flags &= ~KBD_FLAG_RSHIFT;
         break;
       default:
         break;
@@ -785,7 +858,7 @@ static void* _KeyboardVFSOpen(void*       pDrvCtrl,
   (void)pDrvCtrl;
   (void)mode;
 
-  if ((*kpPath == VFS_PATH_DELIMITER && *(kpPath + 1) != 0) || *kpPath != 0)
+  if (kpPath == NULL || *kpPath != '\0')
   {
     /* The path must be empty */
     pRetHandle = (void*)-1;

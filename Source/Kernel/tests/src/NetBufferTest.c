@@ -9,6 +9,7 @@
 #include <NetBuffer.h>
 #include <Scheduler.h>
 #include <TestFramework.h>
+#include <TimerManager.h>
 
 #define NETBUFFER_TEST_THREADS 4U
 #define NETBUFFER_TEST_ITERATIONS 256U

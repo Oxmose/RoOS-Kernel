@@ -46,94 +46,108 @@
 /*******************************************************************************
  * CONSTANTS
  ******************************************************************************/
-/** @brief Maximum number of PCIe buses */
-#define PCIE_MAX_BUS_COUNT 256
 /** @brief Size of the PCIe bus space */
-#define PCIE_BUS_SIZE 0x100000
+#define PCIE_BUS_SIZE 0x100000U
 /** @brief Maximum number of devices per PCIe bus */
-#define PCIE_MAX_DEVICES_PER_BUS 32
+#define PCIE_MAX_DEVICES_PER_BUS 32U
 /** @brief Maximum number of functions per PCIe device */
-#define PCIE_MAX_FUNCTIONS_PER_DEVICE 8
+#define PCIE_MAX_FUNCTIONS_PER_DEVICE 8U
 
 /** @brief Size of the PCIe class code table */
-#define PCIE_CLASS_TABLE_SIZE 0x14
+#define PCIE_CLASS_TABLE_SIZE 0x14U
 /** @brief Class code for co-processor */
-#define PCIE_CLASS_CO_PROCESSOR 0x40
+#define PCIE_CLASS_CO_PROCESSOR 0x40U
 
 /** @brief Size of the PCIe class 0 table */
-#define PCIE_CLASS0_TABLE_SIZE 2
+#define PCIE_CLASS0_TABLE_SIZE 2U
 /** @brief Size of the PCIe class 1 table */
-#define PCIE_CLASS1_TABLE_SIZE 9
+#define PCIE_CLASS1_TABLE_SIZE 9U
 /** @brief Size of the PCIe class 2 table */
-#define PCIE_CLASS2_TABLE_SIZE 9
+#define PCIE_CLASS2_TABLE_SIZE 9U
 /** @brief Size of the PCIe class 3 table */
-#define PCIE_CLASS3_TABLE_SIZE 3
+#define PCIE_CLASS3_TABLE_SIZE 3U
 /** @brief Size of the PCIe class 4 table */
-#define PCIE_CLASS4_TABLE_SIZE 4
+#define PCIE_CLASS4_TABLE_SIZE 4U
 /** @brief Size of the PCIe class 5 table */
-#define PCIE_CLASS5_TABLE_SIZE 2
+#define PCIE_CLASS5_TABLE_SIZE 2U
 /** @brief Size of the PCIe class 6 table */
-#define PCIE_CLASS6_TABLE_SIZE 11
+#define PCIE_CLASS6_TABLE_SIZE 11U
 /** @brief Size of the PCIe class 7 table */
-#define PCIE_CLASS7_TABLE_SIZE 6
+#define PCIE_CLASS7_TABLE_SIZE 6U
 /** @brief Size of the PCIe class 8 table */
-#define PCIE_CLASS8_TABLE_SIZE 7
+#define PCIE_CLASS8_TABLE_SIZE 7U
 /** @brief Size of the PCIe class 9 table */
-#define PCIE_CLASS9_TABLE_SIZE 5
+#define PCIE_CLASS9_TABLE_SIZE 5U
 /** @brief Size of the PCIe class A table */
-#define PCIE_CLASSA_TABLE_SIZE 1
+#define PCIE_CLASSA_TABLE_SIZE 1U
 /** @brief Size of the PCIe class B table */
-#define PCIE_CLASSB_TABLE_SIZE 65
+#define PCIE_CLASSB_TABLE_SIZE 65U
 /** @brief Size of the PCIe class C table */
-#define PCIE_CLASSC_TABLE_SIZE 10
+#define PCIE_CLASSC_TABLE_SIZE 10U
 /** @brief Size of the PCIe class D table */
-#define PCIE_CLASSD_TABLE_SIZE 34
+#define PCIE_CLASSD_TABLE_SIZE 34U
 /** @brief Size of the PCIe class E table */
-#define PCIE_CLASSE_TABLE_SIZE 1
+#define PCIE_CLASSE_TABLE_SIZE 1U
 /** @brief Size of the PCIe class F table */
-#define PCIE_CLASSF_TABLE_SIZE 5
+#define PCIE_CLASSF_TABLE_SIZE 4U
 /** @brief Size of the PCIe class 10 table */
-#define PCIE_CLASS10_TABLE_SIZE 17
+#define PCIE_CLASS10_TABLE_SIZE 17U
 /** @brief Size of the PCIe class 11 table */
-#define PCIE_CLASS11_TABLE_SIZE 33
+#define PCIE_CLASS11_TABLE_SIZE 33U
 
 /** @brief Bit mask for the I/O space enable bit in the PCI command */
-#define PCI_COMMAND_IO_SPACE_ENABLE 0x0001
+#define PCI_COMMAND_IO_SPACE_ENABLE 0x0001U
 /** @brief Bit mask for the memory space enable bit in the PCI command */
-#define PCI_COMMAND_MEMORY_SPACE_ENABLE 0x0002
+#define PCI_COMMAND_MEMORY_SPACE_ENABLE 0x0002U
 /** @brief Bit mask for the bus master enable bit in the PCI command */
-#define PCI_COMMAND_BUS_MASTER_ENABLE 0x0004
+#define PCI_COMMAND_BUS_MASTER_ENABLE 0x0004U
 /** @brief Bit mask for the legacy interrupt disable bit in the PCI command */
-#define PCI_COMMAND_LEGACY_INTERRUPT_DISABLE 0x400
-
-/** @brief Bit mask for the capabilities list bit in the PCI status register */
-#define PCI_STATUS_CAPABILITIES_LIST 0x0010
+#define PCI_COMMAND_LEGACY_INTERRUPT_DISABLE 0x0400U
 
 /** @brief Maximum number of capabilities to visit */
-#define PCI_MAX_CAP_VISIT 48
+#define PCI_MAX_CAP_VISIT 48U
 /** @brief Starting offset for extended capabilities */
-#define PCI_EXT_CAP_START_OFFSET 0x100
+#define PCI_EXT_CAP_START_OFFSET 0x100U
 /** @brief Maximum number of extended capabilities to visit */
-#define PCI_EXT_MAX_CAP_VISIT 480
+#define PCI_EXT_MAX_CAP_VISIT 480U
 
 /** @brief PCI configuration status register */
-#define PCI_REG_STATUS 0x06
+#define PCI_REG_STATUS 0x06U
 /** @brief PCI configuration capabilities list pointer register */
-#define PCI_STATUS_CAP_LIST 0x10
+#define PCI_STATUS_CAP_LIST 0x10U
 /** @brief PCI configuration capabilities pointer register */
-#define PCI_REG_CAP_PTR 0x34
+#define PCI_REG_CAP_PTR 0x34U
 
 /** @brief MSI control bit for enabling MSI */
-#define PCIE_MSI_CONTROL_ENABLE 0x00010000
+#define PCIE_MSI_CONTROL_ENABLE 0x00010000U
+/** @brief MSI Multiple Message Enable mask (bits 22:20 of cap DWORD) */
+#define PCIE_MSI_CONTROL_MME_MASK 0x00700000U
 /** @brief MSI control bit for 64-bit address support */
-#define PCIE_MSI_CONTROL_64BIT 0x00800000
+#define PCIE_MSI_CONTROL_64BIT 0x00800000U
+/** @brief MSI control bit for Per-Vector Masking support */
+#define PCIE_MSI_CONTROL_PVM 0x01000000U
 /** @brief MSI-X control bit for enabling MSI-X */
-#define PCIE_MSIX_CONTROL_ENABLE 0x80000000
+#define PCIE_MSIX_CONTROL_ENABLE 0x80000000U
 /** @brief MSI-X control bit for masking MSI-X */
-#define PCIE_MSIX_CONTROL_MASK 0x40000000
+#define PCIE_MSIX_CONTROL_MASK 0x40000000U
+/** @brief MSI-X table size mask (bits 10:0 of Message Control, encoded as N - 1) */
+#define PCIE_MSIX_TABLE_SIZE_MASK 0x07FFU
+/** @brief MSI-X table entry control vector mask bit */
+#define PCIE_MSIX_ENTRY_MASKED 0x00000001U
+/** @brief MSI/MSI-X x86 LAPIC message address base */
+#define PCIE_MSI_LAPIC_ADDR_BASE 0xFEE00000U
+/** @brief MSI/MSI-X destination APIC ID shift */
+#define PCIE_MSI_DEST_ID_SHIFT 12U
+/** @brief Minimum external hardware interrupt vector (0x00..0x1F are CPU exceptions) */
+#define PCIE_MIN_INT_VECTOR 0x20U
+/** @brief Maximum external hardware interrupt vector (0xFF is spurious) */
+#define PCIE_MAX_INT_VECTOR 0xFEU
+
+/** @brief PCI Header Type mask (bits 6:0, bit 7 is multi-function flag) */
+#define PCI_HEADER_TYPE_MASK 0x7FU
 
 /** @brief Maximum number of PCIe BARS */
-#define PCI_MAX_BARS 6
+#define PCI_MAX_BARS 6U
 
 /** @brief Current module name */
 #define MODULE_NAME "X86 PCIE"
@@ -185,9 +199,9 @@
  */
 #define GET_FUNCTIONS_SPACE(START_BUS, BUS, DEVICE, FUNCTION, BASE_ADDRESS) \
   ((uintptr_t)BASE_ADDRESS +                                                \
-   ((BUS - START_BUS) << 20) +                                              \
-   (DEVICE << 15) +                                                         \
-   (FUNCTION << 12))
+   ((uintptr_t)(BUS - START_BUS) << 20) +                                   \
+   ((uintptr_t)DEVICE << 15) +                                              \
+   ((uintptr_t)FUNCTION << 12))
 
 
 /**
@@ -214,6 +228,7 @@
  * @return The next capability pointer.
  */
 #define PCI_EXT_CAP_NEXT(HEADER) ((uint16_t)(((HEADER) >> 20) & 0xFFC))
+
 /*******************************************************************************
  * STATIC FUNCTIONS DECLARATIONS
  ******************************************************************************/
@@ -297,7 +312,7 @@ static S_LayerDriver  sX86PCIEDriver =
   .pName         = "X86 PCIE Driver",
   .pDescription  = "X86 PCI Express driver for roOs.",
   .pVersion      = "1.0",
-  .layer         = 2,
+  .layer         = 4,
   .pDriverAttach = _Attach
 };
 
@@ -570,7 +585,7 @@ const char* skpPCIESubClassDCodeStrings[PCIE_CLASSD_TABLE_SIZE] =
 /** @brief PCIe Subclass E code strings */
 const char* skpPCIESubClassECodeStrings[PCIE_CLASSE_TABLE_SIZE] =
 {
-  "I20"
+  "I2O"
 };
 
 /** @brief PCIe Subclass F code strings */
@@ -585,22 +600,22 @@ const char* skpPCIESubClassFCodeStrings[PCIE_CLASSF_TABLE_SIZE] =
 /** @brief PCIe Subclass 10 code strings */
 const char* skpPCIESubClass10CodeStrings[PCIE_CLASS10_TABLE_SIZE] =
 {
-  "Network and Computing Encrpytion/Decryption",
-  "Unknown Encrpytion/Decryption",
-  "Unknown Encrpytion/Decryption",
-  "Unknown Encrpytion/Decryption",
-  "Unknown Encrpytion/Decryption",
-  "Unknown Encrpytion/Decryption",
-  "Unknown Encrpytion/Decryption",
-  "Unknown Encrpytion/Decryption",
-  "Unknown Encrpytion/Decryption",
-  "Unknown Encrpytion/Decryption",
-  "Unknown Encrpytion/Decryption",
-  "Unknown Encrpytion/Decryption",
-  "Unknown Encrpytion/Decryption",
-  "Unknown Encrpytion/Decryption",
-  "Unknown Encrpytion/Decryption",
-  "Unknown Encrpytion/Decryption",
+  "Network and Computing Encryption/Decryption",
+  "Unknown Encryption/Decryption",
+  "Unknown Encryption/Decryption",
+  "Unknown Encryption/Decryption",
+  "Unknown Encryption/Decryption",
+  "Unknown Encryption/Decryption",
+  "Unknown Encryption/Decryption",
+  "Unknown Encryption/Decryption",
+  "Unknown Encryption/Decryption",
+  "Unknown Encryption/Decryption",
+  "Unknown Encryption/Decryption",
+  "Unknown Encryption/Decryption",
+  "Unknown Encryption/Decryption",
+  "Unknown Encryption/Decryption",
+  "Unknown Encryption/Decryption",
+  "Unknown Encryption/Decryption",
   "Entertainment Encryption/Decryption"
 };
 
@@ -1114,6 +1129,9 @@ static void _GetFullClassCodeString(const uint8_t kClassCode,
                                     const uint8_t kProgIF,
                                     S_PCIDevice*  pDeviceDesc)
 {
+  pDeviceDesc->pSubClassName = "Unknown";
+  pDeviceDesc->pProgIFName   = "Unknown";
+
   if (kClassCode < PCIE_CLASS_TABLE_SIZE)
   {
     KERNEL_DEBUG(PCIE_DRIVER_DEBUG_ENABLED,
@@ -1142,11 +1160,14 @@ static void _GetFullClassCodeString(const uint8_t kClassCode,
                      MODULE_NAME,
                      "        Subclass: Unknown");
 
-        pDeviceDesc->pSubClassName = "Unknown";
-        pDeviceDesc->pProgIFName = "Unknown";
+        pDeviceDesc->pSubClassName = (kSubclass == 0x80U) ? "Other" : "Unknown";
+        pDeviceDesc->pProgIFName   = "Unknown";
       }
     }
-
+    else if (kSubclass == 0x80U)
+    {
+      pDeviceDesc->pSubClassName = "Other";
+    }
   }
   else if (kClassCode == PCIE_CLASS_CO_PROCESSOR)
   {
@@ -1187,28 +1208,33 @@ static E_Return _ProbeDevices(const S_PCIConfigNode* kpPCIConfigList)
   uint8_t                headerType;
   uint32_t               registerValue;
   bool                   isMultiFunction;
+  uintptr_t              startBusAddr;
 
   if (kpPCIConfigList != NULL)
   {
-
     kpNode = kpPCIConfigList;
     while (kpNode != NULL)
     {
+      PCIE_ASSERT(kpNode->pciConfig.endBusNumber >= kpNode->pciConfig.startBusNumber,
+                  "Invalid MCFG bus range (endBus < startBus)",
+                  ERR_INVALID_VALUE);
       KERNEL_DEBUG(PCIE_DRIVER_DEBUG_ENABLED,
                     MODULE_NAME,
                     "    PCIe Base Address: 0x%llx\n"
-                    "    PCIe Segment Group Number: %d\n"
-                    "    PCIe Start Bus Number: %d\n"
-                    "    PCIe End Bus Number: %d",
+                    "    PCIe Segment Group Number: %u\n"
+                    "    PCIe Start Bus Number: %u\n"
+                    "    PCIe End Bus Number: %u",
                     kpNode->pciConfig.baseAddress,
                     kpNode->pciConfig.pciSegmentGroupNumber,
                     kpNode->pciConfig.startBusNumber,
                     kpNode->pciConfig.endBusNumber);
 
       /* Map the bus */
+      startBusAddr = (uintptr_t)kpNode->pciConfig.baseAddress +
+                               ((uintptr_t)kpNode->pciConfig.startBusNumber << 20);
       toMap = (kpNode->pciConfig.endBusNumber -
-               kpNode->pciConfig.startBusNumber + 1) * PCIE_BUS_SIZE;
-      mapped = MemoryKernelMap((void*)kpNode->pciConfig.baseAddress,
+               kpNode->pciConfig.startBusNumber + 1U) * PCIE_BUS_SIZE;
+      mapped = MemoryKernelMap((void*)startBusAddr,
                                toMap,
                                MEMMGR_MAP_HARDWARE |
                                MEMMGR_MAP_KERNEL   |
@@ -1231,65 +1257,72 @@ static E_Return _ProbeDevices(const S_PCIConfigNode* kpPCIConfigList)
                                           j,
                                           k,
                                           mapped);
+              /* Read the vendor ID first to avoid probing absent slots */
+              registerValue = _MMIORead32(&pFunction->vendorID);
+              vendorID = registerValue & 0xFFFFU;
+              deviceID = registerValue >> 16;
+              if (vendorID == 0xFFFFU)
+              {
+                if (k == 0)
+                {
+                  break;
+                }
+                continue;
+              }
 
               if (k == 0)
               {
                 /* Check if this is a multi-function device */
                 registerValue = _MMIORead32(&pFunction->cacheLineSize);
-                headerType = registerValue >> 16;
-                if ((headerType & 0x80) != 0)
+                headerType = (registerValue >> 16) & 0xFFU;
+                if ((headerType & 0x80U) != 0)
                 {
                   isMultiFunction = true;
                 }
               }
 
-              /* Read the vendor ID */
-              registerValue = _MMIORead32(&pFunction->vendorID);
-              vendorID = registerValue & 0xFFFF;
-              if (vendorID != 0xFFFF)
-              {
-                deviceID = registerValue >> 16;
-                registerValue = _MMIORead32(&pFunction->subsystemVendorID);
-                subsystemVendorID = registerValue & 0xFFFF;
-                subsystemID = registerValue >> 16;
-                pDevice = KMalloc(sizeof(S_PCIDevice), KMALLOC_NO_FREE_POOL);
-                memset(pDevice, 0, sizeof(S_PCIDevice));
-                KERNEL_DEBUG(PCIE_DRIVER_DEBUG_ENABLED,
-                             MODULE_NAME,
-                             "    PCIe Device: Bus/Dev/Fun: %d/%d/%d",
-                             i,
-                             j,
-                             k);
-                KERNEL_DEBUG(PCIE_DRIVER_DEBUG_ENABLED,
-                             MODULE_NAME,
-                             "        \\VEN_%04x&\\DEV_%04x&\\SUBSYS_%04x&\\"
-                             "SUBSYS_VEN_%04x",
-                             vendorID,
-                             deviceID,
-                             subsystemID,
-                             subsystemVendorID);
 
-                /* Initialize the PCIe device descriptor */
-                registerValue = _MMIORead32(&pFunction->revisionID);
-                progIF = registerValue >> 8;
-                subclass = registerValue >> 16;
-                classCode = registerValue >> 24;
+              registerValue = _MMIORead32(&pFunction->subsystemVendorID);
+              subsystemVendorID = registerValue & 0xFFFFU;
+              subsystemID = registerValue >> 16;
+              pDevice = KMalloc(sizeof(S_PCIDevice), KMALLOC_NO_FREE_POOL);
+              memset(pDevice, 0, sizeof(S_PCIDevice));
+              KERNEL_DEBUG(PCIE_DRIVER_DEBUG_ENABLED,
+                            MODULE_NAME,
+                            "    PCIe Device: Bus/Dev/Fun: %u/%u/%u",
+                            i,
+                            j,
+                            k);
+              KERNEL_DEBUG(PCIE_DRIVER_DEBUG_ENABLED,
+                            MODULE_NAME,
+                            "        \\VEN_%04x&\\DEV_%04x&\\SUBSYS_%04x&\\"
+                            "SUBSYS_VEN_%04x",
+                            vendorID,
+                            deviceID,
+                            subsystemID,
+                            subsystemVendorID);
 
-                pDevice->pFunction       = pFunction;
-                pDevice->bus             = i;
-                pDevice->slot            = j;
-                pDevice->function        = k;
-                pDevice->msiBaseAddr     = 0;
-                pDevice->msiXBaseAddr    = 0;
-                pDevice->isMSIEnabled    = false;
-                pDevice->isMSIXEnabled   = false;
-                pDevice->pDriver         = NULL;
-                pDevice->isMultiFunction = isMultiFunction;
-                _GetFullClassCodeString(classCode, subclass, progIF, pDevice);
+              /* Initialize the PCIe device descriptor */
+              registerValue = _MMIORead32(&pFunction->revisionID);
+              progIF = registerValue >> 8;
+              subclass = registerValue >> 16;
+              classCode = registerValue >> 24;
 
-                pDevice->pNext = spDevices;
-                spDevices = pDevice;
-              }
+              pDevice->pFunction       = pFunction;
+              pDevice->bus             = i;
+              pDevice->slot            = j;
+              pDevice->function        = k;
+              pDevice->msiBaseAddr     = 0U;
+              pDevice->msiXBaseAddr    = 0U;
+              pDevice->isMSIEnabled    = false;
+              pDevice->isMSIXEnabled   = false;
+              pDevice->pDriver         = NULL;
+              pDevice->isMultiFunction = isMultiFunction;
+              _GetFullClassCodeString(classCode, subclass, progIF, pDevice);
+
+              pDevice->pNext = spDevices;
+              spDevices = pDevice;
+
 
               if (isMultiFunction == false)
               {
@@ -1298,6 +1331,14 @@ static E_Return _ProbeDevices(const S_PCIConfigNode* kpPCIConfigList)
             }
           }
         }
+      }
+      else
+      {
+        KERNEL_ERROR("Failed to map PCIe bus %u-%u at 0x%llx with error %u",
+                      kpNode->pciConfig.startBusNumber,
+                      kpNode->pciConfig.endBusNumber,
+                      kpNode->pciConfig.baseAddress,
+                      retCode);
       }
 
       kpNode = kpNode->pNext;
@@ -1342,7 +1383,7 @@ static E_Return _Attach(void)
       while (pDriver != NULL)
       {
         registerValue = _MMIORead32(&pDevice->pFunction->vendorID);
-        vendorID      = registerValue & 0xFFFF;
+        vendorID      = registerValue & 0xFFFFU;
         deviceID      = registerValue >> 16;
         registerValue = _MMIORead32(&pDevice->pFunction->revisionID);
         devProgIf     = registerValue >> 8;
@@ -1351,9 +1392,9 @@ static E_Return _Attach(void)
 
         if (pDriver->devClass == classCode &&
             (pDriver->devSubClass == subclass ||
-              pDriver->devSubClass == 0xFF) &&
+              pDriver->devSubClass == 0xFFU) &&
             (pDriver->devProgIf == devProgIf ||
-              pDriver->devProgIf == 0xFF))
+              pDriver->devProgIf == 0xFFU))
         {
           KERNEL_DEBUG(PCIE_DRIVER_DEBUG_ENABLED,
                       MODULE_NAME,
@@ -1368,7 +1409,7 @@ static E_Return _Attach(void)
           {
             pDevice->pDriver = NULL;
             KERNEL_ERROR("%s failed to attach to device \\%04x\\%04x with"
-                        " error %d\n",
+                        " error %u\n",
                           pDriver->pName,
                           vendorID,
                           deviceID,
@@ -1388,6 +1429,8 @@ static E_Return _Attach(void)
       }
       pDevice = pDevice->pNext;
     }
+
+    retCode = NO_ERROR;
   }
 
   return retCode;
@@ -1399,78 +1442,86 @@ size_t PCIGetBARSize(const S_PCIFunction* kpFunction, const uint8_t kBARIndex)
   uint32_t*    pBarValue;
   uint32_t     valueSave;
   uint32_t     valueSaveSecond;
+  uint16_t*    pCommandReg;
+  uint16_t     commandReg;
+  uint8_t      headerType;
+  uint8_t      maxBars;
+  uint64_t     rawSize;
   E_PCIBARType type;
 
-  if (kBARIndex < PCI_MAX_BARS)
+  headerType = (uint8_t)((_MMIORead32(&kpFunction->cacheLineSize) >> 16) &
+                         PCI_HEADER_TYPE_MASK);
+  maxBars    = (headerType == 0x00U) ? PCI_MAX_BARS :
+               ((headerType == 0x01U) ? 2U : 0U);
+
+  if (kBARIndex >= maxBars)
   {
-    pBarValue = (uint32_t*)&kpFunction->bar0 + kBARIndex;
-    valueSave = _MMIORead32(pBarValue);
-    type = PCIGetBARType(valueSave);
+    return 0U;
+  }
 
-    if (type == PCI_BAR_TYPE_IO)
+  pCommandReg = (uint16_t*)&kpFunction->command;
+  commandReg  = _MMIORead16(pCommandReg);
+  _MMIOWrite16(pCommandReg,
+               (commandReg &  ~(uint16_t)(PCI_COMMAND_IO_SPACE_ENABLE |
+                                          PCI_COMMAND_MEMORY_SPACE_ENABLE)));
+
+  pBarValue = (uint32_t*)&kpFunction->bar0 + kBARIndex;
+  valueSave = _MMIORead32(pBarValue);
+  type      = PCIGetBARType(valueSave);
+
+  if (type == PCI_BAR_TYPE_IO)
+  {
+    _MMIOWrite32(pBarValue, 0xFFFFFFFFU);
+    rawSize = (uint64_t)(_MMIORead32(pBarValue) & 0xFFFFFFFCU);
+    _MMIOWrite32(pBarValue, valueSave);
+
+    if (rawSize != 0ULL)
     {
-      _MMIOWrite32(pBarValue, 0xFFFFFFFF);
-      size = (size_t)(_MMIORead32(pBarValue));
-      _MMIOWrite32(pBarValue, valueSave);
-
-      size = size & 0xFFFFFFFC;
-      if (size == 0)
-      {
-        size = 0;
-      }
-      else
-      {
-        size = (~size + 1) & 0xFFFFFFFF;
-      }
+      rawSize = (~rawSize + 1ULL) & 0xFFFFFFFFULL;
     }
-    else if (type == PCI_BAR_TYPE_MEM32)
+    size = (size_t)rawSize;
+  }
+  else if (type == PCI_BAR_TYPE_MEM32)
+  {
+    _MMIOWrite32(pBarValue, 0xFFFFFFFFU);
+    rawSize = (uint64_t)(_MMIORead32(pBarValue) & 0xFFFFFFF0U);
+    _MMIOWrite32(pBarValue, valueSave);
+
+    if (rawSize != 0ULL)
     {
-      _MMIOWrite32(pBarValue, 0xFFFFFFFF);
-      size = (size_t)(_MMIORead32(pBarValue));
-      _MMIOWrite32(pBarValue, valueSave);
-
-      size = size & 0xFFFFFFF0;
-      if (size == 0)
-      {
-        size = 0;
-      }
-      else
-      {
-        size = (~size + 1) & 0xFFFFFFFF;
-      }
+      rawSize = (~rawSize + 1ULL) & 0xFFFFFFFFULL;
     }
-    else if (type == PCI_BAR_TYPE_MEM64 && kBARIndex < PCI_MAX_BARS - 1)
+    size = (size_t)rawSize;
+  }
+  else if (type == PCI_BAR_TYPE_MEM64  &&
+           (kBARIndex & 1U) == 0U &&
+           kBARIndex < (maxBars - 1U))
+  {
+    valueSaveSecond = _MMIORead32(pBarValue + 1U);
+
+    _MMIOWrite32(pBarValue, 0xFFFFFFFFU);
+    _MMIOWrite32(pBarValue + 1U, 0xFFFFFFFFU);
+
+    rawSize  = (uint64_t)(_MMIORead32(pBarValue));
+    rawSize |= ((uint64_t)(_MMIORead32(pBarValue + 1U))) << 32;
+
+    _MMIOWrite32(pBarValue, valueSave);
+    _MMIOWrite32(pBarValue + 1U, valueSaveSecond);
+
+    rawSize &= 0xFFFFFFFFFFFFFFF0ULL;
+    if (rawSize != 0ULL)
     {
-      valueSaveSecond = _MMIORead32(pBarValue + 1);
-
-      _MMIOWrite32(pBarValue, 0xFFFFFFFF);
-      _MMIOWrite32(pBarValue + 1, 0xFFFFFFFF);
-
-      size = (size_t)(_MMIORead32(pBarValue));
-      size |= ((size_t)(_MMIORead32(pBarValue + 1))) << 32;
-
-      _MMIOWrite32(pBarValue, valueSave);
-      _MMIOWrite32(pBarValue + 1, valueSaveSecond);
-
-      size = size & 0xFFFFFFFFFFFFFFF0ULL;
-      if (size == 0)
-      {
-        size = 0;
-      }
-      else
-      {
-        size = ~size + 1;
-      }
+      rawSize = ~rawSize + 1ULL;
     }
-    else
-    {
-      size = 0;
-    }
+    size = (size_t)rawSize;
   }
   else
   {
-    size = 0;
+    size = 0U;
   }
+
+  _MMIOWrite16(pCommandReg, commandReg);
+
   return size;
 }
 
@@ -1480,26 +1531,35 @@ uintptr_t PCIGetBARAddress(const S_PCIFunction* kpFunction,
   uintptr_t    address;
   uint32_t     barValue[2];
   uint32_t*    pBarValue;
+  uint8_t      headerType;
+  uint8_t      maxBars;
   E_PCIBARType type;
 
-  if (kBARIndex < PCI_MAX_BARS)
+  headerType = (uint8_t)((_MMIORead32(&kpFunction->cacheLineSize) >> 16) &
+                         PCI_HEADER_TYPE_MASK);
+  maxBars    = (headerType == 0x00U) ? PCI_MAX_BARS :
+               ((headerType == 0x01U) ? 2U : 0U);
+
+  if (kBARIndex < maxBars)
   {
     pBarValue = (uint32_t*)&kpFunction->bar0 + kBARIndex;
     type = PCIGetBARType(_MMIORead32(pBarValue));
 
-    if (type == PCI_BAR_TYPE_MEM64 && kBARIndex < PCI_MAX_BARS - 1)
+    if (type == PCI_BAR_TYPE_MEM64  &&
+        (kBARIndex & 1U) == 0U &&
+        kBARIndex < (maxBars - 1U))
     {
       barValue[0] = _MMIORead32(pBarValue);
-      barValue[1] = _MMIORead32(pBarValue + 1);
-      address = ((uintptr_t)barValue[1] << 32) | (barValue[0] & 0xFFFFFFF0);
+      barValue[1] = _MMIORead32(pBarValue + 1U);
+      address = ((uintptr_t)barValue[1] << 32) | (barValue[0] & 0xFFFFFFF0U);
     }
     else if (type == PCI_BAR_TYPE_MEM32)
     {
-      address = (uintptr_t)_MMIORead32(pBarValue) & 0xFFFFFFF0;
+      address = (uintptr_t)_MMIORead32(pBarValue) & 0xFFFFFFF0U;
     }
     else if (type == PCI_BAR_TYPE_IO)
     {
-      address = (uintptr_t)(_MMIORead32(pBarValue) & 0xFFFFFFFC);
+      address = (uintptr_t)(_MMIORead32(pBarValue) & 0xFFFFFFFCU);
     }
     else
     {
@@ -1522,11 +1582,11 @@ E_PCIBARType PCIGetBARType(const uint32_t kBarValue)
   {
     type = PCI_BAR_TYPE_IO;
   }
-  else if ((kBarValue & 0x6) == 0)
+  else if ((kBarValue & 0x6U) == 0)
   {
     type = PCI_BAR_TYPE_MEM32;
   }
-  else if ((kBarValue & 0x6) == 0x4)
+  else if ((kBarValue & 0x6U) == 0x4U)
   {
     type = PCI_BAR_TYPE_MEM64;
   }
@@ -1558,13 +1618,23 @@ E_Return PCISetupInterruptMSI(S_PCIDevice*   pDevice,
 
       if (kIsEnabled == true)
       {
-        pDevice->isMSIEnabled = true;
+        if (kInterruptLine < PCIE_MIN_INT_VECTOR ||
+            kInterruptLine > PCIE_MAX_INT_VECTOR)
+        {
+          return ERR_INVALID_VALUE;
+        }
 
         /* Enable MSI */
         cpuMainLapicId = CPUGetLAPICIdByCore(kCoreId);
+        if (cpuMainLapicId >= 0xFFU)
+        {
+          return ERR_INVALID_VALUE;
+        }
 
+        pDevice->isMSIEnabled = true;
+        msgCtrl &= ~PCIE_MSI_CONTROL_MME_MASK;
         msgCtrl |= PCIE_MSI_CONTROL_ENABLE;
-        msgAddr = 0xFEE00000 | (cpuMainLapicId << 12);
+        msgAddr = PCIE_MSI_LAPIC_ADDR_BASE | (cpuMainLapicId << PCIE_MSI_DEST_ID_SHIFT);
         msgData = kInterruptLine;
       }
       else
@@ -1573,21 +1643,29 @@ E_Return PCISetupInterruptMSI(S_PCIDevice*   pDevice,
 
         /* Disable MSI */
         msgCtrl &= ~PCIE_MSI_CONTROL_ENABLE;
-        msgAddr = 0;
-        msgData = 0;
+        msgAddr = 0U;
+        msgData = 0U;
       }
 
-      _MMIOWrite32((void*)(pDevice->msiBaseAddr + 4), msgAddr);
+      _MMIOWrite32((void*)(pDevice->msiBaseAddr + 4U), msgAddr);
       if ((msgCtrl & PCIE_MSI_CONTROL_64BIT) != 0)
       {
-        _MMIOWrite32((void*)(pDevice->msiBaseAddr + 8), 0);
-        _MMIOWrite32((void*)(pDevice->msiBaseAddr + 12), msgData);
+        _MMIOWrite32((void*)(pDevice->msiBaseAddr + 8U), 0U);
+        _MMIOWrite32((void*)(pDevice->msiBaseAddr + 12U), msgData);
+        if ((msgCtrl & PCIE_MSI_CONTROL_PVM) != 0U)
+        {
+          _MMIOWrite32((void*)(pDevice->msiBaseAddr + 16U), kIsEnabled ? 0U : 1U);
+        }
       }
       else
       {
-        _MMIOWrite32((void*)(pDevice->msiBaseAddr + 8), msgData);
+        _MMIOWrite32((void*)(pDevice->msiBaseAddr + 8U), msgData);
+        if ((msgCtrl & PCIE_MSI_CONTROL_PVM) != 0U)
+        {
+          _MMIOWrite32((void*)(pDevice->msiBaseAddr + 12U), kIsEnabled ? 0U : 1U);
+        }
       }
-      _MMIOWrite32((void*)(pDevice->msiBaseAddr), msgCtrl);
+      _MMIOWrite16((void*)(pDevice->msiBaseAddr + 2U), (uint16_t)(msgCtrl >> 16));
       KERNEL_DEBUG(PCIE_DRIVER_DEBUG_ENABLED,
                     MODULE_NAME,
                     "MSI %s for device at %p",
@@ -1621,49 +1699,88 @@ E_Return PCISetupInterruptMSIX(S_PCIDevice*   pDevice,
   uint32_t  msgAddr;
   uint32_t  msgData;
   uint32_t  vector;
+  uint16_t  tableSize;
+  uint32_t  entryCtrl;
 
   if (pDevice->isMSIEnabled != true)
   {
-    if (pDevice->msiXBaseAddr != 0)
+    if (pDevice->msiXBaseAddr != 0 && pDevice->pMSIXTable != NULL)
     {
       msgCtrl = _MMIORead32((void*)(pDevice->msiXBaseAddr));
+      tableSize = (uint16_t)(((msgCtrl >> 16) & PCIE_MSIX_TABLE_SIZE_MASK) + 1U);
+      if (kVector >= tableSize)
+      {
+        return ERR_INVALID_VALUE;
+      }
+
+      entryCtrl = _MMIORead32(&pDevice->pMSIXTable[kVector].vectorControl);
+
       if (kIsEnabled == true)
       {
-        pDevice->isMSIXEnabled = true;
+        if (kInterruptLine < PCIE_MIN_INT_VECTOR ||
+            kInterruptLine > PCIE_MAX_INT_VECTOR)
+        {
+          return ERR_INVALID_VALUE;
+        }
 
         /* Enable MSI-X */
         cpuMainLapicId = CPUGetLAPICIdByCore(kCoreId);
 
+        if (cpuMainLapicId >= 0xFFU)
+        {
+          return ERR_INVALID_VALUE;
+        }
+
+        if ((entryCtrl & PCIE_MSIX_ENTRY_MASKED) != 0U)
+        {
+          ++pDevice->msixActiveVectors;
+        }
+
+        pDevice->isMSIXEnabled = true;
         msgCtrl |= PCIE_MSIX_CONTROL_ENABLE;
         msgCtrl &= ~PCIE_MSIX_CONTROL_MASK;
-        msgAddr = 0xFEE00000 | (cpuMainLapicId << 12);
+        msgAddr = PCIE_MSI_LAPIC_ADDR_BASE | (cpuMainLapicId << PCIE_MSI_DEST_ID_SHIFT);
         msgData = kInterruptLine;
-        vector  = 0;
+        vector  = 0U;
       }
       else
       {
-        pDevice->isMSIXEnabled = false;
+        if (pDevice->isMSIXEnabled == false ||
+            (entryCtrl & PCIE_MSIX_ENTRY_MASKED) != 0U)
+        {
+          return NO_ERROR;
+        }
+
+        if (pDevice->msixActiveVectors > 0U)
+        {
+          --pDevice->msixActiveVectors;
+        }
 
         /* Disable MSI-X */
-        msgCtrl &= ~PCIE_MSIX_CONTROL_ENABLE;
-        msgAddr = 0;
-        msgData = 0;
-        vector  = 1;
+        msgAddr = 0U;
+        msgData = 0U;
+        vector  = PCIE_MSIX_ENTRY_MASKED;
+
+        if (pDevice->msixActiveVectors == 0U)
+        {
+          pDevice->isMSIXEnabled = false;
+          msgCtrl &= ~PCIE_MSIX_CONTROL_ENABLE;
+        }
       }
 
-      /* Initialize the MSI-X setup */
-      _MMIOWrite32((void*)(pDevice->msiXBaseAddr),
-                   msgCtrl | PCIE_MSIX_CONTROL_ENABLE | PCIE_MSIX_CONTROL_MASK);
+      /* Set global Function Mask while updating the table entry */
+      _MMIOWrite16((void*)(pDevice->msiXBaseAddr + 2U),
+                   (uint16_t)((msgCtrl | PCIE_MSIX_CONTROL_ENABLE |
+                               PCIE_MSIX_CONTROL_MASK) >> 16));
 
       /* Write the MSI-X table entries */
       _MMIOWrite32(&pDevice->pMSIXTable[kVector].msgAddrLow, msgAddr);
-      _MMIOWrite32(&pDevice->pMSIXTable[kVector].msgAddrHigh, 0);
+      _MMIOWrite32(&pDevice->pMSIXTable[kVector].msgAddrHigh, 0U);
       _MMIOWrite32(&pDevice->pMSIXTable[kVector].msgData, msgData);
       _MMIOWrite32(&pDevice->pMSIXTable[kVector].vectorControl, vector);
 
-      /* Write the MSI-X control register */
-      _MMIOWrite32((void*)(pDevice->msiXBaseAddr), msgCtrl);
-
+      /* Restore final MSI-X control register state */
+      _MMIOWrite16((void*)(pDevice->msiXBaseAddr + 2U), (uint16_t)(msgCtrl >> 16));
 
       KERNEL_DEBUG(PCIE_DRIVER_DEBUG_ENABLED,
                     MODULE_NAME,
@@ -1687,96 +1804,104 @@ E_Return PCISetupInterruptMSIX(S_PCIDevice*   pDevice,
 
 E_Return PrepareDeviceMSIInterrupt(S_PCIDevice* pDevice)
 {
-  E_Return  retCode;
-  uint16_t  status;
-  uint8_t   capabilitiesPtr;
-  uint32_t  capabilityHeader;
-  uint8_t   capabilityId;
-  uint32_t  commandReg;
-  void*     pCommandReg;
+  uint8_t   capOffset;
+  uint16_t  commandReg;
   uint8_t   bir;
   uint32_t  tableInfo;
   uintptr_t barPhysAddr;
   size_t    barSize;
+  uintptr_t tablePhysAddr;
+  uintptr_t alignedPhys;
+  uintptr_t pageOffset;
+  size_t    toMap;
+  void*     pMapped;
+  E_Return  retCode;
+  uint32_t  msgCtrl;
+  uint16_t  tableSize;
+  uint16_t  i;
 
-  pDevice->isMSIEnabled  = false;
-  pDevice->isMSIXEnabled = false;
+  pDevice->isMSIEnabled      = false;
+  pDevice->isMSIXEnabled     = false;
+  pDevice->msixActiveVectors = 0U;
+  pDevice->pMSIXTable        = NULL;
 
   /* Update the Command register */
-  pCommandReg = (void*)&pDevice->pFunction->command;
-  commandReg  = _MMIORead32(pCommandReg);
+  commandReg  = PCIReadConfig16(pDevice, 0x04U);
   commandReg |= PCI_COMMAND_BUS_MASTER_ENABLE |
                 PCI_COMMAND_MEMORY_SPACE_ENABLE |
                 PCI_COMMAND_LEGACY_INTERRUPT_DISABLE;
-  _MMIOWrite32(pCommandReg, commandReg);
+  PCIWriteConfig16(pDevice, 0x04U, commandReg);
 
   /* Check for MSI and MSI-X support */
-  pDevice->msiBaseAddr  = 0;
-  pDevice->msiXBaseAddr = 0;
-  commandReg = _MMIORead32(pCommandReg);
-  status     = commandReg >> 16;
-  if ((status & PCI_STATUS_CAPABILITIES_LIST) != 0)
+  pDevice->msiBaseAddr  = 0U;
+  pDevice->msiXBaseAddr = 0U;
+  capOffset = PCIFindCapability(pDevice, PCI_CAPABILITY_ID_MSI);
+  if (capOffset != 0U)
   {
-    commandReg = _MMIORead32(&pDevice->pFunction->capabilitiesPointer);
-    capabilitiesPtr = commandReg & 0xFF;
-    /* Process the capabilities pointer */
-    while (capabilitiesPtr != 0)
-    {
-      /* Read the capability ID */
-      capabilityHeader = _MMIORead32((void*)((uintptr_t)pDevice->pFunction +
-                                            capabilitiesPtr));
-      capabilityId = (uint8_t)(capabilityHeader & 0xFF);
-      if (capabilityId == PCI_CAPABILITY_ID_MSI)
-      {
-        pDevice->msiBaseAddr = (uintptr_t)pDevice->pFunction + capabilitiesPtr;
-      }
-      else if (capabilityId == PCI_CAPABILITY_ID_MSIX)
-      {
-        pDevice->msiXBaseAddr = (uintptr_t)pDevice->pFunction +
-                                capabilitiesPtr;
-      }
-      if (pDevice->msiBaseAddr != 0 && pDevice->msiXBaseAddr != 0)
-      {
-        break;
-      }
-      capabilitiesPtr = (uint8_t)((capabilityHeader >> 8) & 0xFF);
-    }
+    pDevice->msiBaseAddr = (uintptr_t)pDevice->pFunction + capOffset;
+  }
+  capOffset = PCIFindCapability(pDevice, PCI_CAPABILITY_ID_MSIX);
+  if (capOffset != 0U)
+  {
+    pDevice->msiXBaseAddr = (uintptr_t)pDevice->pFunction + capOffset;
   }
 
   /* Now get the BAR MSI-X Table*/
   if (pDevice->msiXBaseAddr != 0)
   {
     /* Get the BAR that the MSI-X is associated with */
-    tableInfo = _MMIORead32((void*)(pDevice->msiXBaseAddr + 4));
-    bir       = tableInfo & 0x7;
-    tableInfo = tableInfo & 0xFFFFFFF8;
+    tableInfo = _MMIORead32((void*)(pDevice->msiXBaseAddr + 4U));
+    bir       = tableInfo & 0x7U;
+    tableInfo = tableInfo & 0xFFFFFFF8U;
+
+    msgCtrl   = _MMIORead32((void*)(pDevice->msiXBaseAddr));
+    tableSize = (uint16_t)(((msgCtrl >> 16) & PCIE_MSIX_TABLE_SIZE_MASK) + 1U);
 
     barPhysAddr = PCIGetBARAddress(pDevice->pFunction, bir);
     barSize     = PCIGetBARSize(pDevice->pFunction, bir);
 
-    if (barPhysAddr != 0 && barSize != 0)
+    if (barPhysAddr != 0 && barSize != 0 &&
+        ((uint64_t)tableInfo +
+         ((uint64_t)tableSize * sizeof(S_MSIXTableEntry))) <= (uint64_t)barSize)
     {
+      tablePhysAddr = barPhysAddr + tableInfo;
+      alignedPhys   = tablePhysAddr & ~PAGE_SIZE_MASK;
+      pageOffset    = tablePhysAddr & PAGE_SIZE_MASK;
+      toMap         = ((barSize - tableInfo) + pageOffset + PAGE_SIZE_MASK) &
+                      ~PAGE_SIZE_MASK;
+
       /* Map the MSI-X table */
-      pDevice->pMSIXTable = MemoryKernelMap((void*)barPhysAddr,
-                                            barSize,
-                                            MEMMGR_MAP_HARDWARE |
-                                            MEMMGR_MAP_KERNEL   |
-                                            MEMMGR_MAP_RW,
-                                            &retCode);
-      if (retCode == NO_ERROR)
+      pMapped = MemoryKernelMap((void*)alignedPhys,
+                                toMap,
+                                MEMMGR_MAP_HARDWARE |
+                                MEMMGR_MAP_KERNEL   |
+                                MEMMGR_MAP_RW,
+                                &retCode);
+      if (retCode == NO_ERROR && pMapped != NULL)
       {
         /* Add the offset of the table */
         pDevice->pMSIXTable = (S_MSIXTableEntry*)
-                              ((uintptr_t)pDevice->pMSIXTable + tableInfo);
+                              ((uintptr_t)pMapped + pageOffset);
+
+        /* Ensure every MSI-X vector starts masked before MSI-X is enabled */
+        _MMIOWrite16((void*)(pDevice->msiXBaseAddr + 2U),
+                     (uint16_t)((msgCtrl & ~PCIE_MSIX_CONTROL_ENABLE) >> 16));
+        for (i = 0U; i < tableSize; ++i)
+        {
+          _MMIOWrite32(&pDevice->pMSIXTable[i].vectorControl, PCIE_MSIX_ENTRY_MASKED);
+          _MMIOWrite32(&pDevice->pMSIXTable[i].msgAddrLow, 0U);
+          _MMIOWrite32(&pDevice->pMSIXTable[i].msgAddrHigh, 0U);
+          _MMIOWrite32(&pDevice->pMSIXTable[i].msgData, 0U);
+        }
       }
       else
       {
-        pDevice->msiXBaseAddr = 0;
+        pDevice->msiXBaseAddr = 0U;
       }
     }
     else
     {
-      pDevice->msiXBaseAddr = 0;
+      pDevice->msiXBaseAddr = 0U;
     }
   }
 
@@ -1801,20 +1926,22 @@ E_Return PrepareDeviceMSIInterrupt(S_PCIDevice* pDevice)
 E_Return PrepareDeviceLegacyInterrupt(S_PCIDevice* pDevice)
 {
   E_Return retCode;
-  uint32_t commandReg;
-  void*    pCommandReg;
+  uint16_t commandReg;
+  uint32_t intReg;
+  uint8_t  interruptPin;
 
   /* Get the interrupt line and clear the INT emulation disable bit */
-  pDevice->irqLine = _MMIORead32(&pDevice->pFunction->interruptLine) & 0xFF;
+  intReg           = _MMIORead32(&pDevice->pFunction->interruptLine);
+  pDevice->irqLine = (uint8_t)(intReg & 0xFFU);
+  interruptPin     = (uint8_t)((intReg >> 8) & 0xFFU);
 
-  if (pDevice->irqLine != 0xFF)
+  if (interruptPin != 0x00U && pDevice->irqLine != 0xFFU)
   {
-    pCommandReg = (void*)&pDevice->pFunction->command;
-    commandReg  = _MMIORead32(pCommandReg);
+    commandReg  = PCIReadConfig16(pDevice, 0x04U);
     commandReg |= PCI_COMMAND_BUS_MASTER_ENABLE |
                   PCI_COMMAND_MEMORY_SPACE_ENABLE;
-    commandReg &= ~PCI_COMMAND_LEGACY_INTERRUPT_DISABLE;
-    _MMIOWrite32(pCommandReg, commandReg);
+    commandReg &= (uint16_t)~PCI_COMMAND_LEGACY_INTERRUPT_DISABLE;
+    PCIWriteConfig16(pDevice, 0x04U, commandReg);
 
     retCode = NO_ERROR;
   }
@@ -1835,7 +1962,11 @@ uint32_t PCIReadConfig32(const S_PCIDevice* kpDevice, const uint16_t kOffset)
   void*    pRegister;
   uint32_t value;
 
-  pRegister = (void*)((uintptr_t)&kpDevice->pFunction + (kOffset & 0xFFC));
+  PCIE_ASSERT(kOffset < 0x1000U,
+              "PCIe configuration offset out of 4KB ECAM range",
+              ERR_INVALID_VALUE);
+
+  pRegister = (void*)((uintptr_t)kpDevice->pFunction + (kOffset & 0xFFCU));
 
   value = _MMIORead32(pRegister);
 
@@ -1848,7 +1979,11 @@ void PCIWriteConfig32(const S_PCIDevice* kpDevice,
 {
   void* pRegister;
 
-  pRegister = (void*)((uintptr_t)&kpDevice->pFunction + (kOffset & 0xFFC));
+  PCIE_ASSERT(kOffset < 0x1000U,
+              "PCIe configuration offset out of 4KB ECAM range",
+              ERR_INVALID_VALUE);
+
+  pRegister = (void*)((uintptr_t)kpDevice->pFunction + (kOffset & 0xFFCU));
 
   _MMIOWrite32(pRegister, kValue);
 }
@@ -1857,50 +1992,49 @@ uint16_t PCIReadConfig16(const S_PCIDevice* kpDevice, const uint16_t kOffset)
 {
   uint32_t val32;
 
+  PCIE_ASSERT(kOffset < 0x1000U,
+              "PCIe configuration offset out of 4KB ECAM range",
+              ERR_INVALID_VALUE);
+
   val32 = PCIReadConfig32(kpDevice, kOffset);
 
-  return (uint16_t)((val32 >> ((kOffset & 2) * 8)) & 0xFFFF);
+  return (uint16_t)((val32 >> ((kOffset & 2U) * 8U)) & 0xFFFFU);
 }
 
 void PCIWriteConfig16(const S_PCIDevice* kpDevice,
                       const uint16_t     kOffset,
                       const uint16_t     kValue)
 {
-  uint32_t shift;
-  uint32_t val32;
 
-  val32 = PCIReadConfig32(kpDevice, kOffset);
-  shift = (kOffset & 2) * 8;
+  PCIE_ASSERT(kOffset < 0x1000U,
+              "PCIe configuration offset out of 4KB ECAM range",
+              ERR_INVALID_VALUE);
 
-  val32 &= ~(0xFFFFU << shift);
-  val32 |= ((uint32_t)kValue << shift);
-
-  PCIWriteConfig32(kpDevice, kOffset, val32);
+  _MMIOWrite16((void*)((uintptr_t)kpDevice->pFunction + (kOffset & 0xFFEU)), kValue);
 }
 
 uint8_t PCIReadConfig8(const S_PCIDevice* kpDevice, const uint16_t kOffset)
 {
   uint32_t val32;
 
+  PCIE_ASSERT(kOffset < 0x1000U,
+              "PCIe configuration offset out of 4KB ECAM range",
+              ERR_INVALID_VALUE);
+
   val32 = PCIReadConfig32(kpDevice, kOffset);
 
-  return (uint16_t)((val32 >> ((kOffset & 3) * 8)) & 0xFF);
+  return (uint8_t)((val32 >> ((kOffset & 3U) * 8U)) & 0xFFU);
 }
 
 void PCIWriteConfig8(const S_PCIDevice* kpDevice,
                      const uint16_t     kOffset,
                      const uint8_t      kValue)
 {
-  uint32_t shift;
-  uint32_t val32;
+  PCIE_ASSERT(kOffset < 0x1000U,
+              "PCIe configuration offset out of 4KB ECAM range",
+              ERR_INVALID_VALUE);
 
-  val32 = PCIReadConfig32(kpDevice, kOffset);
-  shift = (kOffset & 3) * 8;
-
-  val32 &= ~(0xFFU << shift);
-  val32 |= ((uint32_t)kValue << shift);
-
-  PCIWriteConfig32(kpDevice, kOffset, val32);
+  _MMIOWrite8((void*)((uintptr_t)kpDevice->pFunction + kOffset), kValue);
 }
 
 uint8_t PCIFindCapability(const S_PCIDevice* kpDevice, const uint8_t kCapId)
@@ -1912,19 +2046,20 @@ uint8_t PCIFindCapability(const S_PCIDevice* kpDevice, const uint8_t kCapId)
 
   /* Verify a capability list exists */
   status = PCIReadConfig16(kpDevice, PCI_REG_STATUS);
-  if (status != 0xFFFF && (status & PCI_STATUS_CAP_LIST) == 0)
+  if (status != 0xFFFF && (status & PCI_STATUS_CAP_LIST) != 0)
   {
-    /* 2. Read the initial Capabilities Pointer */
-    capOffset = PCIReadConfig8(kpDevice, PCI_REG_CAP_PTR) & 0xFC;
+    /* Read the initial Capabilities Pointer */
+    capOffset = PCIReadConfig8(kpDevice, PCI_REG_CAP_PTR) & 0xFCU;
 
-    /* 3. Walk the linked list */
-    for (i = 0; i < PCI_MAX_CAP_VISIT; ++i)
+    /* Walk the linked list */
+    for (i = 0U; i < PCI_MAX_CAP_VISIT && capOffset >= 0x40U; ++i)
     {
       currentId = PCIReadConfig8(kpDevice, capOffset);
 
       /* Guard against unimplemented or disconnected bus reads */
-      if (currentId == 0xFF)
+      if (currentId == 0xFFU)
       {
+        capOffset = 0U;
         break;
       }
 
@@ -1934,12 +2069,7 @@ uint8_t PCIFindCapability(const S_PCIDevice* kpDevice, const uint8_t kCapId)
       }
 
       /* Advance to the next capability pointer located at offset + 1 */
-      capOffset = PCIReadConfig8(kpDevice, capOffset + 1) & 0xFC;
-      if (capOffset > 0x40)
-      {
-        capOffset = 0;
-        break;
-      }
+      capOffset = PCIReadConfig8(kpDevice, capOffset + 1U) & 0xFCU;
     }
     if (i == PCI_MAX_CAP_VISIT)
     {
@@ -1972,7 +2102,7 @@ uint16_t PCIFindExtendedCapability(const S_PCIDevice* kpDevice,
       header = PCIReadConfig32(kpDevice, offset);
 
       /* An all-zero or all-ones header indicates unimplemented/empty ECAM space */
-      if (header == 0x00000000 || header == 0xFFFFFFFF)
+      if (header == 0x00000000U || header == 0xFFFFFFFFU)
       {
         offset = 0;
         break;

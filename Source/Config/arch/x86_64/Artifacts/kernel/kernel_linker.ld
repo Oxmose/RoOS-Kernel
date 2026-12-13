@@ -32,14 +32,14 @@ MEMORY
 
     /* 1 page / frame left blank to catch overflow */
     KERNEL_NON_FREE_HEAP(rw) :   ORIGIN = 0xFFFFFFFF802A3000,    LENGTH = 512K
-    KERNEL_HEAP         (rw) :   ORIGIN = 0xFFFFFFFF80323000,    LENGTH = 1M
+    KERNEL_HEAP         (rw) :   ORIGIN = 0xFFFFFFFF80323000,    LENGTH = 2M
 
     /* 1 page / frame left blank to catch overflow */
-    KERNEL_END_PAGE     (r)  :   ORIGIN = 0xFFFFFFFF80424000,    LENGTH = 1K
+    KERNEL_END_PAGE     (r)  :   ORIGIN = 0xFFFFFFFF80524000,    LENGTH = 1K
 
-    KERNEL_TEST_BUFFER  (rw) :   ORIGIN = 0xFFFFFFFF80425000,    LENGTH = 256K
+    KERNEL_TEST_BUFFER  (rw) :   ORIGIN = 0xFFFFFFFF80525000,    LENGTH = 256K
 
-    KERNEL_RAMDISK      (rw) :   ORIGIN = 0xFFFFFFFF804A5000,    LENGTH = 512K
+    KERNEL_RAMDISK      (rw) :   ORIGIN = 0xFFFFFFFF805A5000,    LENGTH = 512K
 }
 
 /* Memory layout */

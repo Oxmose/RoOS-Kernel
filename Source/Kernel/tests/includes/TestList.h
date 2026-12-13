@@ -33,7 +33,7 @@
 /** @brief Panic test enabled flag */
 #define TEST_PANIC_ENABLED                        0
 #define TEST_OS_KMUTEX_ENABLED                    0
-#define TEST_OS_KSEMAPHORE_ENABLED                1
+#define TEST_OS_KSEMAPHORE_ENABLED                0
 #define TEST_KHEAP_ENABLED                        0
 #define TEST_DEVTREE_ENABLED                      0
 #define TEST_CRITICAL_ENABLED                     0
@@ -45,7 +45,7 @@
 #define TEST_OS_VECTOR_ENABLED                    0
 #define TEST_RAMDISK_ENABLED                      0
 #define TEST_USTARFS_ENABLED                      0
-#define TEST_STORAGE_ENABLED                      0
+#define TEST_STORAGE_ENABLED                      1
 #define TEST_KWORKER_ENABLED                      0
 #define TEST_OS_KQUEUE_ENABLED                    0
 #define TEST_OS_FAST_QUEUES_ENABLED               0
@@ -55,7 +55,7 @@
 #define TEST_LIBC_ENABLED                         0
 #define TEST_ARP_ENABLED                          0
 #define TEST_ETHERNET_ENABLED                     0
-#define TEST_ICMP_ENABLED                         1
+#define TEST_ICMP_ENABLED                         0
 #define TEST_IPV4_ENABLED                         0
 #define TEST_NETBUFFER_ENABLED                    0
 #define TEST_NETMANAGER_ENABLED                   0

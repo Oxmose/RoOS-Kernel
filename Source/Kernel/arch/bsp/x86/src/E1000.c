@@ -886,6 +886,9 @@
 /** @brief Maximum number of VLAN filters supported */
 #define E1000_VLAN_FILTER_TABLE_SIZE 128
 
+/** @brief Receive Address High Register: Valid */
+#define E1000_RAH_VALID 0x80000000
+
 /*******************************************************************************
  * STRUCTURES AND TYPES
  ******************************************************************************/
@@ -2117,7 +2120,7 @@ static void _Detach(S_E1000Driver* pDriver)
 
   if (pDriver->interruptLine > 0)
   {
-    if (pDriver->useLegacyInterrupts == true)
+    if (pDriver->useLegacyInterrupts == false)
     {
       PCISetupInterruptMSI(pDriver->pPCIDevice, 0, 0, false);
     }
@@ -2337,7 +2340,7 @@ static E_Return _DetectDevice(S_PCIDevice* pDevice, S_E1000Driver* pDriver)
   pDriver->barAddress = PCIGetBARAddress(pDevice->pFunction, 0);
   pDriver->barSize    = PCIGetBARSize(pDevice->pFunction, 0);
 
-  if (pDriver->barAddress != 0 || pDriver->barSize != 0)
+  if (pDriver->barAddress != 0 && pDriver->barSize != 0)
   {
     KERNEL_DEBUG(E1000_DRIVER_DEBUG_ENABLED,
                  MODULE_NAME,
@@ -2407,6 +2410,7 @@ static E_Return _DetectDevice(S_PCIDevice* pDevice, S_E1000Driver* pDriver)
   }
   else
   {
+    retCode = ERR_NOT_FOUND;
     pDriver->barAddress = 0;
     pDriver->barSize = 0;
     KERNEL_ERROR("Failed to detect BAR for device %04X:%04X:%04X\n",
@@ -2606,6 +2610,8 @@ static E_Return _AllocateDeviceTXResources(S_E1000Driver* pDriver)
 
 static void _SetDeviceMAC(S_E1000Driver* pDriver, const uint64_t kMACAddress)
 {
+  uint64_t macAddress;
+
   KERNEL_DEBUG(E1000_DRIVER_DEBUG_ENABLED,
                MODULE_NAME,
                "E1000 device %04X:%04X:%04X setting MAC address to "
@@ -2621,10 +2627,13 @@ static void _SetDeviceMAC(S_E1000Driver* pDriver, const uint64_t kMACAddress)
                (uint8_t)((kMACAddress >> 40) & 0xFF));
 
   /* Write the MAC address to the device */
+  macAddress = ((kMACAddress & 0x0000FFFFFFFFFFFF) |
+                (((uint64_t)E1000_RAH_VALID) << 32));
+
   _MMIOWrite32(E1000_REG(pDriver->barAddress, E1000_RAL),
-               kMACAddress & 0xFFFFFFFF);
+               macAddress & 0xFFFFFFFF);
   _MMIOWrite32(E1000_REG(pDriver->barAddress, E1000_RAH),
-               (kMACAddress >> 32) & 0x0000FFFF);
+               (uint32_t)(macAddress >> 32));
 }
 
 static void _ReleaseDeviceResources(S_E1000Driver* pDriver)
@@ -3000,7 +3009,7 @@ static E_Return _SetupDeviceInterrupts(S_E1000Driver* pDriver)
       }
       else
       {
-        if (pDriver->useLegacyInterrupts == true)
+        if (pDriver->useLegacyInterrupts == false)
         {
           PCISetupInterruptMSI(pDevice, 0, 0, false);
         }
@@ -3550,8 +3559,9 @@ static E_Return _DevUplinkSafe(S_E1000Driver* pDriver)
 
 static E_Return _DevDownlinkSafe(S_E1000Driver* pDriver)
 {
-  E_Return retCode;
-  uint32_t regValue;
+  E_Return     retCode;
+  uint32_t     regValue;
+  S_NetBuffer* pBuffer;
 
   KERNEL_DEBUG(E1000_DRIVER_DEBUG_ENABLED,
                MODULE_NAME,
@@ -3618,6 +3628,13 @@ static E_Return _DevDownlinkSafe(S_E1000Driver* pDriver)
                    pDriver->pPCIDevice->slot,
                    pDriver->pPCIDevice->function);
     }
+
+    /* Wake all waiting threads */
+    pBuffer = NetBufferAllocate(&pDriver->networkDevice, 10);
+    E1000_ASSERT(pBuffer != NULL,
+                 "E1000E devicefailed to allocate buffer\n",
+                 ERR_NO_MEMORY);
+    NetManagerNotifyTXComplete(pBuffer, false);
   }
   else
   {
@@ -4179,7 +4196,7 @@ static void _CompleteTransmit(S_E1000Driver* pDriver, bool* pIsMoreToClean)
                   pDriver->pPCIDevice->function,
                   freeBuffers[nextIdx],
                   freeBuffers[nextIdx]->length);
-      NetBufferFree(freeBuffers[nextIdx]);
+      NetManagerNotifyTXComplete(freeBuffers[nextIdx], false);
     }
 
     /* If we haven't cleaned enough buffers, respin */
@@ -4450,15 +4467,22 @@ static void _UpdateStatistics(void* pDriver)
 
 static ssize_t _IOControlGetStats(S_E1000Driver* pDriver, void* pArg)
 {
-  ssize_t  retCode;
+  ssize_t         retCode;
+  uint32_t        mapFlags;
+  S_KernelThread* pCurThread;
+
+  pCurThread = GetCurrentThread();
+  mapFlags = MEMMGR_MAP_KERNEL | MEMMGR_MAP_RW;
+  if (pCurThread->type == THREAD_TYPE_USER)
+  {
+    mapFlags |= MEMMGR_MAP_USER;
+  }
 
   /* Validate parameters */
   if (pArg != NULL &&
-      MemoryStringIsMapped(pArg,
-                           sizeof(S_NetworkStatistics),
-                           MEMMGR_MAP_USER |
-                           MEMMGR_MAP_KERNEL |
-                           MEMMGR_MAP_RW) == true)
+      MemoryIsMappedWithFlags(pArg,
+                              sizeof(S_NetworkStatistics),
+                              mapFlags) == true)
   {
     _UpdateStatistics(pDriver);
 
@@ -4496,17 +4520,24 @@ static ssize_t _IOControlResetStats(S_E1000Driver* pDriver)
 
 static ssize_t _IOControlSetMACAddress(S_E1000Driver* pDriver, void* pArg)
 {
-  ssize_t  retCode;
-  uint64_t macAddress;
-  E_Return internalErr;
+  ssize_t         retCode;
+  uint64_t        macAddress;
+  E_Return        internalErr;
+  uint32_t        mapFlags;
+  S_KernelThread* pCurThread;
+
+  pCurThread = GetCurrentThread();
+  mapFlags = MEMMGR_MAP_KERNEL | MEMMGR_MAP_RW;
+  if (pCurThread->type == THREAD_TYPE_USER)
+  {
+    mapFlags |= MEMMGR_MAP_USER;
+  }
 
   /* Validate parameters */
   if (pArg != NULL &&
-      MemoryStringIsMapped(pArg,
-                           sizeof(uint64_t),
-                           MEMMGR_MAP_USER |
-                           MEMMGR_MAP_KERNEL |
-                           MEMMGR_MAP_RW) == true)
+      MemoryIsMappedWithFlags(pArg,
+                              sizeof(uint64_t),
+                              mapFlags) == true)
   {
     /* Validate the MAC address */
     macAddress = (*(uint64_t*)pArg) & 0x0000FFFFFFFFFFFF;
@@ -4573,17 +4604,24 @@ static ssize_t _IOControlSetMACAddress(S_E1000Driver* pDriver, void* pArg)
 
 static ssize_t _IOControlGetMACAddress(S_E1000Driver* pDriver, void* pArg)
 {
-  ssize_t   retCode;
-  uint64_t* pMACAddress;
-  E_Return  internalErr;
+  ssize_t         retCode;
+  uint64_t*       pMACAddress;
+  E_Return        internalErr;
+  uint32_t        mapFlags;
+  S_KernelThread* pCurThread;
+
+  pCurThread = GetCurrentThread();
+  mapFlags = MEMMGR_MAP_KERNEL | MEMMGR_MAP_RW;
+  if (pCurThread->type == THREAD_TYPE_USER)
+  {
+    mapFlags |= MEMMGR_MAP_USER;
+  }
 
   /* Validate parameters */
   if (pArg != NULL &&
-      MemoryStringIsMapped(pArg,
-                           sizeof(uint64_t),
-                           MEMMGR_MAP_USER |
-                           MEMMGR_MAP_KERNEL |
-                           MEMMGR_MAP_RW) == true)
+      MemoryIsMappedWithFlags(pArg,
+                              sizeof(uint64_t),
+                              mapFlags) == true)
   {
     internalErr = KernelMutexLock(&pDriver->configLock);
     E1000_ASSERT(internalErr == NO_ERROR,
@@ -4612,17 +4650,24 @@ static ssize_t _IOControlGetMACAddress(S_E1000Driver* pDriver, void* pArg)
 
 static ssize_t _IOControlSetLoopbackMode(S_E1000Driver* pDriver, void* pArg)
 {
-  ssize_t  retCode;
-  E_Return internalErr;
-  bool     isLoopbackEnabled;
+  ssize_t         retCode;
+  E_Return        internalErr;
+  bool            isLoopbackEnabled;
+  uint32_t        mapFlags;
+  S_KernelThread* pCurThread;
+
+  pCurThread = GetCurrentThread();
+  mapFlags = MEMMGR_MAP_KERNEL | MEMMGR_MAP_RW;
+  if (pCurThread->type == THREAD_TYPE_USER)
+  {
+    mapFlags |= MEMMGR_MAP_USER;
+  }
 
   /* Validate parameters */
   if (pArg != NULL &&
-      MemoryStringIsMapped(pArg,
-                           sizeof(bool),
-                           MEMMGR_MAP_USER |
-                           MEMMGR_MAP_KERNEL |
-                           MEMMGR_MAP_RO) == true)
+      MemoryIsMappedWithFlags(pArg,
+                              sizeof(bool),
+                              mapFlags) == true)
   {
     isLoopbackEnabled = *(bool*)pArg;
     KERNEL_DEBUG(E1000_DRIVER_DEBUG_ENABLED,
@@ -4675,15 +4720,22 @@ static ssize_t _IOControlSetLoopbackMode(S_E1000Driver* pDriver, void* pArg)
 
 static ssize_t _IOControlGetLinkStatus(S_E1000Driver* pDriver, void* pArg)
 {
-  ssize_t retCode;
+  ssize_t         retCode;
+  uint32_t        mapFlags;
+  S_KernelThread* pCurThread;
+
+  pCurThread = GetCurrentThread();
+  mapFlags = MEMMGR_MAP_KERNEL | MEMMGR_MAP_RW;
+  if (pCurThread->type == THREAD_TYPE_USER)
+  {
+    mapFlags |= MEMMGR_MAP_USER;
+  }
 
   /* Validate parameters */
   if (pArg != NULL &&
-      MemoryStringIsMapped(pArg,
-                           sizeof(bool),
-                           MEMMGR_MAP_USER |
-                           MEMMGR_MAP_KERNEL |
-                           MEMMGR_MAP_RW) == true)
+      MemoryIsMappedWithFlags(pArg,
+                              sizeof(bool),
+                              mapFlags) == true)
   {
     if (pDriver->isInitialized == true)
     {
@@ -4764,14 +4816,21 @@ static ssize_t _IOControlForceSpeedDuplex(S_E1000Driver* pDriver, void* pArg)
   S_NetworkLinkConfig* pConfig;
   bool                 valid;
   E_Return             internalErr;
+  uint32_t             mapFlags;
+  S_KernelThread*      pCurThread;
+
+  pCurThread = GetCurrentThread();
+  mapFlags = MEMMGR_MAP_KERNEL | MEMMGR_MAP_RW;
+  if (pCurThread->type == THREAD_TYPE_USER)
+  {
+    mapFlags |= MEMMGR_MAP_USER;
+  }
 
   /* Validate parameters */
   if (pArg != NULL &&
-      MemoryStringIsMapped(pArg,
-                           sizeof(S_NetworkLinkConfig),
-                           MEMMGR_MAP_USER |
-                           MEMMGR_MAP_KERNEL |
-                           MEMMGR_MAP_RW) == true)
+      MemoryIsMappedWithFlags(pArg,
+                              sizeof(S_NetworkLinkConfig),
+                              mapFlags) == true)
   {
 
     /* Gather parameters */

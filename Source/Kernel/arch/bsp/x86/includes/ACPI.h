@@ -42,15 +42,15 @@ typedef struct
   uint32_t ioApicAddr;
   /** @brief Stores the IO-APIC GSI base address. */
   uint32_t globalSystemInterruptBase;
-} S_IOACPIDescriptor;
+} S_IOAPICDescriptor;
 
 /** @brief APIC LAPIC custom descriptor */
 typedef struct
 {
   /** @brief Stores the LAPIC CPU identifier. */
-  uint8_t cpuId;
+  uint32_t cpuId;
   /** @brief Stores the LAPIC identifier.  */
-  uint8_t lapicId;
+  uint32_t lapicId;
   /** @brief Stores the LAPIC configuration flags. */
   uint32_t flags;
 } S_LAPICDescriptor;
@@ -115,7 +115,7 @@ typedef struct
 typedef struct S_IOAPICNode
 {
   /** @brief IO APIC descriptor */
-  S_IOACPIDescriptor ioApic;
+  S_IOAPICDescriptor ioApic;
   /** @brief Pointer to the next IO APIC node */
   struct S_IOAPICNode* pNext;
 } S_IOAPICNode;
@@ -184,7 +184,7 @@ typedef struct S_PCIConfigNode
    *
    * @return The number of LAPIC detected in the system is returned.
    */
-  uint8_t ACPIGetLAPICCount(void);
+  uint32_t ACPIGetLAPICCount(void);
 
   /**
    * @brief Returns the list of detected LAPICs.
@@ -249,6 +249,19 @@ typedef struct S_PCIConfigNode
    * parameter.
    */
   uint32_t ACPIGetRemapedIRQ(const uint32_t kIRQNumber);
+
+  /**
+   * @brief Returns the flags of the IRQ override.
+   *
+   * @details Returns the flags of the IRQ override. This function must be
+   * called after the init_acpi function.
+   *
+   * @param[in] kIRQNumber The initial IRQ number to check.
+   *
+   * @return The flags of the IRQ override corresponding to the irq number given
+   * as parameter.
+   */
+  uint16_t ACPIGetIRQOverrideFlags(const uint32_t kIRQNumber);
 
   /**
    * @brief Returns the list of detected PCI configuration spaces.

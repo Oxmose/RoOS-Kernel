@@ -57,8 +57,6 @@
 #define VGA_CONSOLE_CURSOR_COMM_LOW  0x0F
 /** @brief VGA cursor position command high. */
 #define VGA_CONSOLE_CURSOR_COMM_HIGH 0x0E
-/** @brief VGA synchronization port */
-#define VGA_CONSOLE_CURSOR_SYNC 0x3DA
 
 /** @brief VGA console line count */
 #define VGA_CONSOLE_LINE_COUNT 25
@@ -98,7 +96,7 @@ typedef struct
   const char* kpDevicePath;
   /** @brief Buffer lock */
   T_Spinlock bufferLock;
-} S_VGAControler;
+} S_VGAController;
 
 
 /*******************************************************************************
@@ -425,7 +423,7 @@ static S_LayerDriver  sX86VGADriver =
 };
 
 /** @brief VGA driver controller. */
-static S_VGAControler sVGADriverCtrl;
+static S_VGAController sVGADriverCtrl;
 
 /** @brief VGA VFS driver controller. */
 static T_VFSDriver sVFSDriver;
@@ -446,7 +444,7 @@ static E_Return _Attach(void)
   if (CONFIG_USE_VESA == 0)
   {
     /* Init structures */
-    memset(&sVGADriverCtrl, 0, sizeof(S_VGAControler));
+    memset(&sVGADriverCtrl, 0, sizeof(S_VGAController));
 
     sVGADriverCtrl.frameRate = CONFIG_VGA_TEXT_REFRESH_RATE;
     sVGADriverCtrl.kpDevicePath = CONFIG_VGA_TEXT_DEVICE_PATH;
@@ -550,8 +548,6 @@ static E_Return _Attach(void)
     }
     else
     {
-      retCode = MemoryKernelUnmap(mappedFrameBufferAddr, frameBufferPhysSize);
-      VGA_ASSERT(retCode == NO_ERROR, "Failed to unmap framebuffer", retCode);
       retCode = ERR_EXCEEDED_LIMIT;
     }
   }
@@ -568,8 +564,6 @@ static inline void _PrintChar(const uint32_t kLine,
 {
   volatile uint16_t* pScreenMem;
 
-  SpinlockAcquire(&sVGADriverCtrl.bufferLock);
-
   if ((uint8_t)kLine < VGA_CONSOLE_LINE_COUNT &&
       (uint8_t)kColumn < VGA_CONSOLE_COLUMN_COUNT)
   {
@@ -581,12 +575,15 @@ static inline void _PrintChar(const uint32_t kLine,
                   ((sVGADriverCtrl.screenScheme.background << 8) & 0xF000) |
                   ((sVGADriverCtrl.screenScheme.foreground << 8) & 0x0F00);
   }
-
-  SpinlockRelease(&sVGADriverCtrl.bufferLock);
 }
 
 static void _ProcessChar(const char kCharacter)
 {
+  uint32_t intState;
+
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  SpinlockAcquireISR(&sVGADriverCtrl.bufferLock);
+
   /* If character is a normal ASCII character */
   if (kCharacter > 31 && kCharacter < 127)
   {
@@ -659,6 +656,7 @@ static void _ProcessChar(const char kCharacter)
         _FastFill((uintptr_t)sVGADriverCtrl.pInternalBuffer,
                   0,
                   sVGADriverCtrl.framebufferSize / sizeof(uint16_t));
+        _SetCursor(0, 0);
         break;
       /* Line return */
       case '\r':
@@ -669,16 +667,24 @@ static void _ProcessChar(const char kCharacter)
         break;
     }
   }
+
+  SpinlockReleaseISR(&sVGADriverCtrl.bufferLock);
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
 }
 
 static void _ClearFramebuffer(void)
 {
-  SpinlockAcquire(&sVGADriverCtrl.bufferLock);
+  uint32_t intState;
+
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  SpinlockAcquireISR(&sVGADriverCtrl.bufferLock);
   /* Clear all screen */
   _FastFill((uintptr_t)sVGADriverCtrl.pInternalBuffer,
             0,
             sVGADriverCtrl.framebufferSize / sizeof(uint16_t));
-  SpinlockRelease(&sVGADriverCtrl.bufferLock);
+  _SetCursor(0, 0);
+  SpinlockReleaseISR(&sVGADriverCtrl.bufferLock);
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
 }
 
 static void _GetCursor(S_ConsoleCursor* pBuffer)
@@ -711,6 +717,11 @@ static void _Scroll(const E_ScrollDirection kDirection, const uint32_t kLines)
   uint8_t   j;
   uint16_t* pScreenMem;
 
+  if (kLines == 0)
+  {
+    return;
+  }
+
   if (VGA_CONSOLE_LINE_COUNT < kLines)
   {
     toScroll = VGA_CONSOLE_LINE_COUNT;
@@ -723,7 +734,6 @@ static void _Scroll(const E_ScrollDirection kDirection, const uint32_t kLines)
   /* Select scroll direction */
   if (kDirection == SCROLL_DOWN)
   {
-    SpinlockAcquire(&sVGADriverCtrl.bufferLock);
     /* For each line scroll we want */
     for (j = 0; j < toScroll; ++j)
     {
@@ -741,7 +751,6 @@ static void _Scroll(const E_ScrollDirection kDirection, const uint32_t kLines)
 
     /* Replace cursor */
     _SetCursor(VGA_CONSOLE_LINE_COUNT - toScroll, 0);
-    SpinlockRelease(&sVGADriverCtrl.bufferLock);
   }
 }
 
@@ -761,53 +770,49 @@ static void _GetScheme(S_ColorScheme* pBuffer)
 static void _Flush(void)
 {
   uint16_t  cursorPosition;
-  uint16_t* pFrameBuffer;
+  uint32_t  cursorX;
+  uint32_t  cursorY;
+  uint32_t  intState;
+
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  SpinlockAcquireISR(&sVGADriverCtrl.bufferLock);
 
   if (sVGADriverCtrl.pFramebuffer != sVGADriverCtrl.pInternalBuffer)
   {
-    SpinlockAcquire(&sVGADriverCtrl.bufferLock);
     _FastMemcpy(sVGADriverCtrl.pFramebuffer,
                 sVGADriverCtrl.pInternalBuffer,
                 sVGADriverCtrl.framebufferSize);
-    SpinlockRelease(&sVGADriverCtrl.bufferLock);
   }
 
-  /* Display new position on screen */
-  cursorPosition = sVGADriverCtrl.screenCursor.x +
-                   sVGADriverCtrl.screenCursor.y * VGA_CONSOLE_COLUMN_COUNT;
+  cursorX = (sVGADriverCtrl.screenCursor.x < VGA_CONSOLE_COLUMN_COUNT) ?
+            sVGADriverCtrl.screenCursor.x : (VGA_CONSOLE_COLUMN_COUNT - 1U);
+  cursorY = (sVGADriverCtrl.screenCursor.y < VGA_CONSOLE_LINE_COUNT) ?
+            sVGADriverCtrl.screenCursor.y : (VGA_CONSOLE_LINE_COUNT - 1U);
 
-  pFrameBuffer = GET_FRAME_BUFFER_AT(sVGADriverCtrl.screenCursor.y,
-                                     sVGADriverCtrl.screenCursor.x);
-  *pFrameBuffer = ' ' |((FG_WHITE | BG_BLACK) << 8);
+  /* Display new position on screen */
+  cursorPosition = (uint16_t)(cursorX + cursorY * VGA_CONSOLE_COLUMN_COUNT);
+
   /* Send low part to the screen */
   CPUPortWriteByte(VGA_CONSOLE_CURSOR_COMM_LOW, VGA_CONSOLE_COMM_PORT);
-  CPUPortWriteByte((int8_t)(cursorPosition & 0x00FF), VGA_CONSOLE_DATA_PORT);
+  CPUPortWriteByte((uint8_t)(cursorPosition & 0x00FFU), VGA_CONSOLE_DATA_PORT);
 
   /* Send high part to the screen */
   CPUPortWriteByte(VGA_CONSOLE_CURSOR_COMM_HIGH, VGA_CONSOLE_COMM_PORT);
-  CPUPortWriteByte((int8_t)((cursorPosition & 0xFF00) >> 8),
+  CPUPortWriteByte((uint8_t)((cursorPosition & 0xFF00) >> 8),
                    VGA_CONSOLE_DATA_PORT);
+
+  SpinlockReleaseISR(&sVGADriverCtrl.bufferLock);
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
 }
 
 static void* _DisplayRoutine(void* pArgs)
 {
   E_Return retCode;
-  uint8_t  traceStatus;
 
   (void)pArgs;
 
   while (true)
   {
-    /* VSync wait */
-    do
-    {
-      traceStatus = CPUPortReadByte(VGA_CONSOLE_CURSOR_SYNC);
-    } while (traceStatus != 0);
-    do
-    {
-      traceStatus = CPUPortReadByte(VGA_CONSOLE_CURSOR_SYNC);
-    } while (traceStatus == 0);
-
     _Flush();
 
     retCode = SleepNs(1000000000 / sVGADriverCtrl.frameRate, NULL);
@@ -842,6 +847,17 @@ static inline void _FastFill(uintptr_t      bufferAddr,
   replicateValue[7] = kPixel;
 
   pDestPtr = (char*)bufferAddr;
+
+  if (((uintptr_t)pDestPtr & 0x1U) != 0U)
+  {
+    while (pixelCount > 0U)
+    {
+      *(uint16_t*)pDestPtr = kPixel;
+      pDestPtr += sizeof(uint16_t);
+      --pixelCount;
+    }
+    return;
+  }
 
   /* First unaligned */
   while (((uintptr_t)pDestPtr & 0xF) != 0 && pixelCount > 0)
@@ -919,6 +935,7 @@ static inline void _FastFill(uintptr_t      bufferAddr,
 
     /* Restore the XMM0 register */
     __asm__ __volatile__ ("movaps %0, %%xmm0\n\t"
+                          "sfence\n\t"
                           :
                           : "m" (xmmSave)
                           : "memory");
@@ -948,15 +965,17 @@ static inline void _FastMemcpy(void*       pDest,
   pSrcPtr = kpSrc;
   pDstPtr = pDest;
 
-  /* If not the same alignement, we will never be able to align, use memcpy */
-  if (((uintptr_t)pSrcPtr & 0xF) != ((uintptr_t)pDstPtr & 0xF) || size <= 20)
+  /* Must have matching 16-byte alignment and even alignment offset */
+  if (((uintptr_t)pSrcPtr & 0xF) != ((uintptr_t)pDstPtr & 0xF) ||
+      ((uintptr_t)pSrcPtr & 0x1) != 0 ||
+      size <= 20)
   {
     memcpy(pDstPtr, pSrcPtr, size);
     return;
   }
 
   /* First unaligned */
-  while (((uintptr_t)pSrcPtr & 0xF) != 0 && size > 0)
+  while (((uintptr_t)pSrcPtr & 0xF) != 0 && size >= sizeof(uint16_t))
   {
     *(uint16_t*)pDstPtr = *(uint16_t*)pSrcPtr;
     pSrcPtr += sizeof(uint16_t);
@@ -1060,6 +1079,7 @@ static inline void _FastMemcpy(void*       pDest,
     }
     /* Restore the XMM0 register */
     __asm__ __volatile__ ("movaps %0, %%xmm0\n\t"
+                          "sfence\n\t"
                           :
                           : "m" (xmmSave)
                           : "memory");
@@ -1067,12 +1087,16 @@ static inline void _FastMemcpy(void*       pDest,
   }
 
   /* Last unaligned */
-  while (size > 0)
+  while (size >= sizeof(uint16_t))
   {
     *(uint16_t*)pDstPtr = *(uint16_t*)pSrcPtr;
     pSrcPtr += sizeof(uint16_t);
     pDstPtr += sizeof(uint16_t);
     size    -= sizeof(uint16_t);
+  }
+  if (size > 0)
+  {
+    *(uint8_t*)pDstPtr = *(const uint8_t*)pSrcPtr;
   }
 }
 
@@ -1087,7 +1111,8 @@ static void* _VFSOpen(void*       pDrvCtrl,
   (void)mode;
 
   /* The path must be empty */
-  if ((*kpPath == VFS_PATH_DELIMITER && *(kpPath + 1) == 0) || *kpPath == 0)
+  if (kpPath != NULL &&
+      ((*kpPath == VFS_PATH_DELIMITER && *(kpPath + 1) == 0) || *kpPath == 0))
   {
     /* The flags must be O_RDWR */
     if (flags == O_RDWR)
@@ -1132,31 +1157,26 @@ static ssize_t _VFSWrite(void*       pDrvCtrl,
                          const void* kpBuffer,
                          size_t      count)
 {
-  size_t      coutSave;
+  size_t      countSave;
   const char* kpCharBuffer;
 
   (void)pDrvCtrl;
 
-  if (pHandle != (void*)-1)
+  if (pHandle == (void*)-1 || (kpBuffer == NULL && count > 0U))
   {
-    kpCharBuffer = kpBuffer;
-
-    /* Output each character of the string */
-    coutSave = count;
-    while (kpCharBuffer != NULL && *kpCharBuffer != 0 && count > 0)
-    {
-      _ProcessChar(*kpCharBuffer);
-      ++kpCharBuffer;
-      --count;
-    }
-  }
-  else
-  {
-    coutSave = 0;
-    count = -1;
+    return -1;
   }
 
-  return coutSave - count;
+  kpCharBuffer = kpBuffer;
+  countSave    = count;
+  while (count > 0U)
+  {
+    _ProcessChar(*kpCharBuffer);
+    ++kpCharBuffer;
+    --count;
+  }
+
+  return (ssize_t)(countSave - count);
 }
 
 static ssize_t _VFSIOCTL(void*    pDriverData,
@@ -1166,6 +1186,7 @@ static ssize_t _VFSIOCTL(void*    pDriverData,
 {
   int32_t                 retVal;
   S_IOCTLScrollArguments* pScrollArgs;
+  uint32_t                intState;
 
   (void)pDriverData;
 
@@ -1176,21 +1197,61 @@ static ssize_t _VFSIOCTL(void*    pDriverData,
     switch(operation)
     {
       case VFS_IOCTL_CONS_RESTORE_CURSOR:
+        if (pArgs == NULL)
+        {
+          return -1;
+        }
+        KERNEL_ENTER_CRITICAL_LOCAL(intState);
+        SpinlockAcquireISR(&sVGADriverCtrl.bufferLock);
         _SetCursorDirect(pArgs);
+        SpinlockReleaseISR(&sVGADriverCtrl.bufferLock);
+        KERNEL_EXIT_CRITICAL_LOCAL(intState);
         break;
       case VFS_IOCTL_CONS_SAVE_CURSOR:
+        if (pArgs == NULL)
+        {
+          return -1;
+        }
+        KERNEL_ENTER_CRITICAL_LOCAL(intState);
+        SpinlockAcquireISR(&sVGADriverCtrl.bufferLock);
         _GetCursor(pArgs);
+        SpinlockReleaseISR(&sVGADriverCtrl.bufferLock);
+        KERNEL_EXIT_CRITICAL_LOCAL(intState);
         break;
       case VFS_IOCTL_CONS_SCROLL:
+        if (pArgs == NULL)
+        {
+          return -1;
+        }
         pScrollArgs = pArgs;
+        KERNEL_ENTER_CRITICAL_LOCAL(intState);
+        SpinlockAcquireISR(&sVGADriverCtrl.bufferLock);
         _Scroll(pScrollArgs->direction,
                 pScrollArgs->lineCount);
+        SpinlockReleaseISR(&sVGADriverCtrl.bufferLock);
+        KERNEL_EXIT_CRITICAL_LOCAL(intState);
         break;
       case VFS_IOCTL_CONS_SET_COLORSCHEME:
+        if (pArgs == NULL)
+        {
+          return -1;
+        }
+        KERNEL_ENTER_CRITICAL_LOCAL(intState);
+        SpinlockAcquireISR(&sVGADriverCtrl.bufferLock);
         _SetScheme(pArgs);
+        SpinlockReleaseISR(&sVGADriverCtrl.bufferLock);
+        KERNEL_EXIT_CRITICAL_LOCAL(intState);
         break;
       case VFS_IOCTL_CONS_SAVE_COLORSCHEME:
+        if (pArgs == NULL)
+        {
+          return -1;
+        }
+        KERNEL_ENTER_CRITICAL_LOCAL(intState);
+        SpinlockAcquireISR(&sVGADriverCtrl.bufferLock);
         _GetScheme(pArgs);
+        SpinlockReleaseISR(&sVGADriverCtrl.bufferLock);
+        KERNEL_EXIT_CRITICAL_LOCAL(intState);
         break;
       case VFS_IOCTL_CONS_CLEAR:
         _ClearFramebuffer();

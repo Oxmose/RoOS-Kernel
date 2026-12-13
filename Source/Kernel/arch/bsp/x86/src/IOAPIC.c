@@ -58,58 +58,74 @@
 /** @brief PROCFS directory path */
 #define PROCFS_DIR_PATH "ioapic"
 /** @brief PROCFS string length */
-#define PROCFS_STRING_LENGTH 256
+#define PROCFS_STRING_LENGTH 512U
 
 /** @brief IO-APIC register selection. */
-#define IOREGSEL 0x00
+#define IOREGSEL 0x00U
 /** @brief IO-APIC data access register. */
-#define IOWIN 0x10
-/** @brief IO-APIC EOI register. */
-#define IOEOI 0x40
+#define IOWIN 0x10U
 
-/** @brief IO-ACPI memory size */
-#define IOAPIC_MEM_SIZE 0x10
+/** @brief IO-APIC memory size */
+#define IOAPIC_MEM_SIZE 0x50U
 
 /** @brief IO-APIC ID register. */
-#define IOAPICID  0x00
+#define IOAPICID  0x00U
 /** @brief IO-APIC version register. */
-#define IOAPICVER 0x01
-/** @brief IO-APIC arbitration id register. */
-#define IOAPICARB 0x02
+#define IOAPICVER 0x01U
 /** @brief IO-APIC redirection register base . */
-#define IOREDTBLBASE  0x10
+#define IOREDTBLBASE 0x10U
 /** @brief IO-APIC indexed redirection low register. */
-#define IOREDTBLXL(IRQ) ((IRQ) * 2 + IOREDTBLBASE)
+#define IOREDTBLXL(IRQ) ((IRQ) * 2U + IOREDTBLBASE)
 /** @brief IO-APIC indexed redirection high register. */
-#define IOREDTBLXH(IRQ) ((IRQ) * 2 + 1 + IOREDTBLBASE)
+#define IOREDTBLXH(IRQ) ((IRQ) * 2U + 1U + IOREDTBLBASE)
 
 /** @brief IOAPIC Version register version value mask */
-#define IOAPIC_VERSION_MASK 0x000000FF
+#define IOAPIC_VERSION_MASK 0x000000FFU
 /** @brief IOAPIC Version register redirection value mask */
-#define IOAPIC_REDIR_MASK 0x00FF0000
+#define IOAPIC_REDIR_MASK 0x00FF0000U
 /** @brief IOAPIC Version register version value shift */
-#define IOAPIC_VERSION_SHIFT 0
+#define IOAPIC_VERSION_SHIFT 0U
 /** @brief IOAPIC Version register redirection value shift */
-#define IOAPIC_REDIR_SHIFT 16
+#define IOAPIC_REDIR_SHIFT 16U
+/** @brief Maximum redirection entries addressable via 8-bit IOREGSEL */
+#define IOAPIC_MAX_REDIR_ENTRIES 120U
 
 /** @brief IO-APIC delivery mode fixed. */
-#define IO_APIC_DELIVERY_FIXED (0 << 8)
+#define IO_APIC_DELIVERY_FIXED (0U << 8)
 /** @brief IO-APIC delivery mode lowest priority. */
-#define IO_APIC_DELIVERY_LOWEST (1 << 8)
+#define IO_APIC_DELIVERY_LOWEST (1U << 8)
 /** @brief IO-APIC destination mode physical. */
-#define IO_APIC_DEST_PHYSICAL (0 << 11)
+#define IO_APIC_DEST_PHYSICAL (0U << 11)
 /** @brief IO-APIC destination mode logical. */
-#define IO_APIC_DEST_LOGICAL (1 << 11)
+#define IO_APIC_DEST_LOGICAL (1U << 11)
 /** @brief IO-APIC polarity low. */
-#define IO_APIC_POLARITY_LOW (1 << 13)
+#define IO_APIC_POLARITY_LOW (1U << 13)
 /** @brief IO-APIC polarity high. */
-#define IO_APIC_POLARITY_HIGH (0 << 13)
+#define IO_APIC_POLARITY_HIGH (0U << 13)
 /** @brief IO-APIC trigger mode edge. */
-#define IO_APIC_TRIGGER_EDGE (0 << 15)
+#define IO_APIC_TRIGGER_EDGE (0U << 15)
 /** @brief IO-APIC trigger mode level. */
-#define IO_APIC_TRIGGER_LEVEL (1 << 15)
+#define IO_APIC_TRIGGER_LEVEL (1U << 15)
 /** @brief IO-APIC masked. */
-#define IO_APIC_MASKED (1 << 16)
+#define IO_APIC_MASKED (1U << 16)
+
+/** @brief Minimum external hardware interrupt vector (0x00..0x1F are CPU exceptions) */
+#define IOAPIC_MIN_VECTOR 0x20U
+/** @brief Maximum external hardware interrupt vector (0xFF is spurious) */
+#define IOAPIC_MAX_VECTOR 0xFEU
+
+/** @brief ACPI MADT MPS INTI Flags: Polarity mask (bits 1:0) */
+#define ACPI_ISO_POLARITY_MASK 0x0003U
+/** @brief ACPI MADT MPS INTI Flags: Polarity active high (01b) */
+#define ACPI_ISO_POLARITY_HIGH 0x0001U
+/** @brief ACPI MADT MPS INTI Flags: Polarity active low (11b) */
+#define ACPI_ISO_POLARITY_LOW 0x0003U
+/** @brief ACPI MADT MPS INTI Flags: Trigger mode mask (bits 3:2) */
+#define ACPI_ISO_TRIGGER_MASK 0x000CU
+/** @brief ACPI MADT MPS INTI Flags: Trigger mode edge (01b) */
+#define ACPI_ISO_TRIGGER_EDGE 0x0004U
+/** @brief ACPI MADT MPS INTI Flags: Trigger mode level (11b) */
+#define ACPI_ISO_TRIGGER_LEVEL 0x000CU
 
 /** @brief Current module name */
 #define MODULE_NAME "X86 IO-APIC"
@@ -119,7 +135,7 @@
  ******************************************************************************/
 
 /** @brief x86 IO-APIC driver controller. */
-typedef struct S_IOAPICControler
+typedef struct S_IOAPICController
 {
   /** @brief IO-APIC base physical address */
   uintptr_t baseAddr;
@@ -132,23 +148,12 @@ typedef struct S_IOAPICControler
   /** @brief First IRQ handled by the current IO-APIC. */
   uint32_t gsib;
   /** @brief Last IRQ handled by the current IO-APIC. */
-  uint8_t gsil;
+  uint32_t gsil;
   /** @brief The controller lock to avoid concurrent accesses */
   T_Spinlock lock;
   /** @brief On system with multiple IO-APICs link to the next */
-  struct S_IOAPICControler* pNext;
-} S_IOAPICControler;
-
-/** @brief Interrupt node structure. */
-typedef struct S_InterruptNode
-{
-  /** @brief The IRQ number of the interrupt. */
-  uint8_t irqNumber;
-  /** @brief The trigger mode of the interrupt. */
-  uint8_t triggerMode;
-  /** @brief A pointer to the IO-APIC controller that handles this interrupt. */
-  S_IOAPICControler* pController;
-} S_InterruptNode;
+  struct S_IOAPICController* pNext;
+} S_IOAPICController;
 
 /*******************************************************************************
  * MACROS
@@ -184,7 +189,7 @@ typedef struct S_InterruptNode
  *
  * @return The value contained in the register.
  */
-static inline uint32_t _Read(S_IOAPICControler* pCtrl,
+static inline uint32_t _Read(S_IOAPICController* pCtrl,
                              const uint32_t     kRegister);
 
 /**
@@ -196,10 +201,34 @@ static inline uint32_t _Read(S_IOAPICControler* pCtrl,
  * @param[in] kRegister The register to write.
  * @param[in] kVal The value to write to the register.
  */
-static inline void _Write(S_IOAPICControler* pCtrl,
+static inline void _Write(S_IOAPICController* pCtrl,
                           const uint32_t     kRegister,
                           const uint32_t     kVal);
 
+/**
+ * @brief Atomically updates a 64-bit IO-APIC redirection table entry.
+ *
+ * @details Masks the entry, writes the high 32-bit destination register, and
+ * writes the low 32-bit configuration register under a single spinlock section.
+ *
+ * @param[in] pCtrl The IO-APIC controller.
+ * @param[in] kIrqIdx The controller-relative IRQ index.
+ * @param[in] kLowVal The low 32-bit redirection value.
+ * @param[in] kHighVal The high 32-bit redirection value.
+ */
+static void _WriteRedirectionEntry(S_IOAPICController* pCtrl,
+                                   const uint32_t      kIrqIdx,
+                                   const uint32_t      kLowVal,
+                                   const uint32_t      kHighVal);
+
+/**
+ * @brief Finds the IO-APIC controller responsible for a given GSI.
+ *
+ * @param[in] kGsi The Global System Interrupt number.
+ *
+ * @return Pointer to the matching IO-APIC controller, or NULL if not found.
+ */
+static S_IOAPICController* _FindControllerByGSI(const uint32_t kGsi);
 
 /**
  * @brief Attaches the IO-APIC driver to the system.
@@ -310,7 +339,7 @@ static E_Return _CreateProcFSEntry(void);
 /* None */
 
 /************************** Static global variables ***************************/
-/** @brief PIC driver instance. */
+/** @brief IO-APIC driver instance. */
 static S_LayerDriver  sX86IOAPICDriver =
 {
   .pName         = "X86 IO-APIC Driver",
@@ -328,7 +357,7 @@ static S_InterruptDriver sIOAPICDriver =
 };
 
 /** @brief IO-APIC driver controller instance */
-static S_IOAPICControler* spDrvCtrl = NULL;
+static S_IOAPICController* spDrvCtrl = NULL;
 
 /** @brief CPU's spurious interrupt line */
 static uint32_t sSpuriousIntLine;
@@ -356,49 +385,91 @@ static size_t sProcFSStringLength = 0;
  * FUNCTIONS
  ******************************************************************************/
 
- static inline uint32_t _Read(S_IOAPICControler* pCtrl,
+ static inline uint32_t _Read(S_IOAPICController* pCtrl,
                              const uint32_t     kRegister)
 {
   uint32_t value;
+  uint32_t intState;
 
-  SpinlockAcquire(&pCtrl->lock);
-
-  /* Set IOREGSEL */
-  _MMIOWrite32((void*)(pCtrl->baseAddr + IOREGSEL), kRegister);
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  SpinlockAcquireISR(&pCtrl->lock);
 
   /* Get register value */
+  _MMIOWrite32((void*)(pCtrl->baseAddr + IOREGSEL), kRegister);
   value = _MMIORead32((void*)(pCtrl->baseAddr + IOWIN));
 
-  SpinlockRelease(&pCtrl->lock);
+  SpinlockReleaseISR(&pCtrl->lock);
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
 
   return value;
 }
 
-static inline void _Write(S_IOAPICControler* pCtrl,
+static inline void _Write(S_IOAPICController* pCtrl,
                           const uint32_t     kRegister,
                           const uint32_t     kVal)
 {
-  SpinlockAcquire(&pCtrl->lock);
+  uint32_t intState;
 
-  /* Set IOREGSEL */
-  _MMIOWrite32((void*)(pCtrl->baseAddr + IOREGSEL), kRegister);
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  SpinlockAcquireISR(&pCtrl->lock);
 
   /* Set register value */
+  _MMIOWrite32((void*)(pCtrl->baseAddr + IOREGSEL), kRegister);
   _MMIOWrite32((void*)(pCtrl->baseAddr + IOWIN), kVal);
 
-  SpinlockRelease(&pCtrl->lock);
+  SpinlockReleaseISR(&pCtrl->lock);
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
+}
+
+static void _WriteRedirectionEntry(S_IOAPICController* pCtrl,
+                                   const uint32_t      kIrqIdx,
+                                   const uint32_t      kLowVal,
+                                   const uint32_t      kHighVal)
+{
+  uint32_t intState;
+
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  SpinlockAcquireISR(&pCtrl->lock);
+
+  _MMIOWrite32((void*)(pCtrl->baseAddr + IOREGSEL), IOREDTBLXL(kIrqIdx));
+  _MMIOWrite32((void*)(pCtrl->baseAddr + IOWIN), IO_APIC_MASKED);
+  _MMIOWrite32((void*)(pCtrl->baseAddr + IOREGSEL), IOREDTBLXH(kIrqIdx));
+  _MMIOWrite32((void*)(pCtrl->baseAddr + IOWIN), kHighVal);
+  _MMIOWrite32((void*)(pCtrl->baseAddr + IOREGSEL), IOREDTBLXL(kIrqIdx));
+  _MMIOWrite32((void*)(pCtrl->baseAddr + IOWIN), kLowVal);
+
+  SpinlockReleaseISR(&pCtrl->lock);
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
+}
+
+static S_IOAPICController* _FindControllerByGSI(const uint32_t kGsi)
+{
+  S_IOAPICController* pCtrl;
+
+  pCtrl = spDrvCtrl;
+  while (pCtrl != NULL)
+  {
+    if (kGsi >= pCtrl->gsib && kGsi < pCtrl->gsil)
+    {
+      break;
+    }
+    pCtrl = pCtrl->pNext;
+  }
+
+  return pCtrl;
 }
 
 static E_Return _Attach(void)
 {
-  S_IOAPICControler*  pNewDrvCtrl;
+  S_IOAPICController*  pNewDrvCtrl;
   const S_IOAPICNode* kpIOAPICNode;
   E_Return            retCode;
-  uint8_t             i;
+  uint32_t            i;
   uint32_t            ioapicVerRegister;
   uintptr_t           ioApicPhysAddr;
   size_t              toMap;
-  uint8_t             irqId;
+  uint32_t            irqId;
+  uint32_t            redirCount;
 
   /* Get CPU's spurious interrupt line */
   sSpuriousIntLine = CPUGetInterruptConfig()->spuriousInterruptLine;
@@ -407,8 +478,8 @@ static E_Return _Attach(void)
   kpIOAPICNode = ACPIGetIOAPICList();
   while (kpIOAPICNode != NULL)
   {
-    pNewDrvCtrl = KMalloc(sizeof(S_IOAPICControler), KMALLOC_NO_FREE_POOL);
-    memset(pNewDrvCtrl, 0, sizeof(S_IOAPICControler));
+    pNewDrvCtrl = KMalloc(sizeof(S_IOAPICController), KMALLOC_NO_FREE_POOL);
+    memset(pNewDrvCtrl, 0, sizeof(S_IOAPICController));
     /* Link IO APIC controller */
     pNewDrvCtrl->pNext = spDrvCtrl;
     spDrvCtrl = pNewDrvCtrl;
@@ -417,7 +488,8 @@ static E_Return _Attach(void)
 
     /* Map the IO APIC */
     ioApicPhysAddr = kpIOAPICNode->ioApic.ioApicAddr & ~PAGE_SIZE_MASK;
-    toMap = IOAPIC_MEM_SIZE + (ioApicPhysAddr & PAGE_SIZE_MASK);
+    toMap = IOAPIC_MEM_SIZE +
+            (kpIOAPICNode->ioApic.ioApicAddr & PAGE_SIZE_MASK);
     toMap = (toMap + PAGE_SIZE_MASK) & ~PAGE_SIZE_MASK;
 
     pNewDrvCtrl->baseAddr = (uintptr_t)MemoryKernelMap(
@@ -442,19 +514,23 @@ static E_Return _Attach(void)
     ioapicVerRegister = _Read(pNewDrvCtrl, IOAPICVER);
     pNewDrvCtrl->version = (ioapicVerRegister & IOAPIC_VERSION_MASK) >>
                             IOAPIC_VERSION_SHIFT;
-    pNewDrvCtrl->gsil = pNewDrvCtrl->gsil + 1 +
-        ((ioapicVerRegister & IOAPIC_REDIR_MASK) >> IOAPIC_REDIR_SHIFT);
+
+    redirCount = 1U + ((ioapicVerRegister & IOAPIC_REDIR_MASK) >> IOAPIC_REDIR_SHIFT);
+    IOAPIC_ASSERT(redirCount <= IOAPIC_MAX_REDIR_ENTRIES,
+                  "IO-APIC redirection count exceeds IOREGSEL range",
+                  ERR_INVALID_VALUE);
+    pNewDrvCtrl->gsil = pNewDrvCtrl->gsib + redirCount;
 
     /* Disable all IRQ for this IOAPIC */
     for (i = pNewDrvCtrl->gsib; i < pNewDrvCtrl->gsil; ++i)
     {
       irqId = i - pNewDrvCtrl->gsib;
-      _Write(pNewDrvCtrl, IOREDTBLXL(irqId), IO_APIC_MASKED);
+      _WriteRedirectionEntry(pNewDrvCtrl, irqId, IO_APIC_MASKED, 0U);
     }
 
     KERNEL_DEBUG(IOAPIC_DRIVER_DEBUG_ENABLED,
                   MODULE_NAME,
-                  "Attached IO-APIC ID: %d, Version: %d, GSI %d / %d",
+                  "Attached IO-APIC ID: %u, Version: %u, GSI %u / %u",
                   pNewDrvCtrl->identifier,
                   pNewDrvCtrl->version,
                   pNewDrvCtrl->gsib,
@@ -492,7 +568,6 @@ static E_InterruptType _HandleSpurious(const uint32_t kIntNumber)
   /* Check for LAPIC spurious interrupt. */
   if (kIntNumber == sSpuriousIntLine)
   {
-    sIOAPICDriver.pSetEndOfInterrupt(kIntNumber);
     intType = INTERRUPT_TYPE_SPURIOUS;
   }
 
@@ -509,7 +584,7 @@ static void* _ProcFSOpen(void*       pDriverData,
   (void)pDriverData;
   (void)mode;
 
-  if (flags == O_RDONLY && *kpPath == 0)
+  if (flags == O_RDONLY && kpPath != NULL && *kpPath == 0)
   {
     pEntryOffset = KMallocUser(sizeof(size_t), NULL);
     if (pEntryOffset != NULL)
@@ -553,18 +628,18 @@ static ssize_t _ProcFSRead(void*  pDriverData,
                            void*  pBuffer,
                            size_t count)
 {
-  int32_t retCode;
+  ssize_t retCode;
   size_t* pEntryOffset;
 
   (void)pDriverData;
 
-  if (pFileHandle != (void*)-1 && pFileHandle != NULL)
+  if (pFileHandle != (void*)-1 && pFileHandle != NULL && pBuffer != NULL)
   {
     pEntryOffset = (size_t*)pFileHandle;
 
     if (*pEntryOffset < sProcFSStringLength)
     {
-      retCode = (int32_t)MIN(count, sProcFSStringLength - *pEntryOffset);
+      retCode = (ssize_t)MIN(count, sProcFSStringLength - *pEntryOffset);
       memcpy(pBuffer, sProcFSString + *pEntryOffset, retCode);
       *pEntryOffset += retCode;
     }
@@ -583,7 +658,10 @@ static ssize_t _ProcFSRead(void*  pDriverData,
 
 static E_Return _CreateProcFSEntry(void)
 {
-  E_Return                 retCode;
+  E_Return                  retCode;
+  const S_IOAPICController* kpCtrl;
+  int32_t                   written;
+  size_t                    remaining;
 
   retCode = ProcFSCreateEntry(PROCFS_DIR_PATH,
                               0,
@@ -593,22 +671,47 @@ static E_Return _CreateProcFSEntry(void)
                               &spProcFSMainEntry);
   if (retCode == NO_ERROR)
   {
-    sProcFSStringLength = snprintf(sProcFSString,
-                                   PROCFS_STRING_LENGTH,
-                                   "Base Address: 0x%p\n"
-                                   "Mapping Size: %d\n"
-                                   "Identifier: %d\n"
-                                   "Version: %d\n"
-                                   "First Interrupt: %d\n"
-                                   "Last Interrupt: %d\n"
-                                   "Spurious Interrupt Line: %d\n",
-                                   spDrvCtrl->baseAddr,
-                                   spDrvCtrl->mappingSize,
-                                   spDrvCtrl->identifier,
-                                   spDrvCtrl->version,
-                                   spDrvCtrl->gsib,
-                                   spDrvCtrl->gsil -1,
-                                   sSpuriousIntLine);
+    if (spDrvCtrl != NULL)
+    {
+      sProcFSStringLength = 0U;
+      kpCtrl = spDrvCtrl;
+      while (kpCtrl != NULL && sProcFSStringLength < (PROCFS_STRING_LENGTH - 1U))
+      {
+        written = snprintf(sProcFSString + sProcFSStringLength,
+                           PROCFS_STRING_LENGTH - sProcFSStringLength,
+                           "Base Address: 0x%p\n"
+                           "Mapping Size: %llu\n"
+                           "Identifier: %u\n"
+                           "Version: %u\n"
+                           "First Interrupt: %u\n"
+                           "Last Interrupt: %u\n"
+                           "Spurious Interrupt Line: %u\n",
+                           (void*)kpCtrl->baseAddr,
+                           (uint64_t)kpCtrl->mappingSize,
+                           kpCtrl->identifier,
+                           kpCtrl->version,
+                           kpCtrl->gsib,
+                           kpCtrl->gsil - 1U,
+                           sSpuriousIntLine);
+        if (written > 0)
+        {
+          remaining = PROCFS_STRING_LENGTH - sProcFSStringLength - 1U;
+          sProcFSStringLength += MIN((size_t)written, remaining);
+        }
+        kpCtrl = kpCtrl->pNext;
+      }
+    }
+    else
+    {
+      written = snprintf(sProcFSString,
+                         PROCFS_STRING_LENGTH,
+                         "No IO-APIC detected\n");
+      if (written > 0)
+      {
+        sProcFSStringLength = MIN((size_t)written,
+                                  (size_t)(PROCFS_STRING_LENGTH - 1U));
+      }
+    }
   }
 
   return retCode;
@@ -620,27 +723,31 @@ void IOAPICSetupIRQ(const uint32_t            kIRQNumber,
                     const E_IOAPICTriggerMode kTriggerMode,
                     const E_IOAPICPolarity    kPolarity)
 {
-  uint8_t            irqRegisterLow;
-  uint8_t            irqRegisterHigh;
-  uint32_t           registerLow;
-  uint32_t           registerHigh;
-  uint32_t           remapIRQ;
-  uint32_t           lapicId;
-  S_IOAPICControler* pCtrl;
+  uint32_t             registerLow;
+  uint32_t             registerHigh;
+  uint32_t             remapIRQ;
+  uint32_t             lapicId;
+  uint16_t             overrideFlags;
+  E_IOAPICTriggerMode  effectiveTrigger;
+  E_IOAPICPolarity     effectivePolarity;
+  S_IOAPICController*  pCtrl;
 
+  IOAPIC_ASSERT((kInterruptLine >= IOAPIC_MIN_VECTOR) &&
+                (kInterruptLine <= IOAPIC_MAX_VECTOR),
+                "Invalid interrupt vector for IO-APIC",
+                ERR_INVALID_VALUE);
+
+  /* Get the APIC infomartion */
   lapicId = CPUGetLAPICIdByCore(kCoreDestination);
+  IOAPIC_ASSERT(lapicId < 0xFFU,
+                "Invalid destination LAPIC ID",
+                ERR_INVALID_VALUE);
+
   remapIRQ = ACPIGetRemapedIRQ(kIRQNumber);
+  overrideFlags = ACPIGetIRQOverrideFlags(kIRQNumber);
 
   /* Find the controller */
-  pCtrl = spDrvCtrl;
-  while (pCtrl != NULL)
-  {
-    if (remapIRQ >= pCtrl->gsib && remapIRQ < pCtrl->gsil)
-    {
-      break;
-    }
-    pCtrl = pCtrl->pNext;
-  }
+  pCtrl = _FindControllerByGSI(remapIRQ);
 
   IOAPIC_ASSERT(pCtrl != NULL,
                 "Failed to find the IO-APIC controller for the given IRQ",
@@ -648,26 +755,43 @@ void IOAPICSetupIRQ(const uint32_t            kIRQNumber,
 
   KERNEL_DEBUG(IOAPIC_DRIVER_DEBUG_ENABLED,
                 MODULE_NAME,
-                "Setting up IRQ %d on IO-APIC ID: %d, GSI %d / %d",
+                "Setting up IRQ %u on IO-APIC ID: %u, GSI %u / %u",
                 kIRQNumber,
                 pCtrl->identifier,
                 pCtrl->gsib,
                 pCtrl->gsil - 1);
 
+  /* Apply ACPI MADT Interrupt Source Override polarity/trigger if specified */
+  effectiveTrigger  = kTriggerMode;
+  effectivePolarity = kPolarity;
+  if ((overrideFlags & ACPI_ISO_TRIGGER_MASK) == ACPI_ISO_TRIGGER_EDGE)
+  {
+    effectiveTrigger = IOAPIC_TRIGGER_MODE_EDGE;
+  }
+  else if ((overrideFlags & ACPI_ISO_TRIGGER_MASK) == ACPI_ISO_TRIGGER_LEVEL)
+  {
+    effectiveTrigger = IOAPIC_TRIGGER_MODE_LEVEL;
+  }
 
+  if ((overrideFlags & ACPI_ISO_POLARITY_MASK) == ACPI_ISO_POLARITY_HIGH)
+  {
+    effectivePolarity = IOAPIC_POLARITY_HIGH;
+  }
+  else if ((overrideFlags & ACPI_ISO_POLARITY_MASK) == ACPI_ISO_POLARITY_LOW)
+  {
+    effectivePolarity = IOAPIC_POLARITY_LOW;
+  }
 
   /* Update the IRQ number */
   remapIRQ -= pCtrl->gsib;
 
   /* Prepare the IRQ registers */
-  irqRegisterLow  = 0x10 + (uint8_t)(remapIRQ & 0xFF) * 2;
-  irqRegisterHigh = irqRegisterLow + 1;
-  registerLow     = kInterruptLine;
-  registerHigh    = (lapicId << 24);
+  registerLow  = kInterruptLine;
+  registerHigh = (lapicId << 24);
 
   /* Setup the IRQ modes */
   registerLow |= IO_APIC_DELIVERY_FIXED | IO_APIC_DEST_PHYSICAL;
-  if (kTriggerMode == IOAPIC_TRIGGER_MODE_EDGE)
+  if (effectiveTrigger == IOAPIC_TRIGGER_MODE_EDGE)
   {
     registerLow |= IO_APIC_TRIGGER_EDGE;
   }
@@ -675,7 +799,8 @@ void IOAPICSetupIRQ(const uint32_t            kIRQNumber,
   {
     registerLow |= IO_APIC_TRIGGER_LEVEL;
   }
-  if (kPolarity == IOAPIC_POLARITY_LOW)
+
+  if (effectivePolarity == IOAPIC_POLARITY_LOW)
   {
     registerLow |= IO_APIC_POLARITY_LOW;
   }
@@ -683,36 +808,24 @@ void IOAPICSetupIRQ(const uint32_t            kIRQNumber,
   {
     registerLow |= IO_APIC_POLARITY_HIGH;
   }
-  _Write(pCtrl, irqRegisterHigh, registerHigh);
-  _Write(pCtrl, irqRegisterLow, registerLow);
+
+  _WriteRedirectionEntry(pCtrl, remapIRQ, registerLow, registerHigh);
 }
 
 void IOAPICDisableIRQ(const uint32_t kIRQNumber)
 {
-  uint8_t            irqRegisterLow;
-  uint8_t            irqRegisterHigh;
-  uint32_t           registerLow;
-  uint32_t           registerHigh;
-  uint32_t           remapIRQ;
-  S_IOAPICControler* pCtrl;
+  uint32_t            remapIRQ;
+  S_IOAPICController* pCtrl;
 
   remapIRQ = ACPIGetRemapedIRQ(kIRQNumber);
 
   KERNEL_DEBUG(IOAPIC_DRIVER_DEBUG_ENABLED,
                 MODULE_NAME,
-                "Disabling IRQ %d on IO-APIC",
+                "Disabling IRQ %u on IO-APIC",
                 kIRQNumber);
 
   /* Find the controller */
-  pCtrl = spDrvCtrl;
-  while (pCtrl != NULL)
-  {
-    if (remapIRQ >= pCtrl->gsib && remapIRQ < pCtrl->gsil)
-    {
-      break;
-    }
-    pCtrl = pCtrl->pNext;
-  }
+  pCtrl = _FindControllerByGSI(remapIRQ);
 
   IOAPIC_ASSERT(pCtrl != NULL,
                 "Failed to find the IO-APIC controller for the given IRQ",
@@ -721,16 +834,7 @@ void IOAPICDisableIRQ(const uint32_t kIRQNumber)
   /* Update the IRQ number */
   remapIRQ -= pCtrl->gsib;
 
-  /* Prepare the IRQ registers */
-  irqRegisterLow  = 0x10 + (uint8_t)(remapIRQ & 0xFF) * 2;
-  irqRegisterHigh = irqRegisterLow + 1;
-
-  /* Setup the IRQ modes */
-  registerLow = IO_APIC_MASKED;
-  registerHigh = 0;
-
-  _Write(pCtrl, irqRegisterHigh, registerHigh);
-  _Write(pCtrl, irqRegisterLow, registerLow);
+  _WriteRedirectionEntry(pCtrl, remapIRQ, IO_APIC_MASKED, 0U);
 }
 
 /***************************** DRIVER REGISTRATION ****************************/

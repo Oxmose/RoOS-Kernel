@@ -29,6 +29,7 @@
 #include <MMIO.h>
 #include <ACPI.h>
 #include <Panic.h>
+#include <CPUID.h>
 #include <X64Cpu.h>
 #include <stdlib.h>
 #include <stdint.h>
@@ -61,148 +62,166 @@
 /** @brief PROCFS string length */
 #define PROCFS_STRING_LENGTH 256
 
-/** @brief LAPIC local vector table timer register's offset. */
-#define LAPIC_TIMER 0x0320
-/** @brief LAPIC timer initial count register's offset. */
-#define LAPIC_TICR 0x0380
-/** @brief LAPIC timer current count register's offset. */
-#define LAPIC_TCCR 0x0390
-/** @brief LAPIC timer divide configuration register's offset. */
-#define LAPIC_TDCR 0x03E0
-/** @brief LAPIC local vector table timer register's offset. */
-
 /** @brief LAPIC Timer divider value : 1. */
-#define LAPICT_DIVIDER_1 0xB
+#define LAPICT_DIVIDER_1 0xBU
 /** @brief LAPIC Timer divider value : 2. */
-#define LAPICT_DIVIDER_2 0x0
+#define LAPICT_DIVIDER_2 0x0U
 /** @brief LAPIC Timer divider value : 4. */
-#define LAPICT_DIVIDER_4 0x1
+#define LAPICT_DIVIDER_4 0x1U
 /** @brief LAPIC Timer divider value : 8. */
-#define LAPICT_DIVIDER_8 0x2
+#define LAPICT_DIVIDER_8 0x2U
 /** @brief LAPIC Timer divider value : 16. */
-#define LAPICT_DIVIDER_16 0x3
+#define LAPICT_DIVIDER_16 0x3U
 /** @brief LAPIC Timer divider value : 32. */
-#define LAPICT_DIVIDER_32 0x8
+#define LAPICT_DIVIDER_32 0x8U
 /** @brief LAPIC Timer divider value : 64. */
-#define LAPICT_DIVIDER_64 0x9
+#define LAPICT_DIVIDER_64 0x9U
 /** @brief LAPIC Timer divider value : 128. */
-#define LAPICT_DIVIDER_128 0xA
+#define LAPICT_DIVIDER_128 0xAU
 
 /** @brief LAPIC Timer mode flag: periodic. */
-#define LAPIC_TIMER_MODE_PERIODIC 0x20000
+#define LAPIC_TIMER_MODE_PERIODIC 0x20000U
 
 /** @brief LAPIC Timer vector interrupt mask. */
-#define LAPIC_LVT_INT_MASKED 0x10000
+#define LAPIC_LVT_INT_MASKED 0x10000U
 
 /** @brief Calibration time in NS: 10ms */
-#define LAPICT_CALIBRATION_DELAY 1000000
+#define LAPICT_CALIBRATION_DELAY 10000000U
 
 /** @brief LAPIC ID register's offset. */
-#define LAPIC_ID 0x0020
+#define LAPIC_ID 0x0020U
 /** @brief LAPIC version register's offset. */
-#define LAPIC_VER 0x0030
+#define LAPIC_VER 0x0030U
 /** @brief LAPIC trask priority register's offset. */
-#define LAPIC_TPR 0x0080
+#define LAPIC_TPR 0x0080U
 /** @brief LAPIC arbitration policy register's offset. */
-#define LAPIC_APR 0x0090
+#define LAPIC_APR 0x0090U
 /** @brief LAPIC processor priority register's offset. */
-#define LAPIC_PPR 0x00A0
+#define LAPIC_PPR 0x00A0U
 /** @brief LAPIC EOI register's offset. */
-#define LAPIC_EOI 0x00B0
+#define LAPIC_EOI 0x00B0U
 /** @brief LAPIC remote read register's offset. */
-#define LAPIC_RRD 0x00C0
+#define LAPIC_RRD 0x00C0U
 /** @brief LAPIC logical destination register's offset. */
-#define LAPIC_LDR 0x00D0
+#define LAPIC_LDR 0x00D0U
 /** @brief LAPIC destination format register's offset. */
-#define LAPIC_DFR 0x00E0
+#define LAPIC_DFR 0x00E0U
 /** @brief LAPIC Spurious interrupt vector register's offset. */
-#define LAPIC_SVR 0x00F0
+#define LAPIC_SVR 0x00F0U
 /** @brief LAPIC in service register's offset. */
-#define LAPIC_ISR 0x0100
+#define LAPIC_ISR 0x0100U
 /** @brief LAPIC trigger mode register's offset. */
-#define LAPIC_TMR 0x0180
+#define LAPIC_TMR 0x0180U
 /** @brief LAPIC interrupt request register's offset. */
-#define LAPIC_IRR 0x0200
+#define LAPIC_IRR 0x0200U
 /** @brief LAPIC error status register's offset. */
-#define LAPIC_ESR 0x0280
+#define LAPIC_ESR 0x0280U
 /** @brief LAPIC interrupt command (low) register's offset. */
-#define LAPIC_ICRLO 0x0300
+#define LAPIC_ICRLO 0x0300U
 /** @brief LAPIC interrupt command (high) register's offset. */
-#define LAPIC_ICRHI 0x0310
+#define LAPIC_ICRHI 0x0310U
 /** @brief LAPIC local vector table timer register's offset. */
-#define LAPIC_TIMER 0x0320
+#define LAPIC_TIMER 0x0320U
 /** @brief LAPIC local vector table thermal sensor register's offset. */
-#define LAPIC_THERMAL 0x0330
+#define LAPIC_THERMAL 0x0330U
 /** @brief LAPIC local vector table PMC register's offset. */
-#define LAPIC_PERF 0x0340
+#define LAPIC_PERF 0x0340U
 /** @brief LAPIC local vector table lint0 register's offset. */
-#define LAPIC_LINT0 0x0350
+#define LAPIC_LINT0 0x0350U
 /** @brief LAPIC local vector table lint1 register's offset. */
-#define LAPIC_LINT1 0x0360
+#define LAPIC_LINT1 0x0360U
 /** @brief LAPIC local vector table error register's offset. */
-#define LAPIC_ERROR 0x0370
+#define LAPIC_ERROR 0x0370U
+/** @brief LAPIC timer initial count register's offset. */
+#define LAPIC_TICR 0x0380U
+/** @brief LAPIC timer current count register's offset. */
+#define LAPIC_TCCR 0x0390U
+/** @brief LAPIC timer divide configuration register's offset. */
+#define LAPIC_TDCR 0x03E0U
 
 /** @brief LAPIC delivery mode fixed. */
-#define ICR_FIXED 0x00000000
+#define ICR_FIXED 0x00000000U
 /** @brief LAPIC delivery mode lowest priority. */
-#define ICR_LOWEST 0x00000100
+#define ICR_LOWEST 0x00000100U
 /** @brief LAPIC delivery mode SMI. */
-#define ICR_SMI 0x00000200
+#define ICR_SMI 0x00000200U
 /** @brief LAPIC delivery mode NMI. */
-#define ICR_NMI 0x00000400
+#define ICR_NMI 0x00000400U
 /** @brief LAPIC delivery mode init IPI. */
-#define ICR_INIT 0x00000500
+#define ICR_INIT 0x00000500U
 /** @brief LAPIC delivery mode startup IPI. */
-#define ICR_STARTUP 0x00000600
+#define ICR_STARTUP 0x00000600U
 /** @brief LAPIC delivery mode external. */
-#define ICR_EXTERNAL 0x00000700
+#define ICR_EXTERNAL 0x00000700u
 
 /** @brief LAPIC destination mode physical. */
-#define ICR_PHYSICAL 0x00000000
+#define ICR_PHYSICAL 0x00000000U
 /** @brief LAPIC destination mode logical. */
-#define ICR_LOGICAL 0x00000800
+#define ICR_LOGICAL 0x00000800U
 
 /** @brief LAPIC Delivery status idle. */
-#define ICR_IDLE 0x00000000
+#define ICR_IDLE 0x00000000U
 /** @brief LAPIC Delivery status pending. */
-#define ICR_SEND_PENDING 0x00001000
+#define ICR_SEND_PENDING 0x00001000U
 
 /** @brief LAPIC Level deassert enable flag. */
-#define ICR_DEASSERT 0x00000000
+#define ICR_DEASSERT 0x00000000U
 /** @brief LAPIC Level deassert disable flag. */
-#define ICR_ASSERT 0x00004000
+#define ICR_ASSERT 0x00004000U
 
 /** @brief LAPIC trigger mode edge. */
-#define ICR_EDGE 0x00000000
+#define ICR_EDGE 0x00000000U
 /** @brief LAPIC trigger mode level. */
-#define ICR_LEVEL 0x00008000
+#define ICR_LEVEL 0x00008000U
 
 /** @brief LAPIC destination shorthand none. */
-#define ICR_NO_SHORTHAND 0x00000000
+#define ICR_NO_SHORTHAND 0x00000000U
 /** @brief LAPIC destination shorthand self only. */
-#define ICR_SELF 0x00040000
+#define ICR_SELF 0x00040000U
 /** @brief LAPIC destination shorthand all and self. */
-#define ICR_ALL_INCLUDING_SELF 0x00080000
+#define ICR_ALL_INCLUDING_SELF 0x00080000U
 /** @brief LAPIC destination shorthand all but self. */
-#define ICR_ALL_EXCLUDING_SELF 0x000C0000
+#define ICR_ALL_EXCLUDING_SELF 0x000C0000U
 
 /** @brief LAPIC destination flag shift. */
-#define ICR_DESTINATION_SHIFT 24
+#define ICR_DESTINATION_SHIFT 24U
+
+/** @brief LAPIC DFR value for Cluster Logical Destination Model */
+#define LAPIC_DFR_CLUSTER_MODEL 0x0FFFFFFFU
+/** @brief LAPIC Cluster Logical Mode shift for the 4-bit Cluster ID */
+#define LAPIC_CLUSTER_ID_SHIFT 4U
+/** @brief Maximum CPUs per cluster in Cluster Logical Mode */
+#define LAPIC_CLUSTER_MAX_CPUS 4U
+/** @brief Maximum supported CPUs in Cluster Logical Mode */
+#define LAPIC_CLUSTER_MODE_MAX_TOTAL_CPUS 60U
+
+/** @brief IA32_APIC_BASE MSR address */
+#define MSR_IA32_APIC_BASE 0x0000001BU
+/** @brief IA32_APIC_BASE x2APIC enable bit (bit 10) */
+#define MSR_IA32_APIC_BASE_X2APIC (1ULL << 10)
+/** @brief IA32_APIC_BASE global APIC enable bit (bit 11) */
+#define MSR_IA32_APIC_BASE_ENABLE (1ULL << 11)
+/** @brief Base MSR address for x2APIC registers */
+#define X2APIC_MSR_BASE 0x00000800U
+/** @brief Convert MMIO register offset to x2APIC MSR address */
+#define X2APIC_REG_TO_MSR(REG) (X2APIC_MSR_BASE + ((REG) >> 4U))
+/** @brief CPUID Leaf 1 ECX bit 21: x2APIC support */
+#define CPUID_FEAT_ECX_X2APIC (1U << 21)
 
 /** @brief Delay between INIT and STARTUP IPI in NS (10ms) */
-#define LAPIC_CPU_INIT_DELAY_NS 10000000
+#define LAPIC_CPU_INIT_DELAY_NS 10000000ULL
 
 /** @brief Delay between two STARTUP IPI in NS (200us) */
-#define LAPIC_CPU_STARTUP_DELAY_NS 200000
+#define LAPIC_CPU_STARTUP_DELAY_NS 200000U
 
 /** @brief Delay between the STARTUP IPI and waiting for the core to be booted. */
-#define LAPIC_CPU_STARTUP_WAIT_DELAY_NS 10000000
+#define LAPIC_CPU_STARTUP_WAIT_DELAY_NS 10000000ULL
 
 /** @brief Defines the LAPIC memory size */
-#define LAPIC_MEMORY_SIZE 0x3F4
+#define LAPIC_MEMORY_SIZE 0x1000U
 
 /** @brief Defines the number of times the CPU startup IPI is retried */
-#define LAPIC_CPU_STARTUP_RETRIES 5
+#define LAPIC_CPU_STARTUP_RETRIES 5U
 
 /** @brief Defines the LAPIC timer frequency in HZ */
 #define LAPIC_TIMER_FREQUENCY_HZ CONFIG_SCHEDULER_TICK_FREQUENCY_HZ
@@ -213,8 +232,55 @@
 /*******************************************************************************
  * STRUCTURES AND TYPES
  ******************************************************************************/
+/** @brief Local APIC hardware operations vtable. */
+typedef struct
+{
+  /**
+   * @brief Reads a 32-bit LAPIC register.
+   *
+   * @details Reads a 32-bit LAPIC register. The register is specified by its
+   * offset from the LAPIC base address.
+   *
+   * @param[in] kRegister The offset of the LAPIC register to read.
+   *
+   * @return The value of the LAPIC register is returned.
+   */
+  uint32_t (*pRead)(const uint32_t kRegister);
+
+
+  /**
+   * @brief Writes a 32-bit LAPIC register
+   *
+   * @details Writes a 32-bit LAPIC register. The register is specified by its
+   * offset from the LAPIC base address.
+   *
+   * @param[in] kRegister The offset of the LAPIC register to write.
+   * @param[in] kVal The value to write to the LAPIC register.
+   */
+  void (*pWrite)(const uint32_t kRegister, const uint32_t kVal);
+
+  /**
+   * @brief Sends a physical-mode IPI (or INIT/SIPI) to a 32-bit APIC ID.
+   *
+   * @details Sends a physical-mode IPI (or INIT/SIPI) to a 32-bit APIC ID.
+   *
+   * @param[in] kLAPICId The 32-bit APIC ID to send the IPI to.
+   * @param[in] kIcrLow The value to write to the ICR low register.
+   */
+  void (*pSendIPI)(const uint32_t kLAPICId, const uint32_t kIcrLow);
+
+  /**
+   * @brief Returns the current CPU's 32-bit Local APIC ID
+   *
+   * @details Returns the current CPU's 32-bit Local APIC ID.
+   *
+   * @return The 32-bit Local APIC ID of the current CPU.
+   */
+  uint32_t (*pGetId)(void);
+} S_LAPICOps;
+
 /** @brief x86 LAPIC driver controller. */
-typedef struct S_LAPICControler
+typedef struct S_LAPICController
 {
   /** @brief LAPIC base physical address */
   uintptr_t baseAddr;
@@ -222,9 +288,13 @@ typedef struct S_LAPICControler
   size_t mappingSize;
   /** @brief CPU's spurious interrupt line */
   uint32_t spuriousIntLine;
+  /** @brief True if x2APIC MSR mode is active */
+  bool isX2APIC;
+  /** @brief Active register/IPI operations vtable */
+  const S_LAPICOps* kpOps;
   /** @brief List of present LAPICs from the ACPI. */
   const S_LAPICNode* pLAPICList;
-} S_LAPICControler;
+} S_LAPICController;
 
 /** @brief x86 LAPIC Timer driver controller. */
 typedef struct
@@ -241,7 +311,7 @@ typedef struct
   uint32_t* pDisabledNesting;
   /** @brief LAPIC base addresss */
   uintptr_t lapicBaseAddress;
-} S_LAPICTimerControler;
+} S_LAPICTimerController;
 
 /** @brief Structure for handling LAPIC timer entries in the proc filesystem. */
 typedef struct
@@ -253,6 +323,7 @@ typedef struct
   /** @brief Type of the entry */
   uint32_t type;
 } S_LAPICTimerProcFSHandle;
+
 
 /*******************************************************************************
  * MACROS
@@ -282,10 +353,10 @@ typedef struct
  * IPI send the startup code address on a 4k page boundary. Thus we only send
  * the page ID.
  */
-#define LAPIC_STARTUP_ADDR(ADDR) ((((uintptr_t)(ADDR)) >> 12) & 0xFF)
+#define LAPIC_STARTUP_ADDR(ADDR) ((((uintptr_t)(ADDR)) >> 12) & 0xFFU)
 
 /** @brief Cast a pointer to a LAPIC timer driver controller */
-#define GET_CONTROLER(PTR) ((S_LAPICTimerControler*)PTR)
+#define GET_CONTROLLER(PTR) ((S_LAPICTimerController*)PTR)
 
 /*******************************************************************************
  * STATIC FUNCTIONS DECLARATIONS
@@ -305,27 +376,138 @@ static E_Return _Attach(void);
  *
  * @details Reads into the LAPIC controller memory.
  *
- * @param[in] kBaseAddr The LAPIC base address.
  * @param[in] kRegister The register to read.
  *
  * @return The value contained in the register.
  */
-static inline uint32_t _Read(const uintptr_t kBaseAddr,
-                             const uint32_t kRegister);
+static inline uint32_t _Read(const uint32_t kRegister);
 
 /**
  * @brief Writes to the LAPIC controller memory.
  *
  * @details Writes to the LAPIC controller memory.
  *
- * @param[in] kBaseAddr The LAPIC base address.
  * @param[in] kRegister The register to write.
  * @param[in] kVal The value to write to the register.
  */
-static inline void _Write(const uintptr_t kBaseAddr,
-                          const uint32_t kRegister,
-                          const uint32_t kVal);
+static inline void _Write(const uint32_t kRegister, const uint32_t kVal);
 
+/**
+ * @brief Configures xAPIC Cluster Logical Destination Mode for a CPU.
+ *
+ * @details Programs DFR and sets a unique (cluster, local bit) ID in LDR.
+ *
+ * @param[in] kCpuId The logical CPU identifier (0..59).
+ */
+static void _SetXAPICClusterLogicalId(const uint32_t kCpuId);
+
+/**
+ * @brief Detects if the system has X2APIC support.
+ *
+ * @details Detects if the system has X2APIC support.
+ *
+ * @return True if X2APIC is supported, false otherwise.
+ */
+static bool _DetectX2APIC(void);
+
+/**
+ * @brief Enables X2APIC on the current core.
+ *
+ * @details Enables X2APIC on the current core. This function will enable
+ * X2APIC mode on the current core by setting the appropriate bit in the
+ * IA32_APIC_BASE MSR.
+ */
+static void _EnableX2APICOnCurrentCore(void);
+
+/**
+ * @brief Reads a LAPIC register using MMIO.
+ *
+ * @details Reads a LAPIC register using MMIO. This function will read the
+ * value of the specified LAPIC register using memory-mapped I/O.
+ *
+ * @param[in] kRegister The register to read.
+ *
+ * @return The value contained in the register.
+ */
+static uint32_t _MMIOReadReg(const uint32_t kRegister);
+
+/**
+ * @brief Writes a value to a LAPIC register using MMIO.
+ *
+ * @details Writes a value to a LAPIC register using MMIO. This function will
+ * write the specified value to the specified LAPIC register using
+ * memory-mapped I/O.
+ *
+ * @param[in] kRegister The register to write.
+ * @param[in] kVal The value to write to the register.
+ */
+static void _MMIOWriteReg(const uint32_t kRegister, const uint32_t kVal);
+
+/**
+ * @brief Sends an IPI to a CPU given its LAPIC id using MMIO.
+ *
+ * @details Sends an IPI to a CPU given its LAPIC id using MMIO. This function
+ * will send an IPI to the specified CPU using memory-mapped I/O.
+ *
+ * @param[in] kLAPICId The LAPIC identifier IPI destination.
+ * @param[in] kIcrLow The value to write to the ICR low register.
+ */
+static void _MMIOSendIPI(const uint32_t kLAPICId, const uint32_t kIcrLow);
+
+/**
+ * @brief Returns the LAPIC identifier using MMIO.
+ *
+ * @details Returns the LAPIC identifier using MMIO. This function will read
+ * the LAPIC ID register using memory-mapped I/O and return the value.
+ *
+ * @return The LAPIC identifier is returned.
+ */
+static uint32_t _MMIOGetId(void);
+
+/**
+ * @brief Reads a LAPIC register using MSR.
+ *
+ * @details Reads a LAPIC register using MSR. This function will read the
+ * value of the specified LAPIC register using model-specific registers.
+ *
+ * @param[in] kRegister The register to read.
+ *
+ * @return The value contained in the register.
+ */
+static uint32_t _MSRReadReg(const uint32_t kRegister);
+
+/**
+ * @brief Writes a value to a LAPIC register using MSR.
+ *
+ * @details Writes a value to a LAPIC register using MSR. This function will
+ * write the specified value to the specified LAPIC register using
+ * model-specific registers.
+ *
+ * @param[in] kRegister The register to write.
+ * @param[in] kVal The value to write to the register.
+ */
+static void _MSRWriteReg(const uint32_t kRegister, const uint32_t kVal);
+
+/**
+ * @brief Sends an IPI to a CPU given its LAPIC id using MSR.
+ *
+ * @details Sends an IPI to a CPU given its LAPIC id using MSR. This function
+ * will send an IPI to the specified CPU using model-specific registers.
+ *
+ * @param[in] kLAPICId The LAPIC identifier IPI destination.
+ * @param[in] kIcrLow The value to write to the ICR low register.
+ */
+static void _MSRSendIPI(const uint32_t kLAPICId, const uint32_t kIcrLow);
+
+/**
+ * @brief Returns the LAPIC identifier using MSR.
+ *
+ * @details Returns the LAPIC identifier using MSR. This function will read
+ * the LAPIC ID register using model-specific registers and return the value.
+ *
+ * @return The LAPIC identifier is returned.
+ */
+static uint32_t _MSRGetId(void);
 
 /**
  * @brief Attaches the LAPIC Timer driver to the system.
@@ -343,10 +525,8 @@ static E_Return _TimerAttach(void);
  * @details Calibrates the LAPIC Timer frequency. The LAPIC Timer has a base
  * frequency that needs to be detected. We use an alternate time base to
  * calculate it.
- *
- * @param[in] kCpuId The LAPIC Timer CPU id to calibrate
  */
-static void _TimerCalibrate(const uint8_t kCpuId);
+static void _TimerCalibrate(void);
 
 /**
  * @brief Initial LAPIC Timer interrupt handler.
@@ -388,11 +568,10 @@ static void _TimerDisable(void* pDrvCtrl);
  * LAPIC Timer frequency range.
  *
  * @param[in] kFreq The new frequency to be set to the LAPIC Timer.
- * @param[in] kCpuId The CPU to set the LAPIC timer of.
  *
  * @warning The value must be between in the LAPIC Timer frequency range.
  */
-static void _TimerSetFrequency(const uint64_t kFreq, const uint8_t kCpuId);
+static void _TimerSetFrequency(const uint64_t kFreq);
 
 /**
  * @brief Returns the LAPIC Timer tick frequency in Hz.
@@ -625,16 +804,36 @@ static S_LayerDriver  sX86LAPICTimerDriver =
 /** @brief LAPIC driver controller instance. There will be only on for all
  * lapics, no need for dynamic allocation
  */
-static S_LAPICControler sDrvCtrl =
+static S_LAPICController sDrvCtrl =
 {
-  .baseAddr        = 0,
-  .mappingSize     = 0,
-  .spuriousIntLine = 0,
+  .baseAddr        = 0ULL,
+  .mappingSize     = 0ULL,
+  .spuriousIntLine = 0U,
+  .isX2APIC        = false,
+  .kpOps           = NULL,
   .pLAPICList      = NULL
 };
 
+/** @brief MMIO xAPIC operations table */
+static const S_LAPICOps ksXAPICOps =
+{
+  .pRead    = _MMIOReadReg,
+  .pWrite   = _MMIOWriteReg,
+  .pSendIPI = _MMIOSendIPI,
+  .pGetId   = _MMIOGetId
+};
+
+/** @brief MSR x2APIC operations table */
+static const S_LAPICOps ksX2APICOps =
+{
+  .pRead    = _MSRReadReg,
+  .pWrite   = _MSRWriteReg,
+  .pSendIPI = _MSRSendIPI,
+  .pGetId   = _MSRGetId
+};
+
 /** @brief Local timer controller instance, used by AP CPU */
-static S_LAPICTimerControler* spDrvCtrl;
+static S_LAPICTimerController* spDrvCtrl;
 
 /** @brief ProcFS entry for the LAPIC driver */
 static S_ProcFSDirEntry* spProcFSMainEntry = NULL;
@@ -673,6 +872,143 @@ static size_t sProcFSStringLength = 0;
 /*******************************************************************************
  * FUNCTIONS
  ******************************************************************************/
+static inline uint32_t _Read(const uint32_t kRegister)
+{
+  return sDrvCtrl.kpOps->pRead(kRegister);
+}
+
+static inline void _Write(const uint32_t kRegister, const uint32_t kVal)
+{
+  sDrvCtrl.kpOps->pWrite(kRegister, kVal);
+}
+
+static void _SetXAPICClusterLogicalId(const uint32_t kCpuId)
+{
+  uint32_t clusterId;
+  uint32_t localMask;
+  uint32_t logicalDest;
+
+  _Write(LAPIC_DFR, LAPIC_DFR_CLUSTER_MODEL);
+
+  if (kCpuId < LAPIC_CLUSTER_MODE_MAX_TOTAL_CPUS)
+  {
+    clusterId   = kCpuId / LAPIC_CLUSTER_MAX_CPUS;
+    localMask   = 1U << (kCpuId % LAPIC_CLUSTER_MAX_CPUS);
+    logicalDest = (clusterId << LAPIC_CLUSTER_ID_SHIFT) | localMask;
+
+    _Write(LAPIC_LDR, logicalDest << ICR_DESTINATION_SHIFT);
+  }
+  else
+  {
+    _Write(LAPIC_LDR, 0U);
+  }
+}
+
+static bool _DetectX2APIC(void)
+{
+  const S_CPUFlagsInfo* pCPUFlagsInfo;
+
+  pCPUFlagsInfo = CPUIDGetFlags();
+  LAPIC_ASSERT(pCPUFlagsInfo != NULL, "Failed to get CPU flags", ERR_NOT_SUPPORTED);
+
+  return pCPUFlagsInfo->x2apic;
+}
+
+static void _EnableX2APICOnCurrentCore(void)
+{
+  uint32_t low;
+  uint32_t high;
+  uint64_t apicBase;
+
+  __asm__ volatile("rdmsr"
+                   : "=a"(low), "=d"(high)
+                   : "c"(MSR_IA32_APIC_BASE));
+
+  apicBase = ((uint64_t)high << 32) | (uint64_t)low;
+  apicBase |= (MSR_IA32_APIC_BASE_ENABLE | MSR_IA32_APIC_BASE_X2APIC);
+
+  low  = (uint32_t)(apicBase & 0xFFFFFFFFULL);
+  high = (uint32_t)(apicBase >> 32);
+
+  __asm__ volatile("wrmsr"
+                   :
+                   :
+                   "c"(MSR_IA32_APIC_BASE), "a"(low), "d"(high));
+}
+
+static uint32_t _MMIOReadReg(const uint32_t kRegister)
+{
+  return _MMIORead32((void*)(sDrvCtrl.baseAddr + kRegister));
+}
+
+static void _MMIOWriteReg(const uint32_t kRegister, const uint32_t kVal)
+{
+  _MMIOWrite32((void*)(sDrvCtrl.baseAddr + kRegister), kVal);
+}
+
+static void _MMIOSendIPI(const uint32_t kLAPICId, const uint32_t kIcrLow)
+{
+  LAPIC_ASSERT(kLAPICId < 0xFFU,
+               "xAPIC destination ID exceeds 8-bit physical limit",
+               ERR_INVALID_VALUE);
+
+  while ((_MMIOReadReg(LAPIC_ICRLO) & ICR_SEND_PENDING) != 0U)
+  {
+    CPUPause();
+  }
+
+  _MMIOWriteReg(LAPIC_ICRHI, kLAPICId << ICR_DESTINATION_SHIFT);
+  _MMIOWriteReg(LAPIC_ICRLO, kIcrLow);
+
+  while ((_MMIOReadReg(LAPIC_ICRLO) & ICR_SEND_PENDING) != 0U)
+  {
+    CPUPause();
+  }
+}
+
+static uint32_t _MMIOGetId(void)
+{
+  return (_MMIOReadReg(LAPIC_ID) >> 24U);
+}
+
+static uint32_t _MSRReadReg(const uint32_t kRegister)
+{
+  uint32_t low;
+  uint32_t high;
+  uint32_t msr;
+
+  msr = X2APIC_REG_TO_MSR(kRegister);
+  __asm__ volatile("rdmsr"
+                   : "=a"(low), "=d"(high) : "c"(msr));
+
+  return low;
+}
+
+static void _MSRWriteReg(const uint32_t kRegister, const uint32_t kVal)
+{
+  uint32_t msr;
+
+  msr = X2APIC_REG_TO_MSR(kRegister);
+  __asm__ volatile("wrmsr"
+                   :
+                   : "c"(msr), "a"(kVal), "d"(0U));
+}
+
+static void _MSRSendIPI(const uint32_t kLAPICId, const uint32_t kIcrLow)
+{
+  uint32_t msr;
+
+  msr = X2APIC_REG_TO_MSR(LAPIC_ICRLO);
+  __asm__ volatile("wrmsr"
+                   :
+                   : "c"(msr), "a"(kIcrLow), "d"(kLAPICId));
+}
+
+static uint32_t _MSRGetId(void)
+{
+  return _MSRReadReg(LAPIC_ID);
+}
+
 static E_Return _Attach(void)
 {
   E_Return  retCode;
@@ -684,36 +1020,50 @@ static E_Return _Attach(void)
   /* Get the cpu's spurious int line */
   sDrvCtrl.spuriousIntLine = CPUGetInterruptConfig()->spuriousInterruptLine;
 
-  /* Map the IO APIC */
-  lapicPhysAddr = ACPIGetLAPICBaseAddress() & ~PAGE_SIZE_MASK;
-  toMap = LAPIC_MEMORY_SIZE + (lapicPhysAddr & PAGE_SIZE_MASK);
-  toMap = (toMap + PAGE_SIZE_MASK) & ~PAGE_SIZE_MASK;
+  /* Detect and select x2APIC (MSR) vs xAPIC (MMIO) backend */
+  sDrvCtrl.isX2APIC = _DetectX2APIC();
+  if (sDrvCtrl.isX2APIC == true)
+  {
+    sDrvCtrl.kpOps       = &ksX2APICOps;
+    sDrvCtrl.baseAddr    = 0ULL;
+    sDrvCtrl.mappingSize = 0U;
+    _EnableX2APICOnCurrentCore();
+  }
+  else
+  {
+    sDrvCtrl.kpOps = &ksXAPICOps;
 
-  sDrvCtrl.baseAddr = (uintptr_t)MemoryKernelMap((void*)lapicPhysAddr,
-                                                  toMap,
-                                                  MEMMGR_MAP_HARDWARE |
-                                                  MEMMGR_MAP_KERNEL   |
-                                                  MEMMGR_MAP_RW,
-                                                  &retCode);
-  LAPIC_ASSERT(sDrvCtrl.baseAddr != (uintptr_t)NULL && retCode == NO_ERROR,
-               "Failed to map LAPIC",
-               retCode);
+    /* Map the Local APIC MMIO region */
+    lapicPhysAddr = ACPIGetLAPICBaseAddress() & ~PAGE_SIZE_MASK;
+    toMap = LAPIC_MEMORY_SIZE + (
+            ACPIGetLAPICBaseAddress() & PAGE_SIZE_MASK);
+    toMap = (toMap + PAGE_SIZE_MASK) & ~PAGE_SIZE_MASK;
 
-  sDrvCtrl.baseAddr |= ACPIGetLAPICBaseAddress() & PAGE_SIZE_MASK;
-  sDrvCtrl.mappingSize = toMap;
+    sDrvCtrl.baseAddr = (uintptr_t)MemoryKernelMap((void*)lapicPhysAddr,
+                                                    toMap,
+                                                    MEMMGR_MAP_HARDWARE |
+                                                    MEMMGR_MAP_KERNEL   |
+                                                    MEMMGR_MAP_RW,
+                                                    &retCode);
+    LAPIC_ASSERT(sDrvCtrl.baseAddr != (uintptr_t)NULL && retCode == NO_ERROR,
+                 "Failed to map LAPIC",
+                 retCode);
+
+    sDrvCtrl.baseAddr |= ACPIGetLAPICBaseAddress() & PAGE_SIZE_MASK;
+    sDrvCtrl.mappingSize = toMap;
+
+    /* Set unique Cluster Logical Destination ID for BSP (CPU 0) */
+    _SetXAPICClusterLogicalId(0U);
+  }
 
   /* Get the LAPIC list */
   sDrvCtrl.pLAPICList = ACPIGetLAPICList();
 
   /* Enable all interrupts */
-  _Write(sDrvCtrl.baseAddr, LAPIC_TPR, 0);
-
-  /* Set logical destination mode */
-  _Write(sDrvCtrl.baseAddr, LAPIC_DFR, 0xffffffff);
-  _Write(sDrvCtrl.baseAddr, LAPIC_LDR, 0x01000000);
+  _Write(LAPIC_TPR, 0U);
 
   /* Set spurious interrupt vector */
-  _Write(sDrvCtrl.baseAddr, LAPIC_SVR, 0x100 | sDrvCtrl.spuriousIntLine);
+  _Write(LAPIC_SVR, 0x100U | sDrvCtrl.spuriousIntLine);
 
   retCode = _CreateProcFSEntry();
   LAPIC_ASSERT(retCode == NO_ERROR, "Failed to create ProcFS entry", retCode);
@@ -725,7 +1075,7 @@ static E_Return _TimerAttach(void)
 {
   uint32_t                           cpuCount;
   E_Return                           retCode;
-  S_LAPICTimerControler*             pDrvCtrl;
+  S_LAPICTimerController*             pDrvCtrl;
   S_KernelTimer*                     pTimerDrv;
   const S_CPUInterruptConfiguration* kpCPUIntConfig;
 
@@ -735,9 +1085,9 @@ static E_Return _TimerAttach(void)
   cpuCount = CPUGetCount();
 
   /* Init structures */
-  pDrvCtrl = KMalloc(sizeof(S_LAPICTimerControler), KMALLOC_NO_FREE_POOL);
+  pDrvCtrl = KMalloc(sizeof(S_LAPICTimerController), KMALLOC_NO_FREE_POOL);
   spDrvCtrl = pDrvCtrl;
-  memset(pDrvCtrl, 0, sizeof(S_LAPICTimerControler));
+  memset(pDrvCtrl, 0, sizeof(S_LAPICTimerController));
 
   pDrvCtrl->pInternalFrequency = KMalloc(sizeof(uint64_t) * cpuCount,
                                          KMALLOC_NO_FREE_POOL);
@@ -774,10 +1124,10 @@ static E_Return _TimerAttach(void)
   pDrvCtrl->pDisabledNesting[0] = 1;
 
   /* Calibrate the LAPIC Timer */
-  _TimerCalibrate(0);
+  _TimerCalibrate();
 
   /* Set LAPIC Timer frequency */
-  _TimerSetFrequency(pDrvCtrl->selectedFrequency, 0);
+  _TimerSetFrequency(pDrvCtrl->selectedFrequency);
 
   /* Set interrupt EOI */
   _TimerAckInterrupt(pDrvCtrl);
@@ -797,43 +1147,45 @@ static E_Return _TimerAttach(void)
   return retCode;
 }
 
-static void _TimerCalibrate(const uint8_t kCpuId)
+static void _TimerCalibrate(void)
 {
-  uint64_t             startTime;
-  uint64_t             endTime;
-  uint64_t             period;
-  uint32_t             lapicTimerCount;
-  uintptr_t            kLAPICBaseAddress;
+  uint64_t  startTime;
+  uint64_t  endTime;
+  uint64_t  period;
+  uint32_t  lapicTimerCount;
+  uint32_t  cpuId;
 
-  kLAPICBaseAddress = spDrvCtrl->lapicBaseAddress;
+  cpuId = CPUGetId();
+
+  /* Mask the LAPIC timer in one-shot mode before starting calibration */
+  _Write(LAPIC_TIMER, LAPIC_LVT_INT_MASKED);
 
   /* Set the LAPIC Timer frequency divider */
-  _Write(kLAPICBaseAddress, LAPIC_TDCR, spDrvCtrl->divider);
+  _Write(LAPIC_TDCR, spDrvCtrl->divider);
 
   /* Write the initial count to the counter */
-  _Write(kLAPICBaseAddress, LAPIC_TICR, 0xFFFFFFFFULL);
+  _Write(LAPIC_TICR, 0xFFFFFFFFU);
 
-  /* Get start time */
+  /* Wait for LAPICT_CALIBRATION_DELAY ns using TSC */
   startTime = TSCGetTimeNs();
-
-  /* Wait for calibration */
   do
   {
     endTime = TSCGetTimeNs();
-  } while (endTime < startTime + LAPICT_CALIBRATION_DELAY);
+  } while ((endTime - startTime) < LAPICT_CALIBRATION_DELAY);
 
   /* Now that we waited LAPICT_CALIBRATION_DELAY ns calculate the frequency */
-  lapicTimerCount = 0xFFFFFFFFULL - _Read(kLAPICBaseAddress, LAPIC_TCCR);
+  lapicTimerCount = 0xFFFFFFFFU - _Read(LAPIC_TCCR);
+  _Write(LAPIC_TICR, 0U);
 
   /* If the period is smaller than the tick count, we cannot calibrate */
-  period = (endTime - startTime);
-  LAPIC_ASSERT(period >= lapicTimerCount,
+  period = endTime - startTime;
+  LAPIC_ASSERT(period > 0 && lapicTimerCount > 0,
                "LAPIC Timer calibration period is too short.",
                ERR_EXCEEDED_LIMIT);
 
   /* Get the actual frequency and compute the interrupt count */
-  spDrvCtrl->pInternalFrequency[kCpuId] = 1000000000 /
-                                          (period / lapicTimerCount);
+  spDrvCtrl->pInternalFrequency[cpuId] =
+    ((uint64_t)lapicTimerCount * 1000000000ULL + (period / 2ULL)) / period;
 }
 
 static bool _TimerDummyHandler(void)
@@ -848,12 +1200,12 @@ static bool _TimerDummyHandler(void)
 
 static void _TimerEnable(void* pDrvCtrl)
 {
-  S_LAPICTimerControler* pLAPICTimerCtrl;
-  uint32_t               lapicInitCount;
-  uint8_t                cpuId;
-  uint32_t               intState;
+  S_LAPICTimerController* pLAPICTimerCtrl;
+  uint64_t                lapicInitCount;
+  uint32_t                cpuId;
+  uint32_t                intState;
 
-  pLAPICTimerCtrl = GET_CONTROLER(pDrvCtrl);
+  pLAPICTimerCtrl = GET_CONTROLLER(pDrvCtrl);
 
   KERNEL_ENTER_CRITICAL_LOCAL(intState);
   cpuId = CPUGetId();
@@ -870,14 +1222,19 @@ static void _TimerEnable(void* pDrvCtrl)
     lapicInitCount = pLAPICTimerCtrl->pInternalFrequency[cpuId] /
                      pLAPICTimerCtrl->selectedFrequency;
 
+    LAPIC_ASSERT(lapicInitCount > 0ULL && lapicInitCount <= UINT32_MAX,
+                 "LAPIC Timer initial count is out of range",
+                 ERR_EXCEEDED_LIMIT);
+
+    /* Enforce configured divider */
+    _Write(LAPIC_TDCR, pLAPICTimerCtrl->divider);
+
     /* Write the initial count to the counter */
-    _Write(pLAPICTimerCtrl->lapicBaseAddress, LAPIC_TICR, lapicInitCount);
+    _Write(LAPIC_TICR, (uint32_t)lapicInitCount);
 
     /* Enable interrupts */
-    _Write(pLAPICTimerCtrl->lapicBaseAddress,
-           LAPIC_TIMER,
-           pLAPICTimerCtrl->interruptNumber |
-           LAPIC_TIMER_MODE_PERIODIC);
+    _Write(LAPIC_TIMER,
+           pLAPICTimerCtrl->interruptNumber | LAPIC_TIMER_MODE_PERIODIC);
   }
 
   KERNEL_EXIT_CRITICAL_LOCAL(intState);
@@ -885,11 +1242,11 @@ static void _TimerEnable(void* pDrvCtrl)
 
 static void _TimerDisable(void* pDrvCtrl)
 {
-  S_LAPICTimerControler* pLAPICTimerCtrl;
-  uint8_t                cpuId;
-  uint32_t               intState;
+  S_LAPICTimerController* pLAPICTimerCtrl;
+  uint32_t                cpuId;
+  uint32_t                intState;
 
-  pLAPICTimerCtrl = GET_CONTROLER(pDrvCtrl);
+  pLAPICTimerCtrl = GET_CONTROLLER(pDrvCtrl);
 
   KERNEL_ENTER_CRITICAL_LOCAL(intState);
 
@@ -901,44 +1258,41 @@ static void _TimerDisable(void* pDrvCtrl)
   }
 
   /* Disable interrupt */
-  _Write(pLAPICTimerCtrl->lapicBaseAddress, LAPIC_TIMER, LAPIC_LVT_INT_MASKED);
+  _Write(LAPIC_TIMER, LAPIC_LVT_INT_MASKED);
 
   /* Set counter to 0 */
-  _Write(pLAPICTimerCtrl->lapicBaseAddress, LAPIC_TICR, 0);
+  _Write(LAPIC_TICR, 0);
 
   KERNEL_EXIT_CRITICAL_LOCAL(intState);
 }
 
-static void _TimerSetFrequency(const uint64_t kFreq, const uint8_t kCpuId)
+static void _TimerSetFrequency(const uint64_t kFreq)
 {
-  uint32_t lapicInitCount;
-  uint32_t intState;
+  uint64_t lapicInitCount;
+  uint32_t cpuId;
 
-  KERNEL_ENTER_CRITICAL_LOCAL(intState);
-
+  cpuId = CPUGetId();
   if (kFreq != 0)
   {
-    lapicInitCount = spDrvCtrl->pInternalFrequency[kCpuId] / kFreq;
-    if (lapicInitCount != 0)
+    lapicInitCount = spDrvCtrl->pInternalFrequency[cpuId] / kFreq;
+    if (lapicInitCount != 0 && lapicInitCount <= UINT32_MAX)
     {
       /* Write the initial count to the counter */
-      _Write(spDrvCtrl->lapicBaseAddress, LAPIC_TICR, lapicInitCount);
+      _Write(LAPIC_TICR, (uint32_t)lapicInitCount);
       spDrvCtrl->selectedFrequency = kFreq;
     }
   }
-
-  KERNEL_EXIT_CRITICAL_LOCAL(intState);
 }
 
 static uint64_t _TimerGetFrequency(void* pDrvCtrl)
 {
   uint32_t               intState;
   uint64_t               frequency;
-  S_LAPICTimerControler* pLAPICTimerCtrl;
+  S_LAPICTimerController* pLAPICTimerCtrl;
 
   KERNEL_ENTER_CRITICAL_LOCAL(intState);
 
-  pLAPICTimerCtrl = GET_CONTROLER(pDrvCtrl);
+  pLAPICTimerCtrl = GET_CONTROLLER(pDrvCtrl);
   frequency = pLAPICTimerCtrl->selectedFrequency;
 
   KERNEL_EXIT_CRITICAL_LOCAL(intState);
@@ -950,13 +1304,13 @@ static E_Return _TimerSetHandler(void* pDrvCtrl, T_InterruptHandler handler)
 {
   E_Return               err;
   uint32_t               intState;
-  S_LAPICTimerControler* pLAPICTimerCtrl;
+  S_LAPICTimerController* pLAPICTimerCtrl;
 
   if (handler != NULL)
   {
     KERNEL_ENTER_CRITICAL_LOCAL(intState);
 
-    pLAPICTimerCtrl = GET_CONTROLER(pDrvCtrl);
+    pLAPICTimerCtrl = GET_CONTROLLER(pDrvCtrl);
     _TimerDisable(pDrvCtrl);
 
     err = InterruptRegister(pLAPICTimerCtrl->interruptNumber, handler);
@@ -982,25 +1336,12 @@ static E_Return _TimerRemoveHandler(void* pDrvCtrl)
 
 static void _TimerAckInterrupt(void* pDrvCtrl)
 {
-  S_LAPICTimerControler* pLAPICTimerCtrl;
+  S_LAPICTimerController* pLAPICTimerCtrl;
 
-  pLAPICTimerCtrl = GET_CONTROLER(pDrvCtrl);
+  pLAPICTimerCtrl = GET_CONTROLLER(pDrvCtrl);
 
   /* Set EOI */
   InterruptSetEOI(pLAPICTimerCtrl->interruptNumber);
-}
-
-static inline uint32_t _Read(const uintptr_t kBaseAddr,
-                             const uint32_t  kRegister)
-{
-  return _MMIORead32((void*)(kBaseAddr + kRegister));
-}
-
-static inline void _Write(const uintptr_t kBaseAddr,
-                          const uint32_t  kRegister,
-                          const uint32_t  kVal)
-{
-  _MMIOWrite32((void*)(kBaseAddr + kRegister), kVal);
 }
 
 static void* _ProcFSOpen(void*       pDriverData,
@@ -1013,7 +1354,7 @@ static void* _ProcFSOpen(void*       pDriverData,
   (void)pDriverData;
   (void)mode;
 
-  if (flags == O_RDONLY && *kpPath == 0)
+  if (flags == O_RDONLY && kpPath != NULL && *kpPath == 0)
   {
     pEntryOffset = KMallocUser(sizeof(size_t), NULL);
     if (pEntryOffset == NULL)
@@ -1057,18 +1398,18 @@ static ssize_t _ProcFSRead(void*  pDriverData,
                            void*  pBuffer,
                            size_t count)
 {
-  int32_t retCode;
+  ssize_t retCode;
   size_t* pEntryOffset;
 
   (void)pDriverData;
 
-  if (pFileHandle != (void*)-1 && pFileHandle != NULL)
+  if (pFileHandle != (void*)-1 && pFileHandle != NULL && pBuffer != NULL)
   {
     pEntryOffset = (size_t*)pFileHandle;
 
     if (*pEntryOffset < sProcFSStringLength)
     {
-      retCode = (int32_t)MIN(count, sProcFSStringLength - *pEntryOffset);
+      retCode = (ssize_t)MIN(count, sProcFSStringLength - *pEntryOffset);
       memcpy(pBuffer, sProcFSString + *pEntryOffset, retCode);
       *pEntryOffset += retCode;
     }
@@ -1089,6 +1430,7 @@ static E_Return _CreateProcFSEntry(void)
 {
   E_Return retCode;
   E_Return internalCode;
+  int32_t  written;
 
   /* Create the main directory for the lapic and the lapic timers */
   retCode = ProcFSCreateDir(PROCFS_DIR_PATH, NULL, &spProcFSMainDirectory);
@@ -1102,14 +1444,20 @@ static E_Return _CreateProcFSEntry(void)
                                 &spProcFSMainEntry);
     if (retCode == NO_ERROR)
     {
-      sProcFSStringLength = snprintf(sProcFSString,
-                                      PROCFS_STRING_LENGTH,
-                                      "Base Address: 0x%p\n"
-                                      "Mapping Size: %d\n"
-                                      "Spurious Interrupt Line: %d\n",
-                                      sDrvCtrl.baseAddr,
-                                      sDrvCtrl.mappingSize,
-                                      sDrvCtrl.spuriousIntLine);
+      written = snprintf(sProcFSString,
+                         PROCFS_STRING_LENGTH,
+                         "Mode: %s\n"
+                         "Base Address: 0x%p\n"
+                         "Mapping Size: %llu\n"
+                         "Spurious Interrupt Line: %u\n",
+                         (sDrvCtrl.isX2APIC == true) ? "x2APIC (MSR)" : "xAPIC (MMIO)",
+                         (void*)sDrvCtrl.baseAddr,
+                         (uint64_t)sDrvCtrl.mappingSize,
+                         sDrvCtrl.spuriousIntLine);
+      if (written > 0)
+      {
+        sProcFSStringLength = MIN((size_t)written, (size_t)(PROCFS_STRING_LENGTH - 1U));
+      }
     }
     else
     {
@@ -1131,16 +1479,19 @@ static void* _ProcFSTimerOpen(void*       pDriverData,
   S_LAPICTimerProcFSHandle* pHandle;
   const char*               kpPathCursor;
   uint32_t                  timerId;
+  size_t                    dirLen;
 
   (void)pDriverData;
   (void)mode;
-  if (flags == O_RDONLY &&
+
+  dirLen = sizeof(PROCFS_TIMER_DIR_PATH) - 1U;
+  if (flags == O_RDONLY && kpPath != NULL &&
      *kpPath != 0 &&
-     strncmp(kpPath, PROCFS_TIMER_DIR_PATH, 6) == 0 &&
-     strlen(kpPath) > 6 &&
-     kpPath[6] == VFS_PATH_DELIMITER)
+     strncmp(kpPath, PROCFS_TIMER_DIR_PATH, dirLen) == 0 &&
+     strlen(kpPath) > dirLen &&
+     kpPath[dirLen] == VFS_PATH_DELIMITER)
   {
-    kpPath += 7;
+    kpPath += dirLen + 1U;
 
     /* Check that the path is valid */
     kpPathCursor = kpPath;
@@ -1165,6 +1516,7 @@ static void* _ProcFSTimerOpen(void*       pDriverData,
           pHandle->cpuId  = timerId;
           pHandle->type   = 0;
         }
+        else
         {
           pHandle = (void*)-1;
         }
@@ -1179,7 +1531,7 @@ static void* _ProcFSTimerOpen(void*       pDriverData,
       pHandle = (void*)-1;
     }
   }
-  else if (flags == O_RDONLY && *kpPath == 0)
+  else if (flags == O_RDONLY && kpPath != NULL && *kpPath == 0)
   {
     pHandle = KMallocUser(sizeof(S_LAPICTimerProcFSHandle), NULL);
     if (pHandle != NULL)
@@ -1225,10 +1577,10 @@ static ssize_t _ProcFSTimerRead(void*  pDriverData,
                                 void*  pBuffer,
                                 size_t count)
 {
-  int32_t                      retCode;
+  ssize_t                      retCode;
   char                         tempBuffer[128];
   size_t                       size;
-  ssize_t                      written;
+  size_t                       written;
   size_t                       offset;
   size_t                       toWrite;
   const S_LAPICNode*           kpLapicNode;
@@ -1238,7 +1590,7 @@ static ssize_t _ProcFSTimerRead(void*  pDriverData,
 
   (void)pDriverData;
 
-  if (pFileHandle != (void*)-1 && pFileHandle != NULL)
+  if (pFileHandle != (void*)-1 && pFileHandle != NULL && pBuffer != NULL)
   {
     retCode = 0;
     pHandle = (S_LAPICTimerProcFSHandle*)pFileHandle;
@@ -1249,17 +1601,21 @@ static ssize_t _ProcFSTimerRead(void*  pDriverData,
       /* Generate CPU info */
       size = snprintf(tempBuffer,
                       sizeof(tempBuffer),
-                      "CPU Identifier: %d\n",
+                      "CPU Identifier: %u\n",
                       pHandle->cpuId);
-      written = size - bufferOffset;
-
-      if (written > 0)
+      if (size >= sizeof(tempBuffer))
       {
-        offset  = size - written;
-        toWrite = MIN(written, (ssize_t)count);
+        size = sizeof(tempBuffer) - 1U;
+      }
+
+      if (bufferOffset < size)
+      {
+        written = size - bufferOffset;
+        offset  = bufferOffset;
+        toWrite = MIN(written, count);
         memcpy(pBuffer, tempBuffer + offset, toWrite);
         pHandle->offset += toWrite;
-        pBuffer         += toWrite;
+        pBuffer         = (uint8_t*)pBuffer + toWrite;
         retCode         += toWrite;
         count           -= toWrite;
         bufferOffset    = 0;
@@ -1283,21 +1639,25 @@ static ssize_t _ProcFSTimerRead(void*  pDriverData,
         {
           size = snprintf(tempBuffer,
                           sizeof(tempBuffer),
-                          "LAPIC CPU Identifier: %d\n"
-                          "LAPIC Identifier: %d\n"
+                          "LAPIC CPU Identifier: %u\n"
+                          "LAPIC Identifier: %u\n"
                           "Flags: %x\n",
                           kpLapicNode->lapic.cpuId,
                           kpLapicNode->lapic.lapicId,
                           kpLapicNode->lapic.flags);
-          written = size - bufferOffset;
 
-          if (written > 0)
+          if (size >= sizeof(tempBuffer))
           {
-            offset  = size - written;
-            toWrite = MIN(written, (ssize_t)count);
+            size = sizeof(tempBuffer) - 1U;
+          }
+          if (bufferOffset < size)
+          {
+            written = size - bufferOffset;
+            offset  = bufferOffset;
+            toWrite = MIN(written, count);
             memcpy(pBuffer, tempBuffer + offset, toWrite);
             pHandle->offset += toWrite;
-            pBuffer         += toWrite;
+            pBuffer         = (uint8_t*)pBuffer + toWrite;
             retCode         += toWrite;
             count           -= toWrite;
             bufferOffset    = 0;
@@ -1311,21 +1671,25 @@ static ssize_t _ProcFSTimerRead(void*  pDriverData,
           {
             size = snprintf(tempBuffer,
                             sizeof(tempBuffer),
-                            "Interrupt: %d\n"
+                            "Interrupt: %u\n"
                             "Frequency: %llu Hz\n"
                             "Interrupt Frequency: %llu Hz\n",
                             spDrvCtrl->interruptNumber,
                             spDrvCtrl->pInternalFrequency[pHandle->cpuId],
                             spDrvCtrl->selectedFrequency);
-            written = size - bufferOffset;
 
-            if (written > 0)
+            if (size >= sizeof(tempBuffer))
             {
-              offset  = size - written;
-              toWrite = MIN(written, (ssize_t)count);
+              size = sizeof(tempBuffer) - 1U;
+            }
+            if (bufferOffset < size)
+            {
+              written = size - bufferOffset;
+              offset  = bufferOffset;
+              toWrite = MIN(written, count);
               memcpy(pBuffer, tempBuffer + offset, toWrite);
               pHandle->offset += toWrite;
-              pBuffer         += toWrite;
+              pBuffer         = (uint8_t*)pBuffer + toWrite;
               retCode         += toWrite;
               count           -= toWrite;
               bufferOffset    = 0;
@@ -1340,21 +1704,24 @@ static ssize_t _ProcFSTimerRead(void*  pDriverData,
           {
             size = snprintf(tempBuffer,
                             sizeof(tempBuffer),
-                            "Divider: %d\n"
-                            "Nesting: %d\n"
+                            "Divider: %u\n"
+                            "Nesting: %u\n"
                             "Base Address: 0x%p\n",
                             spDrvCtrl->divider,
                             spDrvCtrl->pDisabledNesting[pHandle->cpuId],
                             (void*)spDrvCtrl->lapicBaseAddress);
-            written = size - bufferOffset;
-
-            if (written > 0)
+            if (size >= sizeof(tempBuffer))
             {
-              offset  = size - written;
-              toWrite = MIN(written, (ssize_t)count);
+              size = sizeof(tempBuffer) - 1U;
+            }
+            if (bufferOffset < size)
+            {
+              written = size - bufferOffset;
+              offset  = bufferOffset;
+              toWrite = MIN(written, count);
               memcpy(pBuffer, tempBuffer + offset, toWrite);
               pHandle->offset += toWrite;
-              pBuffer         += toWrite;
+              pBuffer         = (uint8_t*)pBuffer + toWrite;
               retCode         += toWrite;
               count           -= toWrite;
               bufferOffset    = 0;
@@ -1370,15 +1737,18 @@ static ssize_t _ProcFSTimerRead(void*  pDriverData,
           size = snprintf(tempBuffer,
                       sizeof(tempBuffer),
                       "Unknown Timer\n");
-          written = size - bufferOffset;
-
-          if (written > 0)
+          if (size >= sizeof(tempBuffer))
           {
-            offset  = size - written;
-            toWrite = MIN(written, (ssize_t)count);
+            size = sizeof(tempBuffer) - 1U;
+          }
+          if (bufferOffset < size)
+          {
+            written = size - bufferOffset;
+            offset  = bufferOffset;
+            toWrite = MIN(written, count);
             memcpy(pBuffer, tempBuffer + offset, toWrite);
             pHandle->offset += toWrite;
-            pBuffer         += toWrite;
+            pBuffer         = (uint8_t*)pBuffer + toWrite;
             retCode         += toWrite;
             count           -= toWrite;
           }
@@ -1408,7 +1778,7 @@ static int32_t _ProcFSTimerReadDir(void*             pDriverData,
 
   (void)pDriverData;
 
-  if (pFileHandle != (void*)-1 && pFileHandle != NULL)
+  if (pFileHandle != (void*)-1 && pFileHandle != NULL && pDirEntry != NULL)
   {
     pHandle = (S_LAPICTimerProcFSHandle*)pFileHandle;
 
@@ -1416,21 +1786,21 @@ static int32_t _ProcFSTimerReadDir(void*             pDriverData,
     {
       cpuCount = CPUGetCount();
 
-      if (pHandle->offset < cpuCount - 1)
+      if (pHandle->offset < (size_t)(cpuCount - 1U))
       {
         snprintf(pDirEntry->pName,
                 sizeof(pDirEntry->pName),
-                "%d",
-                pHandle->offset);
+                "%u",
+                (uint32_t)pHandle->offset);
         ++pHandle->offset;
         retCode = 1;
       }
-      else if (pHandle->offset == cpuCount - 1)
+      else if (pHandle->offset == (size_t)(cpuCount - 1U))
       {
         snprintf(pDirEntry->pName,
                 sizeof(pDirEntry->pName),
-                "%d",
-                pHandle->offset);
+                "%u",
+                (uint32_t)pHandle->offset);
         ++pHandle->offset;
         retCode = 0;
       }
@@ -1469,7 +1839,7 @@ static E_Return _CreateProcFSTimerEntry(void)
 
 void LAPICSetIRQEOI(void)
 {
-  _Write(sDrvCtrl.baseAddr, LAPIC_EOI, 0);
+  _Write(LAPIC_EOI, 0U);
 }
 
 uintptr_t LAPICGetBaseAddress(void)
@@ -1477,24 +1847,22 @@ uintptr_t LAPICGetBaseAddress(void)
   return sDrvCtrl.baseAddr;
 }
 
-uint8_t LAPICGetLAPICId(void)
+uint32_t LAPICGetLAPICId(void)
 {
-  return (uint8_t)(_Read(sDrvCtrl.baseAddr, LAPIC_ID) >> 24);
+  return sDrvCtrl.kpOps->pGetId();
 }
 
-void LAPICStartCpu(const uint8_t kLAPICId)
+void LAPICStartCpu(const uint32_t kLAPICId)
 {
   uint32_t tryCount;
   uint32_t oldBootedCpuCount;
 
-  /* Send the INIT IPI */
-  _Write(sDrvCtrl.baseAddr, LAPIC_ICRHI, kLAPICId << ICR_DESTINATION_SHIFT);
-  _Write(sDrvCtrl.baseAddr, LAPIC_ICRLO,
-              ICR_ASSERT | ICR_INIT | ICR_PHYSICAL | ICR_EDGE |
-              ICR_NO_SHORTHAND);
+  /* Clear error status register before sending INIT/SIPI */
+  _Write(LAPIC_ESR, 0U);
 
-  /* Wait for pending sends */
-  while ((_Read(sDrvCtrl.baseAddr, LAPIC_ICRLO) & ICR_SEND_PENDING) != 0){}
+  sDrvCtrl.kpOps->pSendIPI(kLAPICId,
+                           ICR_ASSERT | ICR_INIT | ICR_PHYSICAL | ICR_EDGE |
+                           ICR_NO_SHORTHAND);
 
   /* Wait 10ms */
   TimeWaitNoScheduler(LAPIC_CPU_INIT_DELAY_NS);
@@ -1504,19 +1872,11 @@ void LAPICStartCpu(const uint8_t kLAPICId)
 
   do
   {
-    /* Send the STARTUP IPI */
-    _Write(sDrvCtrl.baseAddr,
-           LAPIC_ICRHI,
-           ((uint32_t)kLAPICId) << ICR_DESTINATION_SHIFT);
-    _Write(sDrvCtrl.baseAddr, LAPIC_ICRLO,
-            LAPIC_STARTUP_ADDR(&_START_LOW_AP_STARTUP_ADDR) |
-            ICR_ASSERT | ICR_STARTUP | ICR_PHYSICAL | ICR_EDGE |
-            ICR_NO_SHORTHAND);
-
-    /* Wait for pending sends */
-    while ((_Read(sDrvCtrl.baseAddr, LAPIC_ICRLO) & ICR_SEND_PENDING) != 0){}
-
-    /* Wait 100ms and check if the number of CPUs was updated */
+    sDrvCtrl.kpOps->pSendIPI(kLAPICId,
+                             LAPIC_STARTUP_ADDR(&_START_LOW_AP_STARTUP_ADDR) |
+                             ICR_ASSERT | ICR_STARTUP | ICR_PHYSICAL | ICR_EDGE |
+                             ICR_NO_SHORTHAND);
+    /* Wait and check if the number of CPUs was updated */
     TimeWaitNoScheduler(LAPIC_CPU_STARTUP_DELAY_NS);
     if (oldBootedCpuCount != _bootedCPUCount)
     {
@@ -1524,73 +1884,83 @@ void LAPICStartCpu(const uint8_t kLAPICId)
       break;
     }
     ++tryCount;
-  } while (tryCount < 5);
+  } while (tryCount < LAPIC_CPU_STARTUP_RETRIES);
 
-  TimeWaitNoScheduler(LAPIC_CPU_STARTUP_WAIT_DELAY_NS);
+  if (oldBootedCpuCount == _bootedCPUCount)
+  {
+    TimeWaitNoScheduler(LAPIC_CPU_STARTUP_WAIT_DELAY_NS);
+  }
 
   LAPIC_ASSERT(oldBootedCpuCount != _bootedCPUCount,
                "Failed to start CPU",
                ERR_UNAUTHORIZED_ACTION);
 }
 
-void LAPICSendIPI(const uint8_t kLAPICId, const uint8_t kVector)
+void LAPICSendIPI(const uint32_t kLAPICId, const uint8_t kVector)
 {
   uint32_t intState;
 
   /* Check if init */
-  if (sDrvCtrl.baseAddr == 0)
+  if (sDrvCtrl.kpOps == NULL)
   {
     return;
   }
 
+  LAPIC_ASSERT(kVector >= 0x20U && kVector <= 0xFEU,
+               "Invalid IPI interrupt vector (must be 0x20..0xFE)",
+               ERR_INVALID_VALUE);
+
   KERNEL_ENTER_CRITICAL_LOCAL(intState);
 
-  /* Wait for pending sends */
-  while ((_Read(sDrvCtrl.baseAddr, LAPIC_ICRLO) & ICR_SEND_PENDING) != 0){}
-
-  /* Send IPI */
-  _Write(sDrvCtrl.baseAddr, LAPIC_ICRHI, kLAPICId << ICR_DESTINATION_SHIFT);
-  _Write(sDrvCtrl.baseAddr, LAPIC_ICRLO,
-         (kVector & 0xFF) |
-         ICR_PHYSICAL | ICR_ASSERT | ICR_EDGE | ICR_NO_SHORTHAND);
-
-  /* Wait for pending sends */
-  while ((_Read(sDrvCtrl.baseAddr, LAPIC_ICRLO) & ICR_SEND_PENDING) != 0){}
+  sDrvCtrl.kpOps->pSendIPI(kLAPICId,
+                           ((uint32_t)kVector & 0xFFU) |
+                           ICR_PHYSICAL | ICR_ASSERT | ICR_EDGE |
+                           ICR_NO_SHORTHAND);
 
   KERNEL_EXIT_CRITICAL_LOCAL(intState);
 }
 
 void LAPICInitApCPU(void)
 {
-  /* We are in a secondary CPU (AP CPU), just setup interrupts */
-  _Write(sDrvCtrl.baseAddr, LAPIC_TPR, 0);
+  if (sDrvCtrl.isX2APIC == true)
+  {
+    _EnableX2APICOnCurrentCore();
+  }
+  else
+  {
+    /* Set unique Cluster Logical Destination ID for this AP (xAPIC only) */
+    _SetXAPICClusterLogicalId(CPUGetId());
+  }
 
-  /* Set logical destination mode */
-  _Write(sDrvCtrl.baseAddr, LAPIC_DFR, 0xffffffff);
-  _Write(sDrvCtrl.baseAddr, LAPIC_LDR, 0x01000000);
+  /* We are in a secondary CPU (AP CPU), just setup interrupts */
+  _Write(LAPIC_TPR, 0U);
 
   /* Set spurious interrupt vector */
-  _Write(sDrvCtrl.baseAddr, LAPIC_SVR, 0x100 | sDrvCtrl.spuriousIntLine);
+  _Write(LAPIC_SVR, 0x100U | sDrvCtrl.spuriousIntLine);
 
   /* Set EOI */
-  _Write(sDrvCtrl.baseAddr, LAPIC_EOI, 0);
+  _Write(LAPIC_EOI, 0U);
 }
 
-void LAPICTimerInitApCPU(const uint8_t kCpuId)
+void LAPICTimerInitApCPU(void)
 {
+  uint32_t cpuId;
+
+  cpuId = CPUGetId();
+
   /* We are in a secondary CPU (AP CPU), just setup the counter as all
    * LAPIC timers should have the same frequency
    */
-  spDrvCtrl->pDisabledNesting[kCpuId] = 1;
+  AtomicOr32(&spDrvCtrl->pDisabledNesting[cpuId], 1);
 
   /* Calibrate the timer */
-  _TimerCalibrate(kCpuId);
+  _TimerCalibrate();
 
   /* Set LAPIC Timer frequency */
-  _TimerSetFrequency(spDrvCtrl->selectedFrequency, kCpuId);
+  _TimerSetFrequency(spDrvCtrl->selectedFrequency);
 
-  /* Enable the timer is needed based on the main cpu */
-  if (spDrvCtrl->pDisabledNesting[0] == 0)
+  /* Enable the timer if needed based on the main cpu */
+  if (AtomicLoad32(&spDrvCtrl->pDisabledNesting[0]) == 0)
   {
     _TimerEnable(spDrvCtrl);
   }

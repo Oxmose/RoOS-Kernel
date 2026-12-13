@@ -11,6 +11,7 @@
 #include <KernelSemaphore.h>
 #include <Scheduler.h>
 #include <TestFramework.h>
+#include <TimerManager.h>
 
 #define ICMP_TEST_THREADS 4U
 #define ICMP_TEST_ITERATIONS 128U

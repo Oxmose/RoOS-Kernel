@@ -9,6 +9,7 @@
 #include <Scheduler.h>
 #include <TestFramework.h>
 #include <UDP.h>
+#include <TimerManager.h>
 
 #define UDP_TEST_THREADS 4U
 #define UDP_TEST_ITERATIONS 48U

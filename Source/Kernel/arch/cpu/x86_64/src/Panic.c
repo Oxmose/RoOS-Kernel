@@ -328,7 +328,7 @@ static void _PrintCpuFlags(const S_VirtualCPU* kpVCpu)
   int8_t id_f = (kpIntState->rflags & 0x200000) >> 21;
   int8_t iopl0_f = (kpIntState->rflags & 0x1000) >> 12;
   int8_t iopl1_f = (kpIntState->rflags & 0x2000) >> 13;
-  int8_t vif_f = (kpIntState->rflags & 0x8000) >> 19;
+  int8_t vif_f = (kpIntState->rflags & 0x80000) >> 19;
   int8_t vip_f = (kpIntState->rflags & 0x100000) >> 20;
 
   _PanicPrintf("RFLAGS: 0x%p | ", kpIntState->rflags);
@@ -413,6 +413,12 @@ static void _PrintStackTrace(const S_VirtualCPU* kpVCpu)
   const S_CPUState*       kpCPUState;
   uintptr_t*              lastRBP;
 
+  if (SchedulerIsInitialized() == false)
+  {
+    _PanicPrintf("\nStack trace unavailable before scheduler init\n");
+    return;
+  }
+
   kpCPUState = (const S_CPUState*)(kpVCpu->context);
   lastRBP = (uintptr_t*)kpCPUState->rbp;
 
@@ -455,8 +461,8 @@ static void _BuildVCPU(S_VirtualCPU* pVCPU)
   pVCPU->context = ((uintptr_t)sDummyCPUState);
 
   /* Get the CPU registers */
-  __asm__ __volatile__ ("mov %%rsp, %0\n\t" : "=m" (sDummyCPUState->rbp));
-  __asm__ __volatile__ ("mov %%rbp, %0\n\t" : "=m" (sDummyCPUState->rsp));
+  __asm__ __volatile__ ("mov %%rsp, %0\n\t" : "=m" (sDummyCPUState->rsp));
+  __asm__ __volatile__ ("mov %%rbp, %0\n\t" : "=m" (sDummyCPUState->rbp));
   __asm__ __volatile__ ("mov %%rdi, %0\n\t" : "=m" (sDummyCPUState->rdi));
   __asm__ __volatile__ ("mov %%rsi, %0\n\t" : "=m" (sDummyCPUState->rsi));
   __asm__ __volatile__ ("mov %%rdx, %0\n\t" : "=m" (sDummyCPUState->rdx));

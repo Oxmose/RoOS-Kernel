@@ -54,23 +54,30 @@
 /** @brief ACPI Procfs directory path */
 #define PROCFS_DIR_PATH "hpet"
 /** @brief Length of the PROCFS string */
-#define PROCFS_STRING_LENGTH 256
+#define PROCFS_STRING_LENGTH 256U
+
+/** @brief Standard HPET MMIO register block size (1 KiB) */
+#define HPET_MMIO_SIZE 0x400ULL
+/** @brief Maximum valid HPET tick period in femtoseconds (100 ns) */
+#define HPET_MAX_PERIOD_FS 0x05F5E100U
 
 /** @brief Defines the mask for the main counter tick period */
 #define HPET_CAPABILITIES_PERIOD_MASK 0xFFFFFFFF00000000ULL
 /** @brief Defines the shift for the main counter tick period */
-#define HPET_CAPABILITIES_PERIOD_SHIFT 32
+#define HPET_CAPABILITIES_PERIOD_SHIFT 32U
 /** @brief Defines the mask for the size of the main counter (32/64) */
 #define HPET_CAPABILITIES_SIZE_MASK 0x0000000000002000ULL
 /** @brief Defines the shift for the size of the main counter (32/64) */
-#define HPET_CAPABILITIES_SIZE_SHIFT 13
+#define HPET_CAPABILITIES_SIZE_SHIFT 13U
 /** @brief Defines the mask for the number of comparators */
 #define HPET_CAPABILITIES_COUNT_MASK 0x0000000000001F00ULL
 /** @brief Defines the shift for the number of comparators */
-#define HPET_CAPABILITIES_COUNT_SHIFT 8
+#define HPET_CAPABILITIES_COUNT_SHIFT 8U
 
 /** @brief Enable count bit in the general configuration register */
 #define HPET_CONFIGURATION_ENABLE_COUNT 0x1ULL
+/** @brief Legacy replacement route bit in the general configuration register */
+#define HPET_CONFIGURATION_LEGACY_ROUTE 0x2ULL
 
 /** @brief Current module name */
 #define MODULE_NAME "X86 HPET"
@@ -140,7 +147,11 @@ typedef struct
   uint32_t basePeriod;
   /** @brief Time base driver */
   const S_KernelTimer* kpBaseTimer;
-} S_HPETControler;
+  /** @brief Last observed 32-bit counter value for wrap tracking */
+  uint32_t lastCounterLow;
+  /** @brief Accumulated upper 32 bits for 32-bit main counters */
+  uint64_t counterHigh;
+} S_HPETController;
 
 /*******************************************************************************
  * MACROS
@@ -165,7 +176,7 @@ typedef struct
 }
 
 /** @brief Cast a pointer to a LAPIC driver controller */
-#define GET_CONTROLER(PTR) ((S_HPETControler*)PTR)
+#define GET_CONTROLLER(PTR) ((S_HPETController*)PTR)
 
 /*******************************************************************************
  * STATIC FUNCTIONS DECLARATIONS
@@ -191,7 +202,7 @@ static E_Return _Attach(void);
  *
  * @return The success of error state is returned.
  */
-static E_Return _Init(S_HPETControler* pCtrl);
+static E_Return _Init(S_HPETController* pCtrl);
 
 /**
  * @brief Returns the time elasped since the last timer's reset in ns.
@@ -312,7 +323,7 @@ static S_LayerDriver  sX86HPETDriver =
 };
 
 /** @brief Local timer controller instance */
-static S_HPETControler sDrvCtrl;
+static S_HPETController sDrvCtrl;
 
 /** @brief PROCFS main entry */
 static S_ProcFSDirEntry* spProcFSMainEntry = NULL;
@@ -344,7 +355,7 @@ static E_Return _Attach(void)
   pTimerDrv = NULL;
 
   /* Init structures */
-  memset(&sDrvCtrl, 0, sizeof(S_HPETControler));
+  memset(&sDrvCtrl, 0, sizeof(S_HPETController));
 
   pTimerDrv = KMalloc(sizeof(S_KernelTimer), KMALLOC_NO_FREE_POOL);
   memset(pTimerDrv, 0, sizeof(S_KernelTimer));
@@ -370,61 +381,73 @@ static E_Return _Attach(void)
   return retCode;
 }
 
-static E_Return _Init(S_HPETControler* pCtrl)
+static E_Return _Init(S_HPETController* pCtrl)
 {
   const S_HPETNode*       kpHpetNode;
   const S_HPETDescriptor* kpDesc;
   uintptr_t               basePhysAddr;
   size_t                  hpetSize;
   E_Return                retCode;
+  uint64_t                regValue;
 
   kpHpetNode = ACPIGetHPETList();
-  if (kpHpetNode != NULL)
+  if (kpHpetNode == NULL)
   {
-    /* We only support one HPET, get the first */
-    kpDesc = &kpHpetNode->hpet;
+    return ERR_INVALID_VALUE;
+  }
 
-    /* Get the HPET size */
-    hpetSize = sizeof(S_HPETRegisters) +
-               sizeof(S_HPETComparator) * kpDesc->comparatorCount;
+  /* We only support one HPET, get the first */
+  kpDesc = &kpHpetNode->hpet;
 
-    /* Align address and update size to map */
-    basePhysAddr = kpDesc->address & ~PAGE_SIZE_MASK;
-    hpetSize += kpDesc->address - basePhysAddr;
+  /* Get the HPET size */
+  hpetSize = HPET_MMIO_SIZE;
 
-    /* Align size and map the memory */
-    hpetSize = (hpetSize + PAGE_SIZE_MASK) & ~PAGE_SIZE_MASK;
-    pCtrl->pRegisters = MemoryKernelMap((void*)basePhysAddr,
-                                        hpetSize,
-                                        MEMMGR_MAP_HARDWARE |
-                                        MEMMGR_MAP_KERNEL   |
-                                        MEMMGR_MAP_RW,
-                                        &retCode);
-    if (retCode == NO_ERROR)
+  /* Align address and update size to map */
+  basePhysAddr = kpDesc->address & ~PAGE_SIZE_MASK;
+  hpetSize += kpDesc->address - basePhysAddr;
+
+  /* Align size and map the memory */
+  hpetSize = (hpetSize + PAGE_SIZE_MASK) & ~PAGE_SIZE_MASK;
+  pCtrl->pRegisters = MemoryKernelMap((void*)basePhysAddr,
+                                      hpetSize,
+                                      MEMMGR_MAP_HARDWARE |
+                                      MEMMGR_MAP_KERNEL   |
+                                      MEMMGR_MAP_RW,
+                                      &retCode);
+  if (retCode == NO_ERROR)
+  {
+    pCtrl->pRegisters = (void*)((uintptr_t)pCtrl->pRegisters |
+                                (kpDesc->address & PAGE_SIZE_MASK));
+
+    regValue = _MMIORead64(&pCtrl->pRegisters->capabilities);
+    /* Init the controller */
+    pCtrl->basePeriod = (regValue &
+                          HPET_CAPABILITIES_PERIOD_MASK) >>
+                          HPET_CAPABILITIES_PERIOD_SHIFT;
+    if (pCtrl->basePeriod != 0U && pCtrl->basePeriod <= HPET_MAX_PERIOD_FS)
     {
-      pCtrl->pRegisters = (void*)((uintptr_t)pCtrl->pRegisters |
-                                  (kpDesc->address & PAGE_SIZE_MASK));
-
-      /* Enable the count */
-      pCtrl->pRegisters->configuration |= HPET_CONFIGURATION_ENABLE_COUNT;
-
-      /* Init the controller */
-      pCtrl->basePeriod = (pCtrl->pRegisters->capabilities &
-                           HPET_CAPABILITIES_PERIOD_MASK) >>
-                           HPET_CAPABILITIES_PERIOD_SHIFT;
-      pCtrl->countIs64Bits = (pCtrl->pRegisters->capabilities &
-                              HPET_CAPABILITIES_SIZE_MASK) >>
-                              HPET_CAPABILITIES_SIZE_SHIFT;
-      pCtrl->comparatorsCount = 1 + ((pCtrl->pRegisters->capabilities &
+      pCtrl->countIs64Bits = ((regValue &
+                                HPET_CAPABILITIES_SIZE_MASK) != 0ULL);
+      pCtrl->comparatorsCount = 1 + ((regValue &
                                       HPET_CAPABILITIES_COUNT_MASK) >>
-                                     HPET_CAPABILITIES_COUNT_SHIFT);
+                                      HPET_CAPABILITIES_COUNT_SHIFT);
+      pCtrl->disabledNesting = 1U;
+      pCtrl->lastCounterLow  = 0U;
+      pCtrl->counterHigh     = 0ULL;
 
+      /* Halt counter and disable legacy routing before resetting counter */
+      regValue = _MMIORead64(&pCtrl->pRegisters->configuration);
+      regValue &= ~(HPET_CONFIGURATION_ENABLE_COUNT);
+      _MMIOWrite64(&pCtrl->pRegisters->configuration, regValue);
+      _MMIOWrite64(&pCtrl->pRegisters->counterValue, 0ULL);
+
+      /* Enable the counter */
       _Enable(pCtrl);
     }
-  }
-  else
-  {
-    retCode = ERR_INVALID_VALUE;
+    else
+    {
+      retCode = ERR_INVALID_VALUE;
+    }
   }
 
   return retCode;
@@ -432,35 +455,82 @@ static E_Return _Init(S_HPETControler* pCtrl)
 
 static uint64_t _GetTimeNs(void* pDrvCtrl)
 {
-  uint64_t         timeTicks;
-  S_HPETControler* pCtrl;
+  S_HPETController* pCtrl;
+  uint64_t          counter;
+  uint64_t          q;
+  uint64_t          r;
+  uint32_t          intState;
+  uint32_t          currentLow;
 
-  pCtrl = GET_CONTROLER(pDrvCtrl);
+  pCtrl = GET_CONTROLLER(pDrvCtrl);
 
-  /* Read the timer counter */
-  timeTicks = pCtrl->pRegisters->counterValue * pCtrl->basePeriod / 1000000;
+  if (pCtrl->countIs64Bits == true)
+  {
+    counter = _MMIORead64(&pCtrl->pRegisters->counterValue);
+  }
+  else
+  {
+    KERNEL_ENTER_CRITICAL_LOCAL(intState);
+    currentLow = _MMIORead32(&pCtrl->pRegisters->counterValue);
+    if (currentLow < pCtrl->lastCounterLow)
+    {
+      pCtrl->counterHigh += 0x100000000ULL;
+    }
+    pCtrl->lastCounterLow = currentLow;
+    counter = pCtrl->counterHigh | (uint64_t)currentLow;
+    KERNEL_EXIT_CRITICAL_LOCAL(intState);
+  }
 
-  return timeTicks;
+  q = counter / 1000000ULL;
+  r = counter % 1000000ULL;
+
+  return (q * (uint64_t)pCtrl->basePeriod) +
+         ((r * (uint64_t)pCtrl->basePeriod) / 1000000ULL);
 }
 
 static void _Enable(void* pDrvCtrl)
 {
-  S_HPETControler* pCtrl;
+  S_HPETController* pCtrl;
+  uint32_t          intState;
+  uint64_t          regValue;
 
-  pCtrl = GET_CONTROLER(pDrvCtrl);
+  pCtrl = GET_CONTROLLER(pDrvCtrl);
 
   /* Enable the count */
-  pCtrl->pRegisters->configuration |= HPET_CONFIGURATION_ENABLE_COUNT;
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  if (pCtrl->disabledNesting > 0U)
+  {
+    --pCtrl->disabledNesting;
+    if (pCtrl->disabledNesting == 0U)
+    {
+      /* Enable the count */
+      regValue = _MMIORead64(&pCtrl->pRegisters->configuration);
+      regValue |= HPET_CONFIGURATION_ENABLE_COUNT;
+      _MMIOWrite64(&pCtrl->pRegisters->configuration, regValue);
+    }
+  }
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
 }
 
 static void _Disable(void* pDrvCtrl)
 {
-  S_HPETControler* pCtrl;
+  S_HPETController* pCtrl;
+  uint32_t          intState;
+  uint64_t          regValue;
 
-  pCtrl = GET_CONTROLER(pDrvCtrl);
+  pCtrl = GET_CONTROLLER(pDrvCtrl);
 
   /* Disable the count */
-  pCtrl->pRegisters->configuration &= ~HPET_CONFIGURATION_ENABLE_COUNT;
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  if (pCtrl->disabledNesting == 0U)
+  {
+    /* Disable the count */
+    regValue = _MMIORead64(&pCtrl->pRegisters->configuration);
+    regValue &= ~HPET_CONFIGURATION_ENABLE_COUNT;
+    _MMIOWrite64(&pCtrl->pRegisters->configuration, regValue);
+  }
+  ++pCtrl->disabledNesting;
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
 }
 
 static void* _ProcFSOpen(void*       pDriverData,
@@ -473,7 +543,7 @@ static void* _ProcFSOpen(void*       pDriverData,
   (void)pDriverData;
   (void)mode;
 
-  if (flags == O_RDONLY && *kpPath == 0)
+  if (flags == O_RDONLY && kpPath != NULL && *kpPath == 0)
   {
     pEntryOffset = KMallocUser(sizeof(size_t), NULL);
     if (pEntryOffset != NULL)
@@ -517,7 +587,7 @@ static ssize_t _ProcFSRead(void*  pDriverData,
                            void*  pBuffer,
                            size_t count)
 {
-  int32_t retCode;
+  ssize_t retCode;
   size_t* pEntryOffset;
 
   (void)pDriverData;
@@ -528,7 +598,7 @@ static ssize_t _ProcFSRead(void*  pDriverData,
 
     if (*pEntryOffset < sProcFSStringLength)
     {
-      retCode = (int32_t)MIN(count, sProcFSStringLength - *pEntryOffset);
+      retCode = (ssize_t)MIN(count, sProcFSStringLength - *pEntryOffset);
       memcpy(pBuffer, sProcFSString + *pEntryOffset, retCode);
       *pEntryOffset += retCode;
     }
@@ -561,9 +631,9 @@ static E_Return _CreateProcFSEntry(void)
                                   PROCFS_STRING_LENGTH,
                                   "Interrupt: %d\n"
                                   "Is 64 Bits: %d\n"
-                                  "Comparators Count: %d\n"
-                                  "Disabled Nesting: %d\n"
-                                  "Base Period (fs): %d\n",
+                                  "Comparators Count: %u\n"
+                                  "Disabled Nesting: %u\n"
+                                  "Base Period (fs): %u\n",
                                   sDrvCtrl.interruptNumber,
                                   sDrvCtrl.countIs64Bits,
                                   sDrvCtrl.comparatorsCount,

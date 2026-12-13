@@ -1555,7 +1555,14 @@ static int32_t _PerformCPUID(const uint32_t kCode,
   uint32_t ext;
   uint32_t maxLevel;
 
-  ext      = kCode & 0x80000000;
+  if ((kCode & 0xFF000000U) == 0x40000000U)
+  {
+    ext = kCode & 0xFFFF0000U;
+  }
+  else
+  {
+    ext = kCode & 0x80000000U;
+  }
   maxLevel = _GetCPUIDMax(ext);
 
   if (maxLevel != 0 && maxLevel >= kCode)
@@ -1914,7 +1921,7 @@ static void _GetGeneralFeaturesBase(S_CPUInformation* pCpuInf)
   }
 
   ret = _PerformCPUID(CPUID_GETEXTBASE_FEATURES, 1, regs);
-  if (maxLeaves > 1 && ret == 1)
+  if (maxLeaves >= 1 && ret == 1)
   {
     pCpuInf->flags.avx_vnni =
         ((regs[EAX_REG] & EAX_AVX_VNNI) == EAX_AVX_VNNI);
@@ -1954,7 +1961,7 @@ static void _GetGeneralFeaturesBase(S_CPUInformation* pCpuInf)
   }
 
   ret = _PerformCPUID(CPUID_GETEXTBASE_FEATURES, 2, regs);
-  if (maxLeaves > 2 && ret == 1)
+  if (maxLeaves >= 2 && ret == 1)
   {
     pCpuInf->flags.intel_psfd =
         ((regs[EDX_REG] & EDX_INTEL_PSFD) == EDX_INTEL_PSFD);
@@ -2432,6 +2439,8 @@ static void _GetTLBInformation(S_CPUInformation* pCpuInf)
 
 void CPUIDAnalyzeCPU(S_CPUInformation* pCpuInfo)
 {
+  memset(pCpuInfo, 0, sizeof(S_CPUInformation));
+
   /* Get the vendor information */
   _GetVendorInfo(pCpuInfo);
   _GetCPUName(pCpuInfo);
@@ -2759,6 +2768,55 @@ size_t CPUIDGetFlagsString(char*                 pBuffer,
 const S_CPUFlagsInfo* CPUIDGetFlags(void)
 {
   return spLastCPUInfo ? &spLastCPUInfo->flags : NULL;
+}
+
+void CPUID(const uint32_t kLeaf,
+           const uint32_t kSubleaf,
+           uint32_t*      pEax,
+           uint32_t*      pEbx,
+           uint32_t*      pEcx,
+           uint32_t*      pEdx)
+{
+  uint32_t regs[4];
+
+  if (_PerformCPUID(kLeaf, kSubleaf, regs) == 1)
+  {
+    if (pEax != NULL)
+    {
+      *pEax = regs[EAX_REG];
+    }
+    if (pEbx != NULL)
+    {
+      *pEbx = regs[EBX_REG];
+    }
+    if (pEcx != NULL)
+    {
+      *pEcx = regs[ECX_REG];
+    }
+    if (pEdx != NULL)
+    {
+      *pEdx = regs[EDX_REG];
+    }
+  }
+  else
+  {
+    if (pEax != NULL)
+    {
+      *pEax = 0U;
+    }
+    if (pEbx != NULL)
+    {
+      *pEbx = 0U;
+    }
+    if (pEcx != NULL)
+    {
+      *pEcx = 0U;
+    }
+    if (pEdx != NULL)
+    {
+      *pEdx = 0U;
+    }
+  }
 }
 
 /************************************ EOF *************************************/

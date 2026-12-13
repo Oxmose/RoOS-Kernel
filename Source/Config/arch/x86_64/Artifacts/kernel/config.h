@@ -50,7 +50,7 @@
 #define CONFIG_VESA_DEVICE_NAME "/dev/vesa"
 
 /* VGA text mode configuration */
-#define CONFIG_VGA_TEXT_REFRESH_RATE 60
+#define CONFIG_VGA_TEXT_REFRESH_RATE 30
 /* VGA text mode device path configuration */
 #define CONFIG_VGA_TEXT_DEVICE_PATH "/dev/vga-text"
 
@@ -75,8 +75,6 @@
 #define DEBUG_LOG_UART_RATE BAUDRATE_115200
 /* Kernel log level */
 #define KERNEL_LOG_LEVEL DEBUG_LOG_LEVEL
-/* Enable stack protection */
-#define _STACK_PROT 1
 
 /*******************************************************************************
  * DEBUG Configuration

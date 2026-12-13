@@ -643,7 +643,7 @@ static E_Return _Attach(void)
       /* Search for the MPTable in the EBDA */
       ebdaAddress = *(uint16_t*)((uintptr_t)pMap + BIOS_EBDA_ADDRESS);
       ebdaAddress = ebdaAddress << 4;
-      pMPTablePointer = _FindMPTablePointer((uint8_t*)ebdaAddress,
+      pMPTablePointer = _FindMPTablePointer((uint8_t*)((uintptr_t)pMap + ebdaAddress),
                                         BIOS_EBDA_MEM_SIZE);
       MPTABLE_ASSERT(pMPTablePointer != NULL,
                      "Failed to find MPTable pointer in EBDA",

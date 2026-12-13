@@ -25,7 +25,6 @@
  ******************************************************************************/
 
 /* Included headers */
-#include <Panic.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -53,56 +52,59 @@
 #define MODULE_NAME "X86 UART"
 
 /** @brief Serial data length flag: 5 bits. */
-#define SERIAL_DATA_LENGTH_5 0x00
+#define SERIAL_DATA_LENGTH_5 0x00U
 /** @brief Serial data length flag: 6 bits. */
-#define SERIAL_DATA_LENGTH_6 0x01
+#define SERIAL_DATA_LENGTH_6 0x01U
 /** @brief Serial data length flag: 7 bits. */
-#define SERIAL_DATA_LENGTH_7 0x02
+#define SERIAL_DATA_LENGTH_7 0x02U
 /** @brief Serial data length flag: 8 bits. */
-#define SERIAL_DATA_LENGTH_8 0x03
+#define SERIAL_DATA_LENGTH_8 0x03U
 
 /** @brief Serial parity bit flag: 1 bit. */
-#define SERIAL_STOP_BIT_1   0x00
+#define SERIAL_STOP_BIT_1 0x00U
 /** @brief Serial parity bit flag: 2 bits. */
-#define SERIAL_STOP_BIT_2   0x04
+#define SERIAL_STOP_BIT_2 0x04U
 
 /** @brief Serial parity bit settings flag: none. */
-#define SERIAL_PARITY_NONE  0x00
+#define SERIAL_PARITY_NONE 0x00U
 /** @brief Serial parity bit settings flag: odd. */
-#define SERIAL_PARITY_ODD   0x01
+#define SERIAL_PARITY_ODD 0x01U
 /** @brief Serial parity bit settings flag: even. */
-#define SERIAL_PARITY_EVEN  0x03
+#define SERIAL_PARITY_EVEN 0x03U
 /** @brief Serial parity bit settings flag: mark. */
-#define SERIAL_PARITY_MARK  0x05
+#define SERIAL_PARITY_MARK 0x05U
 /** @brief Serial parity bit settings flag: space. */
-#define SERIAL_PARITY_SPACE 0x07
+#define SERIAL_PARITY_SPACE 0x07U
 
 /** @brief Serial break control flag enabled. */
-#define SERIAL_BREAK_CTRL_ENABLED  0x40
+#define SERIAL_BREAK_CTRL_ENABLED 0x40U
 /** @brief Serial break control flag disabled. */
-#define SERIAL_BREAK_CTRL_DISABLED 0x00
+#define SERIAL_BREAK_CTRL_DISABLED 0x00U
 
 /** @brief Serial dlab flag enabled. */
-#define SERIAL_DLAB_ENABLED  0x80
+#define SERIAL_DLAB_ENABLED 0x80U
 /** @brief Serial dlab flag disabled. */
-#define SERIAL_DLAB_DISABLED 0x00
+#define SERIAL_DLAB_DISABLED 0x00U
 
 /** @brief Serial fifo enable flag. */
-#define SERIAL_ENABLE_FIFO       0x01
+#define SERIAL_ENABLE_FIFO 0x01U
 /** @brief Serial fifo clear receive flag. */
-#define SERIAL_CLEAR_RECV_FIFO   0x02
+#define SERIAL_CLEAR_RECV_FIFO 0x02U
 /** @brief Serial fifo clear send flag. */
-#define SERIAL_CLEAR_SEND_FIFO   0x04
+#define SERIAL_CLEAR_SEND_FIFO 0x04U
 /** @brief Serial DMA accessed fifo flag. */
-#define SERIAL_DMA_ACCESSED_FIFO 0x08
+#define SERIAL_DMA_ACCESSED_FIFO 0x08U
 
 /** @brief Serial fifo depth flag: 14 bits. */
-#define SERIAL_FIFO_DEPTH_14     0x00
+#define SERIAL_FIFO_DEPTH_14 0x00U
 /** @brief Serial fifo depth flag: 64 bits. */
-#define SERIAL_FIFO_DEPTH_64     0x10
+#define SERIAL_FIFO_DEPTH_64 0x10U
+
+/** @brief Line Status Register Transmitter Holding Register Empty bit */
+#define SERIAL_LSR_THRE 0x20U
 
 /** @brief Defines the port that is used for the first communication port. */
-#define COMM0_PORT 0x3F8
+#define COMM0_PORT 0x3F8U
 
 /** @brief Comm 0 device path */
 #define COMM0_DEVICE_PATH "/dev/uart/0"
@@ -111,56 +113,56 @@
  * @brief Computes the data port for the serial port which base port ID is
  * given as parameter.
  *
- * @param[in] port The base port ID of the serial port.
+ * @param[in] PORT The base port ID of the serial port.
  */
-#define SERIAL_DATA_PORT(port) (port)
+#define SERIAL_DATA_PORT(PORT) (PORT)
 /**
  * @brief Computes the aux data port for the serial port which base port ID is
  * given as parameter.
  *
- * @param[in] port The base port ID of the serial port.
+ * @param[in] PORT The base port ID of the serial port.
  */
-#define SERIAL_DATA_PORT_2(port) (port + 1)
+#define SERIAL_DATA_PORT_2(PORT) (PORT + 1U)
 /**
  * @brief Computes the fifo command port for the serial port which base port ID
  * is given as parameter.
  *
- * @param[in] port The base port ID of the serial port.
+ * @param[in] PORT The base port ID of the serial port.
  */
-#define SERIAL_FIFO_COMMAND_PORT(port) (port + 2)
+#define SERIAL_FIFO_COMMAND_PORT(PORT) (PORT + 2U)
 /**
  * @brief Computes the line command port for the serial port which base port ID
  * is given as parameter.
  *
- * @param[in] port The base port ID of the serial port.
+ * @param[in] PORT The base port ID of the serial port.
  */
-#define SERIAL_LINE_COMMAND_PORT(port) (port + 3)
+#define SERIAL_LINE_COMMAND_PORT(PORT) (PORT + 3U)
 /**
  * @brief Computes the modem command port for the serial port which base port ID
  * is given as parameter.
  *
- * @param[in] port The base port ID of the serial port.
+ * @param[in] PORT The base port ID of the serial port.
  */
-#define SERIAL_MODEM_COMMAND_PORT(port) (port + 4)
+#define SERIAL_MODEM_COMMAND_PORT(PORT) (PORT + 4U)
 /**
  * @brief Computes the line status port for the serial port which base port ID
  * is given as parameter.
  *
- * @param[in] port The base port ID of the serial port.
+ * @param[in] PORT The base port ID of the serial port.
  */
-#define SERIAL_LINE_STATUS_PORT(port) (port + 5)
+#define SERIAL_LINE_STATUS_PORT(PORT) (PORT + 5U)
 
 /** @brief Defines the port that is used to print debug data. */
-#define SERIAL_DEBUG_PORT 0x3F8
+#define SERIAL_DEBUG_PORT 0x3F8U
 
 /** @brief Cast a pointer to a UART driver controller */
-#define GET_CONTROLER(PTR) ((S_UARTControler*)PTR)
+#define GET_CONTROLLER(PTR) ((S_UARTController*)PTR)
 
-/** @brief Defines the maximal size of the UART input buffer */
-#define UART_INPUT_BUFFER_SIZE 128
+/** @brief Maximum poll iterations waiting for Transmitter Holding Register Empty */
+#define SERIAL_TX_TIMEOUT_SPINS 100000U
 
 /** @brief UART Interrupt status data available mask */
-#define UART_INT_STATUS_DATA_AVAILABLE 0x1
+#define UART_INT_STATUS_DATA_AVAILABLE 0x1U
 
 /*******************************************************************************
  * STRUCTURES AND TYPES
@@ -172,7 +174,7 @@
 typedef enum
 {
   /** @brief Baudrate 50Bd. */
-  BAURDATE_50     = 2304,
+  BAUDRATE_50     = 2304,
   /** @brief Baudrate 75Bd. */
   BAUDRATE_75     = 1536,
   /** @brief Baudrate 150Bd. */
@@ -212,34 +214,16 @@ typedef struct
   uint16_t cpuCommPort;
   /** @brief Baudrate */
   E_UARTBaudrate baudrate;
-  /** @brief Driver's lock */
-  T_Spinlock lock;
   /** @brief Device path */
   const char* kpDevicePath;
   /** @brief VFS driver */
   T_VFSDriver* pVFSDriver;
-} S_UARTControler;
+} S_UARTController;
 
 /*******************************************************************************
  * MACROS
  ******************************************************************************/
-
-/**
- * @brief Assert macro used by the UART to ensure correctness of execution.
- *
- * @details Assert macro used by the UART to ensure correctness of execution.
- * Due to the critical nature of the UART, any error generates a kernel panic.
- *
- * @param[in] COND The condition that should be true.
- * @param[in] MSG The message to display in case of kernel panic.
- * @param[in] ERROR The error code to use in case of kernel panic.
- */
-#define UART_ASSERT(COND, MSG, ERROR) {                   \
-  if ((COND) == false)                                    \
-  {                                                       \
-    PANIC(ERROR, MODULE_NAME, MSG, false, false);         \
-  }                                                       \
-}
+/* None */
 
 /*******************************************************************************
  * STATIC FUNCTIONS DECLARATIONS
@@ -311,6 +295,18 @@ static inline void _UartWrite(const uint16_t kPort, const uint8_t kData);
  * @return The canonical baudrate for a given BPS baudrate is returned.
 */
 static E_UARTBaudrate _UartGetCanonicalRate(const uint32_t kBaudrate);
+
+/**
+ * @brief Initializes the UART port with the desired settings.
+ *
+ * @details Initializes the UART port with the desired settings. This function
+ * will set the line parameters, buffer parameters and baudrate for the
+ * selected port.
+ *
+ * @param[in] kPort The desired port to initialize.
+ * @param[in] kRate The desired baudrate for the port.
+ */
+static void _UartInitPort(const uint16_t kPort, const E_UARTBaudrate kRate);
 
 /**
  * @brief UART VFS open hook.
@@ -404,51 +400,50 @@ static S_LayerDriver  sX86UARTDriver =
   .pDriverAttach  = _UartAttach,
 };
 
+/** @brief Global lock protecting COM0 hardware registers across VFS & Debug */
+static T_Spinlock sUartLock = SPINLOCK_INIT_VALUE;
+
 /*******************************************************************************
  * FUNCTIONS
  ******************************************************************************/
 static E_Return _UartAttach(void)
 {
   E_Return         retCode;
-  S_UARTControler* pDrvCtrl;
+  S_UARTController* pDrvCtrl;
   E_UARTBaudrate   baudRate;
 
   /* Init structures */
-  pDrvCtrl = KMalloc(sizeof(S_UARTControler), KMALLOC_NO_FREE_POOL);
+  pDrvCtrl = KMalloc(sizeof(S_UARTController), KMALLOC_NO_FREE_POOL);
 
-  SPINLOCK_INIT(pDrvCtrl->lock);
+  SPINLOCK_INIT(sUartLock);
 
-  retCode = ERR_INVALID_PARAMETER;
+  baudRate = _UartGetCanonicalRate(CONFIG_COMM0_BAUDRATE);
 
-  pDrvCtrl->cpuCommPort = COMM0_PORT;
-  pDrvCtrl->baudrate = CONFIG_COMM0_BAUDRATE;
+  pDrvCtrl->cpuCommPort  = COMM0_PORT;
+  pDrvCtrl->baudrate     = baudRate;
   pDrvCtrl->kpDevicePath = COMM0_DEVICE_PATH;
 
-  baudRate = _UartGetCanonicalRate(pDrvCtrl->baudrate);
 
   /* Init line */
-  CPUPortWriteByte(0x00, SERIAL_DATA_PORT_2(pDrvCtrl->cpuCommPort));
-  _UartSetBaudrate(baudRate, pDrvCtrl->cpuCommPort);
-  _UartSetLine(SERIAL_DATA_LENGTH_8 | SERIAL_STOP_BIT_1, pDrvCtrl->cpuCommPort);
-  _UartSetBuffer(0xC0                   |
-                 SERIAL_ENABLE_FIFO     |
-                 SERIAL_CLEAR_RECV_FIFO |
-                 SERIAL_CLEAR_SEND_FIFO |
-                 SERIAL_FIFO_DEPTH_14,
-                 pDrvCtrl->cpuCommPort);
+  _UartInitPort(pDrvCtrl->cpuCommPort, baudRate);
 
   /* Register VFS driver */
   pDrvCtrl->pVFSDriver = RegisterVFSDriver(pDrvCtrl->kpDevicePath,
-                                           NULL,
+                                           pDrvCtrl,
                                            _VFSOpen,
                                            _VFSClose,
                                            _VFSRead,
                                            _VFSWrite,
                                            NULL,
                                            NULL);
-  UART_ASSERT(pDrvCtrl->pVFSDriver != VFS_DRIVER_INVALID,
-              "Failed to register the UART driver in the VFS",
-              retCode);
+  if (pDrvCtrl->pVFSDriver != VFS_DRIVER_INVALID)
+  {
+    retCode = NO_ERROR;
+  }
+  else
+  {
+    retCode = ERR_INVALID_VALUE;
+  }
 
   return retCode;
 }
@@ -467,18 +462,35 @@ static inline void _UartSetBaudrate(const E_UARTBaudrate kRate,
                                     const uint16_t       kCom)
 {
   CPUPortWriteByte(SERIAL_DLAB_ENABLED, SERIAL_LINE_COMMAND_PORT(kCom));
-  CPUPortWriteByte((kRate >> 8) & 0x00FF, SERIAL_DATA_PORT(kCom));
-  CPUPortWriteByte(kRate & 0x00FF, SERIAL_DATA_PORT_2(kCom));
+  CPUPortWriteByte(kRate & 0x00FFU, SERIAL_DATA_PORT(kCom));
+  CPUPortWriteByte((kRate >> 8) & 0x00FFU, SERIAL_DATA_PORT_2(kCom));
 }
 
 static inline void _UartWrite(const uint16_t kPort, const uint8_t kData)
 {
+  uint32_t timeout;
+
   /* Wait for empty transmit */
-  while ((CPUPortReadByte(SERIAL_LINE_STATUS_PORT(kPort)) & 0x20) == 0){}
+  timeout = SERIAL_TX_TIMEOUT_SPINS;
+  while ((CPUPortReadByte(SERIAL_LINE_STATUS_PORT(kPort)) & SERIAL_LSR_THRE) == 0U &&
+         --timeout > 0U)
+  {}
+  if (timeout == 0U)
+  {
+    return;
+  }
+
   if (kData == '\n')
   {
     CPUPortWriteByte('\r', kPort);
-    while ((CPUPortReadByte(SERIAL_LINE_STATUS_PORT(kPort)) & 0x20) == 0){}
+    timeout = SERIAL_TX_TIMEOUT_SPINS;
+    while ((CPUPortReadByte(SERIAL_LINE_STATUS_PORT(kPort)) & SERIAL_LSR_THRE) == 0U &&
+           --timeout > 0U)
+    {}
+    if (timeout == 0U)
+    {
+      return;
+    }
     CPUPortWriteByte('\n', kPort);
   }
   else
@@ -489,7 +501,38 @@ static inline void _UartWrite(const uint16_t kPort, const uint8_t kData)
 
 static E_UARTBaudrate _UartGetCanonicalRate(const uint32_t kBaudrate)
 {
-  return 115200 / kBaudrate;
+  if (kBaudrate == 0U || kBaudrate > 115200U)
+  {
+    return BAUDRATE_115200;
+  }
+  return (E_UARTBaudrate)(115200U / kBaudrate);
+}
+
+static void _UartInitPort(const uint16_t kPort, const E_UARTBaudrate kRate)
+{
+  uint32_t intState;
+
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  SpinlockAcquireISR(&sUartLock);
+
+  CPUPortWriteByte(0x00U, SERIAL_DATA_PORT_2(kPort));
+  _UartSetBaudrate(kRate, kPort);
+  _UartSetLine(SERIAL_DATA_LENGTH_8 |
+               SERIAL_STOP_BIT_1    |
+               SERIAL_PARITY_NONE   |
+               SERIAL_DLAB_DISABLED,
+               kPort);
+  _UartSetBuffer(0xC0U                  |
+                 SERIAL_ENABLE_FIFO     |
+                 SERIAL_CLEAR_RECV_FIFO |
+                 SERIAL_CLEAR_SEND_FIFO |
+                 SERIAL_FIFO_DEPTH_14,
+                 kPort);
+  /* Assert DTR, RTS, and OUT2 (enables IRQ routing on x86 PCs) */
+  CPUPortWriteByte(0x0BU, SERIAL_MODEM_COMMAND_PORT(kPort));
+
+  SpinlockReleaseISR(&sUartLock);
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
 }
 
 static void* _VFSOpen(void*       pDrvCtrl,
@@ -502,7 +545,7 @@ static void* _VFSOpen(void*       pDrvCtrl,
   (void)flags;
 
   /* The path must be empty */
-  if (*kpPath != 0)
+  if (kpPath == NULL || *kpPath != 0)
   {
     return (void*)-1;
   }
@@ -529,26 +572,35 @@ static ssize_t _VFSWrite(void*       pDrvCtrl,
                          const void* kpBuffer,
                          size_t      count)
 {
-  const char* pCursor;
-  size_t      coutSave;
+  const uint8_t* pCursor;
+  size_t         countSave;
+  uint16_t       port;
+  uint32_t       intState;
 
-  if (pHandle == (void*)-1)
+  if (pHandle == (void*)-1 || pDrvCtrl == NULL || (kpBuffer == NULL && count > 0U))
   {
     return -1;
   }
 
-  pCursor = (char*)kpBuffer;
+  pCursor = (const uint8_t*)kpBuffer;
+  port    = GET_CONTROLLER(pDrvCtrl)->cpuCommPort;
 
-  /* Output each character of the string */
-  coutSave = count;
-  while (pCursor != NULL && *pCursor != 0 && count > 0)
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  SpinlockAcquireISR(&sUartLock);
+
+  /* Output each byte of the buffer */
+  countSave = count;
+  while (count > 0U)
   {
-    _UartWrite(GET_CONTROLER(pDrvCtrl)->cpuCommPort, *pCursor);
+    _UartWrite(port, *pCursor);
     ++pCursor;
     --count;
   }
 
-  return coutSave - count;
+  SpinlockReleaseISR(&sUartLock);
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
+
+  return (ssize_t)(countSave - count);
 }
 
 static ssize_t _VFSRead(void*  pDrvCtrl,
@@ -574,29 +626,42 @@ static ssize_t _VFSRead(void*  pDrvCtrl,
 
 void DebugOutputInit(void)
 {
-  /* Init line */
-  _UartSetBaudrate(DEBUG_LOG_UART_RATE, SERIAL_DEBUG_PORT);
-  _UartSetLine(SERIAL_DATA_LENGTH_8 | SERIAL_STOP_BIT_1, SERIAL_DEBUG_PORT);
-  _UartSetBuffer(0xC0 |
-                 SERIAL_ENABLE_FIFO |
-                 SERIAL_CLEAR_RECV_FIFO |
-                 SERIAL_CLEAR_SEND_FIFO |
-                 SERIAL_FIFO_DEPTH_14,
-                 SERIAL_DEBUG_PORT);
+  _UartInitPort(SERIAL_DEBUG_PORT, DEBUG_LOG_UART_RATE);
 }
 
 void DebugOutputPutString(const char* kpString)
 {
+  uint32_t intState;
+
+  if (kpString == NULL)
+  {
+    return;
+  }
+
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  SpinlockAcquireISR(&sUartLock);
+
   while (*kpString)
   {
-    _UartWrite(SERIAL_DEBUG_PORT, *kpString);
+    _UartWrite(SERIAL_DEBUG_PORT, (uint8_t)*kpString);
     ++kpString;
   }
+
+  SpinlockReleaseISR(&sUartLock);
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
 }
 
 void DebugOutputPutChar(const char kCharacter)
 {
-  _UartWrite(SERIAL_DEBUG_PORT, kCharacter);
+  uint32_t intState;
+
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  SpinlockAcquireISR(&sUartLock);
+
+  _UartWrite(SERIAL_DEBUG_PORT, (uint8_t)kCharacter);
+
+  SpinlockReleaseISR(&sUartLock);
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
 }
 #endif
 

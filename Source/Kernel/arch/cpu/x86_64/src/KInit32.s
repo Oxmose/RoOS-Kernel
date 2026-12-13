@@ -164,6 +164,7 @@ __kInitInitPGdir:
   mov [ecx], eax
 
   ; Set the PD in the kernel PDP
+  mov ecx, (_kernelPD - KERNEL_MEM_OFFSET)
   or ecx, 0x3
   mov [ebx], ecx
 
@@ -265,8 +266,8 @@ __kInitCheckLMAvailable:
   push ebx
   popfd
 
-  ; Compare eax and ecx, should have one bit flipped
-  cmp eax, ecx
+  ; Compare eax and ebx, should have one bit flipped
+  cmp eax, ebx
   je  __kInitLMUnAvailable
 
   ; 2. Check CPUID extended features

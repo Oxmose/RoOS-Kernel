@@ -64,156 +64,156 @@
  * GDT Flags
  **************************/
 /** @brief Kernel's 64 bits code segment descriptor. */
-#define KERNEL_CS_64 0x08
+#define KERNEL_CS_64 0x08U
 /** @brief Kernel's 64 bits data segment descriptor. */
-#define KERNEL_DS_64 0x10
+#define KERNEL_DS_64 0x10U
 /** @brief User's 64 bits data segment descriptor. */
-#define USER_DS_64 0x18
+#define USER_DS_64 0x18U
 /** @brief User's 64 bits code segment descriptor. */
-#define USER_CS_64 0x20
+#define USER_CS_64 0x20U
 /** @brief Kernel's TSS segment descriptor. */
-#define TSS_SEGMENT 0x30
+#define TSS_SEGMENT 0x30U
 
 /** @brief Kernel's 64 bits code segment base address. */
-#define KERNEL_CODE_SEGMENT_BASE_64  0x00000000
+#define KERNEL_CODE_SEGMENT_BASE_64  0x00000000U
 /** @brief Kernel's 64 bits code segment limit address. */
-#define KERNEL_CODE_SEGMENT_LIMIT_64 0x000FFFFF
+#define KERNEL_CODE_SEGMENT_LIMIT_64 0x000FFFFFU
 /** @brief Kernel's 64 bits data segment base address. */
-#define KERNEL_DATA_SEGMENT_BASE_64  0x00000000
+#define KERNEL_DATA_SEGMENT_BASE_64  0x00000000U
 /** @brief Kernel's 64 bits data segment limit address. */
-#define KERNEL_DATA_SEGMENT_LIMIT_64 0x000FFFFF
+#define KERNEL_DATA_SEGMENT_LIMIT_64 0x000FFFFFU
 
 /** @brief User's 64 bits code segment base address. */
-#define USER_CODE_SEGMENT_BASE_64  0x00000000
+#define USER_CODE_SEGMENT_BASE_64  0x00000000U
 /** @brief User's 64 bits code segment limit address. */
-#define USER_CODE_SEGMENT_LIMIT_64 0x000FFFFF
+#define USER_CODE_SEGMENT_LIMIT_64 0x000FFFFFU
 /** @brief User's 64 bits data segment base address. */
-#define USER_DATA_SEGMENT_BASE_64  0x00000000
+#define USER_DATA_SEGMENT_BASE_64  0x00000000U
 /** @brief User's 64 bits data segment limit address. */
-#define USER_DATA_SEGMENT_LIMIT_64 0x000FFFFF
+#define USER_DATA_SEGMENT_LIMIT_64 0x000FFFFFU
 
 /** @brief GDT Accessed Bit */
 #define GDT_ACCESS_BYTE_ACCESSED 0x01
 /** @brief GDT Readable / Writeable Bit */
 #define GDT_ACCESS_BYTE_WR 0x02
 /** @brief GDT Direction Grow Up Bit */
-#define GDT_ACCESS_BYTE_GROW_UP 0x00
+#define GDT_ACCESS_BYTE_GROW_UP 0x00U
 /** @brief GDT Direction Grow Down Bit */
-#define GDT_ACCESS_BYTE_GROW_DOWN 0x04
+#define GDT_ACCESS_BYTE_GROW_DOWN 0x04U
 /** @brief GDT Conforming Clear Bit */
-#define GDT_ACCESS_BYTE_NON_CONFORMING 0x00
+#define GDT_ACCESS_BYTE_NON_CONFORMING 0x00U
 /** @brief GDT Conforming Set Bit */
-#define GDT_ACCESS_BYTE_CONFORMING 0x04
+#define GDT_ACCESS_BYTE_CONFORMING 0x04U
 /** @brief GDT Executable Bit */
-#define GDT_ACCESS_BYTE_EXEC 0x08
+#define GDT_ACCESS_BYTE_EXEC 0x08U
 /** @brief GDT System Segment Type 16B TSS Available Bit */
-#define GDT_ACCESS_BYTE_SYS_TYPE_16B_TSS_AVAIL 0x01
+#define GDT_ACCESS_BYTE_SYS_TYPE_16B_TSS_AVAIL 0x01U
 /** @brief GDT System Segment Type LDT Bit */
-#define GDT_ACCESS_BYTE_SYS_TYPE_LDT 0x02
+#define GDT_ACCESS_BYTE_SYS_TYPE_LDT 0x02U
 /** @brief GDT System Segment Type 16B TSS Busy Bit */
-#define GDT_ACCESS_BYTE_SYS_TYPE_16B_TSS_BUSY 0x03
+#define GDT_ACCESS_BYTE_SYS_TYPE_16B_TSS_BUSY 0x03U
 /** @brief GDT System Segment Type 32B TSS Available Bit */
-#define GDT_ACCESS_BYTE_SYS_TYPE_32B_TSS_AVAIL 0x09
+#define GDT_ACCESS_BYTE_SYS_TYPE_32B_TSS_AVAIL 0x09U
 /** @brief GDT System Segment Type 64B TSS Available Bit */
-#define GDT_ACCESS_BYTE_SYS_TYPE_64B_TSS_AVAIL 0x09
+#define GDT_ACCESS_BYTE_SYS_TYPE_64B_TSS_AVAIL 0x09U
 /** @brief GDT System Segment Type 32B TSS Busy Bit */
-#define GDT_ACCESS_BYTE_SYS_TYPE_32B_TSS_BUSY 0x0B
+#define GDT_ACCESS_BYTE_SYS_TYPE_32B_TSS_BUSY 0x0BU
 /** @brief GDT System Segment Type 64B TSS Busy Bit */
-#define GDT_ACCESS_BYTE_SYS_TYPE_64B_TSS_BUSY 0x0B
+#define GDT_ACCESS_BYTE_SYS_TYPE_64B_TSS_BUSY 0x0BU
 
 /** @brief GDT Type System Bit */
-#define GDT_ACCESS_BYTE_SYSTEM 0x00
+#define GDT_ACCESS_BYTE_SYSTEM 0x00U
 /** @brief GDT Type Code or Data Bit */
-#define GDT_ACCESS_BYTE_CODE_DATA 0x10
+#define GDT_ACCESS_BYTE_CODE_DATA 0x10U
 /** @brief GDT Descriptor Level Ring 0 Bit */
-#define GDT_ACCESS_BYTE_RING0 0x00
+#define GDT_ACCESS_BYTE_RING0 0x00U
 /** @brief GDT Descriptor Level Ring 1 Bit */
-#define GDT_ACCESS_BYTE_RING1 0x20
+#define GDT_ACCESS_BYTE_RING1 0x20U
 /** @brief GDT Descriptor Level Ring 2 Bit */
-#define GDT_ACCESS_BYTE_RING2 0x40
+#define GDT_ACCESS_BYTE_RING2 0x40U
 /** @brief GDT Descriptor Level Ring 3 Bit */
-#define GDT_ACCESS_BYTE_RING3 0x60
+#define GDT_ACCESS_BYTE_RING3 0x60U
 /** @brief GDT Present Bit */
-#define GDT_ACCESS_BYTE_PRESENT 0x80
+#define GDT_ACCESS_BYTE_PRESENT 0x80U
 
 /** @brief GDT Long Mode Flag */
-#define GDT_FLAG_LONGMODE_CODE 0x2
+#define GDT_FLAG_LONGMODE_CODE 0x2U
 /** @brief GDT DB 16 Bits Flag */
-#define GDT_FLAG_DB_16B 0x0
+#define GDT_FLAG_DB_16B 0x0U
 /** @brief GDT DB 32 Bits Flag */
-#define GDT_FLAG_DB_32B 0x4
+#define GDT_FLAG_DB_32B 0x4U
 /** @brief GDT Granularity 1B Flag */
-#define GDT_FLAG_GRANULARITY_1B 0x0
+#define GDT_FLAG_GRANULARITY_1B 0x0U
 /** @brief GDT Granularity 4K Flag */
-#define GDT_FLAG_GRANULARITY_4K 0x8
+#define GDT_FLAG_GRANULARITY_4K 0x8U
 
 /***************************
  * IDT Flags
  **************************/
 /** @brief IDT flag: storage segment. */
-#define IDT_FLAG_STORAGE_SEG 0x10
+#define IDT_FLAG_STORAGE_SEG 0x10U
 /** @brief IDT flag: privilege level, ring 0. */
-#define IDT_FLAG_PL0 0x00
+#define IDT_FLAG_PL0 0x00U
 /** @brief IDT flag: privilege level, ring 1. */
-#define IDT_FLAG_PL1 0x20
+#define IDT_FLAG_PL1 0x20U
 /** @brief IDT flag: privilege level, ring 2. */
-#define IDT_FLAG_PL2 0x40
+#define IDT_FLAG_PL2 0x40U
 /** @brief IDT flag: privilege level, ring 3. */
-#define IDT_FLAG_PL3 0x60
+#define IDT_FLAG_PL3 0x60U
 /** @brief IDT flag: interrupt present. */
-#define IDT_FLAG_PRESENT 0x80
+#define IDT_FLAG_PRESENT 0x80U
 
 /** @brief IDT flag: interrupt type task gate. */
-#define IDT_TYPE_TASK_GATE 0x05
+#define IDT_TYPE_TASK_GATE 0x05U
 /** @brief IDT flag: interrupt type interrupt gate. */
-#define IDT_TYPE_INT_GATE  0x0E
+#define IDT_TYPE_INT_GATE  0x0EU
 /** @brief IDT flag: interrupt type trap gate. */
-#define IDT_TYPE_TRAP_GATE 0x0F
+#define IDT_TYPE_TRAP_GATE 0x0FU
 
 /***************************
  * CPU Interrupt Lines
  **************************/
 /** @brief Minimal customizable accepted interrupt line. */
-#define MIN_INTERRUPT_LINE 0x20
+#define MIN_INTERRUPT_LINE 0x20U
 /** @brief Maximal customizable accepted interrupt line. */
 #define MAX_INTERRUPT_LINE (IDT_ENTRY_COUNT - 1)
 /** @brief Defines the spurious interrupt line */
 #define SPURIOUS_INT_LINE MAX_INTERRUPT_LINE
 /** @brief Defines the software interrupt number for scheduling. */
-#define SCHEDULER_SW_INT_LINE 0x20
+#define SCHEDULER_SW_INT_LINE 0x20U
 /** @brief Defines the interrupt line used to handle IPIs */
-#define CPU_IPI_INT_LINE 0x21
+#define CPU_IPI_INT_LINE 0x21U
 
 /***************************
  * Misc CPU Definitions
  **************************/
 /** @brief CPU MXCSR Precision Interrupt Mask */
-#define MXCSR_PRECISION_EXC_MASK 0x00001000
+#define MXCSR_PRECISION_EXC_MASK 0x00001000U
 /** @brief CPU WP bit in CR0 */
-#define CPU_WP_BIT_CR0 0x10000
+#define CPU_WP_BIT_CR0 0x10000U
 /** @brief CPU MXCSR default value */
-#define FX_DATA_MXCSR_VALUE 0x1F80
+#define FX_DATA_MXCSR_VALUE 0x1F80U
 /** @brief Offset of the MXCSR in the Fx data region */
-#define FX_DATA_MXCSR_OFFSET 24
+#define FX_DATA_MXCSR_OFFSET 24U
 
 /** @brief Thread's initial EFLAGS register value. */
-#define KERNEL_THREAD_INIT_RFLAGS 0x202 /* INT | PARITY */
+#define KERNEL_THREAD_INIT_RFLAGS 0x202U
 /** @brief Thread's initial EFLAGS register value. */
-#define USER_THREAD_INIT_RFLAGS 0x202 /* INT | PARITY */
+#define USER_THREAD_INIT_RFLAGS 0x202U
 
 /** @brief Double fault special stack size */
-#define DOUBLE_FAULT_STACK_SIZE 128
+#define DOUBLE_FAULT_STACK_SIZE 0x1000U
 
 /** @brief IPI send flag CPU mask */
-#define CPU_IPI_SEND_TO_CPU_MASK (CPU_IPI_SEND_TO(0xFFFFFFFF));
+#define CPU_IPI_SEND_TO_CPU_MASK (CPU_IPI_SEND_TO(0xFFFFFFFFU))
 
 /** @brief Size in number of elements of the IPI queues */
-#define IPI_QUEUE_SIZE 63
+#define IPI_QUEUE_SIZE 63U
 
 /** @brief Magic values for signaling from syscall */
-#define SIGNAL_FROM_SYSCALL_MAGIC 0xA5A5AD00D1FCA110
+#define SIGNAL_FROM_SYSCALL_MAGIC 0xA5A5AD00D1FCA110ULL
 /** @brief Magic value for signaling from interrupt */
-#define SIGNAL_FROM_INTERRUPT_MAGIC 0x5A5A1000BEEFCAFE
+#define SIGNAL_FROM_INTERRUPT_MAGIC 0x5A5A1000BEEFCAFEULL
 
 /*******************************************************************************
  * STRUCTURES AND TYPES
@@ -913,7 +913,7 @@ static void _SetupIDT(void)
   /* Load the IDT */
   __asm__ __volatile__("lidt %0"
                        :
-                       : "m" (sIDTPtr.size), "m" (sIDTPtr.base));
+                       : "m" (sIDTPtr));
 
 }
 
@@ -971,7 +971,7 @@ static void _SetupGDT(S_CPUConfig* pCPUConfig)
                                  GDT_ACCESS_BYTE_SYSTEM;
 
   /* Blank the GDT, set the NULL descriptor */
-  memset(&pCPUConfig->gdt, 0, CPU_GDT_SIZE);
+  memset(&pCPUConfig->gdt, 0, CPU_GDT_SIZE * sizeof(uint64_t));
 
   /* Load the segments */
   _FormatGDTEntry(&pCPUConfig->gdt[KERNEL_CS_64 / 8],
@@ -1005,14 +1005,13 @@ static void _SetupGDT(S_CPUConfig* pCPUConfig)
                   kTssSegFlags);
 
   /* Set the GDT descriptor */
-  pCPUConfig->gdtPtr.size = (CPU_GDT_SIZE - 1);
+  pCPUConfig->gdtPtr.size = (CPU_GDT_SIZE * sizeof(uint64_t) - 1);
   pCPUConfig->gdtPtr.base = (uintptr_t)&pCPUConfig->gdt;
 
   /* Load the GDT */
   __asm__ __volatile__("lgdt %0"
                        :
-                       : "m" (pCPUConfig->gdtPtr.size),
-                         "m" (pCPUConfig->gdtPtr.base));
+                       : "m" (pCPUConfig->gdtPtr));
 
   /* Load segment selectors with a far jump for CS*/
   __asm__ __volatile__("movw %w0,%%ds\n\t"
@@ -1264,6 +1263,7 @@ void CPUInit(void)
   _SetupIDT();
 
   spCPUConfiguration[0] = KMalloc(sizeof(S_CPUConfig), KMALLOC_NO_FREE_POOL);
+  memset(spCPUConfiguration[0], 0, sizeof(S_CPUConfig));
   /* Set the main CPU kernel stack */
   spCPUConfiguration[0]->kernelStackEnd = ((uintptr_t)&_KERNEL_STACKS_BASE) +
                                            KERNEL_STACK_SIZE - 1;
@@ -1310,6 +1310,7 @@ void CPUSetupLAPICIds(void)
 void CPUStartSMP(void)
 {
   const S_LAPICNode* kpLapicNode;
+  uint32_t           nextCoreId;
 
   /* Check if the LAPIC driver was registered */
   CPU_ASSERT(_bootedCPUCount == 1,
@@ -1318,14 +1319,13 @@ void CPUStartSMP(void)
 
   sSchedulerInit = true;
 
-  /* Init the current CPU information */
-  spCPUIds[0] = LAPICGetLAPICId();
-
   /* Initialize IPIs */
   _InitializeIPI();
 
   /* Check if we need to enable more CPUs */
+  spCPUIds[0] = LAPICGetLAPICId();
   kpLapicNode = ACPIGetLAPICList();
+  nextCoreId = 1;
   while (kpLapicNode != NULL && _bootedCPUCount < SOC_MAX_CPU_COUNT)
   {
     /* If not self */
@@ -1334,6 +1334,7 @@ void CPUStartSMP(void)
       /* Check if CPU can be started */
       if ((kpLapicNode->lapic.flags & 1) != 0)
       {
+        spCPUIds[nextCoreId++] = kpLapicNode->lapic.lapicId;
         /* Start the CPU */
         LAPICStartCpu(kpLapicNode->lapic.lapicId);
       }
@@ -1356,7 +1357,7 @@ void CPUAPInit(const uint8_t kCPUId)
   /* Register the existing IDT */
   __asm__ __volatile__("lidt %0"
                        :
-                       : "m" (sIDTPtr.size), "m" (sIDTPtr.base));
+                       : "m" (sIDTPtr));
 
   /* Setup the local storage for the CPU */
   CPUSetupLocalStorage(kCPUId);
@@ -1365,6 +1366,7 @@ void CPUAPInit(const uint8_t kCPUId)
   /* Create the internal structure */
   spCPUConfiguration[kCPUId] = KMalloc(sizeof(S_CPUConfig),
                                        KMALLOC_NO_FREE_POOL);
+  memset(spCPUConfiguration[kCPUId], 0, sizeof(S_CPUConfig));
   /* Set the main CPU kernel stack */
   spCPUConfiguration[kCPUId]->kernelStackEnd =
     ((uintptr_t)&_KERNEL_STACKS_BASE) +
@@ -1380,12 +1382,12 @@ void CPUAPInit(const uint8_t kCPUId)
 
   /* Initialize the CPU LAPIC */
   LAPICInitApCPU();
-  LAPICTimerInitApCPU(kCPUId);
+  LAPICTimerInitApCPU();
 
   /* Initialize the system calls */
   CPUSystemCallInit((uintptr_t)&CPUSyscallHandler, USER_CS_64, KERNEL_CS_64);
 
-  KERNEL_INFO("Secondary CPU %d Started\n", _bootedCPUCount - 1);
+  KERNEL_INFO("CPU %d Started\n", _bootedCPUCount - 1);
 
   /* Wait release and schedule */
   while (sAllCPUBooted != true)
@@ -2306,7 +2308,8 @@ E_Return CPUCreateTLS(S_KernelThread* pThread)
                 pThread->pProcess->mainTlsSize +
                 pThread->pProcess->mainTlsInitDataSize,
                 0,
-                userDataAlign - pThread->pProcess->mainTlsInitDataSize);
+                pThread->pProcess->mainTlsSize -
+                pThread->pProcess->mainTlsInitDataSize);
 
           /* Setup the user thread data */
           pUserThread = (S_UserThread*)((uintptr_t)pTmpData + userDataAlign);
@@ -2428,6 +2431,7 @@ void CPUThreadSignalFromInt(S_KernelThread* pThread,
     pSignalContext->rsi    = pCPUState->rsi;
     pSignalContext->rdx    = pCPUState->rdx;
     pSignalContext->rcx    = pCPUState->rcx;
+    pSignalContext->rbx    = pCPUState->rbx;
     pSignalContext->rax    = pCPUState->rax;
 
     /* Update the interrupt context to execute the signal handler */

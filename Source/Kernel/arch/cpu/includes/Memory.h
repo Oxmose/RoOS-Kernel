@@ -518,22 +518,6 @@ bool MemoryIsMappedWithFlags(const void*    kVirtualAddress,
                              const size_t   kSize,
                              const uint32_t kFlags);
 
-/**
- * @brief Tells if a string is already mapped with the provided flags.
- *
- * @details Tells if a string is already mapped with the provided flags. Returns
- * false if the string is not mapped, true otherwise.
- *
- * @param[in] kString The string to check for mapping.
- * @param[in] kMaxLength The maximum length of the string.
- * @param[in] kFlags The flags to check for mapping.
- *
- * @return Returns false if the string is not mapped, true otherwise.
- */
-bool MemoryStringIsMapped(const char*    kString,
-                          const size_t   kMaxLength,
-                          const uint32_t kFlags);
-
 /*******************************************************************************
  * SYSCALL HANDLERS
  ******************************************************************************/
