@@ -2844,7 +2844,7 @@ static void _GetTopologyAndFrequency(S_CPUInformation* pCpuInf)
     {
       logicalPerPkg     = (regs[ECX_REG] & 0xFFU) + 1U;
       pCpuInf->siblings = logicalPerPkg;
-      pCpuInf->cpuCores = (smtCount > 0U) ? (logicalPerPkg / smtCount) : logicalPerPkg;
+      pCpuInf->cpuCores = logicalPerPkg / smtCount;
     }
   }
   else if (_PerformCPUID(CPUID_GETFEATURES, 0, regs) == 1)

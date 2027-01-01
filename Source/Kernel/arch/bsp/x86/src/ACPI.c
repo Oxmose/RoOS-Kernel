@@ -1406,7 +1406,7 @@ static bool _ParseRSDP(const S_RSDPDescriptor* kpRsdpDesc,
     sDrvCtrl.version = kpRsdpDesc->revision;
     return true;
   }
-  else if (kpRsdpDesc->revision >= 2)
+  else
   {
     KERNEL_DEBUG(ACPI_DRIVER_DEBUG_ENABLED,
                  MODULE_NAME,
@@ -2544,11 +2544,11 @@ static E_Return _CreateProcFSEntry(void)
 
   written = snprintf(sProcFSString,
                      PROCFS_STRING_LENGTH,
-                     "Version: %d\n"
+                     "Version: %u\n"
                      "Base Address: 0x%p\n"
-                     "LAPIC Count: %d\n"
-                     "IO-APIC Count: %d\n"
-                     "HPET Count: %d\n",
+                     "LAPIC Count: %u\n"
+                     "IO-APIC Count: %u\n"
+                     "HPET Count: %u\n",
                      sDrvCtrl.version,
                      sDrvCtrl.baseAddress,
                      sDrvCtrl.detectedCPUCount,

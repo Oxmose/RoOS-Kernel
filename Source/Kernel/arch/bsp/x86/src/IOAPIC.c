@@ -687,7 +687,7 @@ static E_Return _CreateProcFSEntry(void)
         written = snprintf(sProcFSString + sProcFSStringLength,
                            PROCFS_STRING_LENGTH - sProcFSStringLength,
                            "Base Address: 0x%p\n"
-                           "Mapping Size: %llu\n"
+                           "Mapping Size: %lu\n"
                            "Identifier: %u\n"
                            "Version: %u\n"
                            "First Interrupt: %u\n"

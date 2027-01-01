@@ -2023,7 +2023,7 @@ static void _GenerateCPUInfoString(const S_CPUInformation* kpInfo,
                 maxSize,
                 pInfoSize,
                 "L%u %s cache:\n"
-                "\tSize: %lluKB\n"
+                "\tSize: %luKB\n"
                 "\tWays: %u\n"
                 "\tPartitions: %u\n"
                 "\tSets: %u\n"
