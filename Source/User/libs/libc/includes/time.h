@@ -15,8 +15,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __LIB_TIME_H_
-#define __LIB_TIME_H_
+#ifndef LIB_TIME_H_
+#define LIB_TIME_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -87,6 +87,6 @@ struct timespec
  */
 int nanosleep(const struct timespec* duration, struct timespec* rem);
 
-#endif /* #ifndef __LIB_TIME_H_ */
+#endif /* #ifndef LIB_TIME_H_ */
 
 /************************************ EOF *************************************/

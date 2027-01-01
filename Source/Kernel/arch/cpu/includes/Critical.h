@@ -17,8 +17,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __CPU_CRITICAL_H_
-#define __CPU_CRITICAL_H_
+#ifndef CPU_CRITICAL_H_
+#define CPU_CRITICAL_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -193,6 +193,21 @@ uint32_t AtomicDecrement32(T_U32Atomic* pValue);
 uint32_t AtomicOr32(T_U32Atomic* pValue, uint32_t value);
 
 /**
+ * @brief Atomically performs a bitwise AND operation on a value in memory.
+ *
+ * @details Atomically performs a bitwise AND operation on a value in memory.
+ * Thus function is safe in kernel mode.
+ *
+ * @param[out] pValue The pointer to the value to atomically perform the AND
+ * operation on.
+ *
+ * @param[in] value The value to perform the AND operation with.
+ *
+ * @return The value of the atomic before the AND operation is returned.
+ */
+uint32_t AtomicAnd32(T_U32Atomic* pValue, uint32_t value);
+
+/**
  * @brief Atomically exchanges a value in memory.
  *
  * @details Atomically exchanges a value in memory. This function is safe in
@@ -207,6 +222,20 @@ uint32_t AtomicOr32(T_U32Atomic* pValue, uint32_t value);
 uint32_t AtomicExchange32(T_U32Atomic* pValue, uint32_t newValue);
 
 /**
+ * @brief Atomically compares and exchanges a 32-bit value.
+ *
+ * @param[in,out] pTarget Pointer to the atomic 32-bit variable.
+ * @param[in] kExpected The value expected to be found in pTarget.
+ * @param[in] kDesired The value to write to pTarget if it matches kExpected.
+ *
+ * @return The value read from pTarget prior to the operation. If equal to
+ * kExpected, the exchange succeeded.
+ */
+uint32_t AtomicCompareExchange32(T_U32Atomic*   pTarget,
+                                 const uint32_t kExpected,
+                                 const uint32_t kDesired);
+
+/**
  * @brief Atomically loads a value from memory.
  *
  * @details Atomically loads a value from memory. This function is safe in
@@ -218,6 +247,6 @@ uint32_t AtomicExchange32(T_U32Atomic* pValue, uint32_t newValue);
  */
 uint32_t AtomicLoad32(const T_U32Atomic* pValue);
 
-#endif /* #ifndef __CPU_CRITICAL_H_ */
+#endif /* #ifndef CPU_CRITICAL_H_ */
 
 /************************************ EOF *************************************/

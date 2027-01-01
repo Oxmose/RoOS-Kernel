@@ -17,8 +17,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __LIB_ELFMANAGER_H_
-#define __LIB_ELFMANAGER_H_
+#ifndef LIB_ELFMANAGER_H_
+#define LIB_ELFMANAGER_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -76,6 +76,6 @@ E_Return ELFManagerLoadElf(const char*      kpELFPath,
                            uintptr_t*       pEntryPoint,
                            S_KernelProcess* pProcess);
 
-#endif /* #ifndef __LIB_ELFMANAGER_H_ */
+#endif /* #ifndef LIB_ELFMANAGER_H_ */
 
 /************************************ EOF *************************************/

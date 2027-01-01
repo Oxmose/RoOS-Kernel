@@ -15,8 +15,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __TEST_FRAMEWORK_TEST_LIST_H_
-#define __TEST_FRAMEWORK_TEST_LIST_H_
+#ifndef TEST_FRAMEWORK_TEST_LIST_H_
+#define TEST_FRAMEWORK_TEST_LIST_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -40,12 +40,12 @@
 #define TEST_INTERRUPT_ENABLED                    0
 #define TEST_OS_UHASHTABLE_ENABLED                0
 #define TEST_SCHEDULER_ENABLED                    0
-#define TEST_VFS_ENABLED                          0
+#define TEST_VFS_ENABLED                          1
 #define TEST_PROCFS_ENABLED                       0
 #define TEST_OS_VECTOR_ENABLED                    0
 #define TEST_RAMDISK_ENABLED                      0
 #define TEST_USTARFS_ENABLED                      0
-#define TEST_STORAGE_ENABLED                      1
+#define TEST_STORAGE_ENABLED                      0
 #define TEST_KWORKER_ENABLED                      0
 #define TEST_OS_KQUEUE_ENABLED                    0
 #define TEST_OS_FAST_QUEUES_ENABLED               0
@@ -185,6 +185,10 @@
 #define TEST_NETMANAGER_READY_SEMAPHORE_DESTROY_ID        36222U
 #define TEST_NETMANAGER_START_SEMAPHORE_DESTROY_ID        36223U
 #define TEST_NETMANAGER_RX_PACKET_ID                      36224U
+#define TEST_NETMANAGER_VFS_READ_ONLY_WRITE_ID            36225U
+#define TEST_NETMANAGER_VFS_READ_ONLY_CLOSE_ID            36226U
+#define TEST_NETMANAGER_VFS_WRITE_ONLY_READ_ID             36227U
+#define TEST_NETMANAGER_VFS_WRITE_ONLY_CLOSE_ID            36228U
 
 /** @brief UDP network tests */
 #define TEST_UDP_DEVICE_INIT_ID                       35000U
@@ -640,44 +644,6 @@
 #define TEST_CRITICAL_VALUE_INCREMENT             1304
 #define TEST_CRITICAL_VALUE_DECREMENT             1305
 
-/** @brief FDT tests */
-#define TEST_DEVTREE_PARSE          0
-#define TEST_DEVTREE_GETPROP0       1
-#define TEST_DEVTREE_GETPROP1       2
-#define TEST_DEVTREE_GETFIRSTPROP0  3
-#define TEST_DEVTREE_GETFIRSTPROP1  4
-#define TEST_DEVTREE_GETNEXTPROP0   5
-#define TEST_DEVTREE_GETNEXTPROP1   6
-#define TEST_DEVTREE_GETNEXTPROP2   7
-#define TEST_DEVTREE_GETNEXTPROP3   8
-#define TEST_DEVTREE_GETNEXTPROP4   9
-#define TEST_DEVTREE_GETCHILD0      10
-#define TEST_DEVTREE_GETCHILD1      11
-#define TEST_DEVTREE_GETCHILD2      12
-#define TEST_DEVTREE_GETCHILD3      13
-#define TEST_DEVTREE_GETCHILD4      14
-#define TEST_DEVTREE_GETNEXTNODE0   15
-#define TEST_DEVTREE_GETNEXTNODE1   16
-#define TEST_DEVTREE_GETNEXTNODE2   17
-#define TEST_DEVTREE_GETNEXTNODE3   18
-#define TEST_DEVTREE_GETNEXTNODE4   19
-#define TEST_DEVTREE_GETNEXTNODE5   20
-#define TEST_DEVTREE_GETNEXTNODE6   21
-#define TEST_DEVTREE_GETNODEBYNAME0 22
-#define TEST_DEVTREE_GETNODEBYNAME1 23
-#define TEST_DEVTREE_GETHANDLE0     24
-#define TEST_DEVTREE_GETHANDLE1     25
-#define TEST_DEVTREE_GETHANDLE2     26
-#define TEST_DEVTREE_GETMEMORY0     27
-#define TEST_DEVTREE_GETMEMORY1     28
-#define TEST_DEVTREE_GETMEMORY2     29
-#define TEST_DEVTREE_GETMEMORY3     30
-#define TEST_DEVTREE_GETRESMEMORY0  31
-#define TEST_DEVTREE_GETRESMEMORY1  32
-#define TEST_DEVTREE_GETRESMEMORY2  33
-#define TEST_DEVTREE_GETRESMEMORY3  34
-#define TEST_DEVTREE_GETNODEBYNAME  35
-
 /** @brief Kernel heap tests */
 #define TEST_KHEAP_NO_FREE_ALIGN(X) (0 + X)
 #define TEST_KHEAP_NO_FREE_RANGE(X) (100 + X)
@@ -685,21 +651,6 @@
 #define TEST_KHEAP_FREE_ALIGN(X)    (300 + X)
 #define TEST_KHEAP_FREE_RANGE(X)    (400 + X)
 #define TEST_KHEAP_FREE_ALLOC(X)    (500 + X)
-/** @brief Vector test */
-#define TEST_VECTOR_CREATE_ID(X)      (X)
-#define TEST_VECTOR_GET_ID(X)         (100 + X)
-#define TEST_VECTOR_INSERT_ID(X)      (200 + X)
-#define TEST_VECTOR_POP_ID(X)         (300 + X)
-#define TEST_VECTOR_RESIZE_ID(X)      (400 + X)
-#define TEST_VECTOR_SHRINK_ID(X)      (500 + X)
-#define TEST_VECTOR_COPY_ID(X)        (600 + X)
-#define TEST_VECTOR_CLEAR_ID(X)       (700 + X)
-#define TEST_VECTOR_DESTROY_ID(X)     (800 + X)
-#define TEST_VECTOR_PUSHBURST_ID(X)   (900 + X)
-#define TEST_VECTOR_GETBURST_ID(X)    (1000 + X)
-#define TEST_VECTOR_SETBURST_ID(X)    (2000 + X)
-#define TEST_VECTOR_INSERTBURST_ID(X) (2100 + X)
-#define TEST_VECTOR_POPBURST_ID(X)    (2200 + X)
 
 /** @brief Fast queue test */
 #define TEST_FASTQUEUE_INIT              0
@@ -710,51 +661,6 @@
 #define TEST_FASTQUEUE_WRAP_ID(X)       (400 + X)
 #define TEST_FASTQUEUE_CORNER_ID(X)     (500 + X)
 #define TEST_FASTQUEUE_CONCURRENCY_ID(X)(600 + X)
-
-/** @brief VFS test */
-#define TEST_VFS_CLEAN_PATH(X)       (X)
-#define TEST_VFS_NEXT_TOKEN(X)       (100 + X)
-#define TEST_VFS_FIND_NODE(X)        (200 + X)
-#define TEST_VFS_ADD_NODE(X)         (300 + X)
-#define TEST_VFS_REGISTER_DRIVER(X)  (400 + X)
-#define TEST_VFS_REMOVE_NODE(X)      (500 + X)
-#define TEST_VFS_FD_CREATE(X)        (600 + X)
-#define TEST_VFS_FD_DESTROY(X)       (700 + X)
-#define TEST_VFS_GENERIC(X)          (800 + X)
-#define TEST_VFS_OPEN(X)             (900 + X)
-#define TEST_VFS_CLOSE(X)            (1000 + X)
-#define TEST_VFS_READ(X)             (1100 + X)
-#define TEST_VFS_WRITE(X)            (1200 + X)
-#define TEST_VFS_READDIR(X)          (1300 + X)
-#define TEST_VFS_IOCTL(X)            (1400 + X)
-#define TEST_VFS_MOUNT(X)            (1500 + X)
-#define TEST_VFS_UNMOUNT(X)          (1600 + X)
-#define TEST_VFS_REMOVE_DRIVER(X)    (1700 + X)
-#define TEST_VFS_FD_TABLE_CREATE(X)  (1800 + X)
-#define TEST_VFS_FD_TABLE_DESTROY(X) (1900 + X)
-/** @brief Interrupt test */
-#define TEST_INTERRUPT(X) (X)
-
-/** @brief Critical tests  */
-#define CRITICAL_TEST_CREATE_THREAD_ID            0
-#define TEST_CRITICAL_CREATE_THREADS_LOCAL(X)     (100 + X)
-#define TEST_CRITICAL_JOIN_THREADS_LOCAL(X)       (200 + X)
-#define TEST_CRITICAL_CREATE_THREADS_GLOBAL0(X)   (300 + X)
-#define TEST_CRITICAL_JOIN_THREADS_GLOBAL0(X)     (400 + X)
-#define TEST_CRITICAL_CREATE_THREADS_GLOBAL1(X)   (500 + X)
-#define TEST_CRITICAL_JOIN_THREADS_GLOBAL1(X)     (600 + X)
-#define TEST_CRITICAL_CREATE_THREADS_SPINLOCK(X)  (700 + X)
-#define TEST_ATOMICS_JOIN_THREADS_SPINLOCK(X)     (800 + X)
-#define TEST_CRITICAL_CREATE_THREADS_INCREMENT(X) (900 + X)
-#define TEST_ATOMICS_JOIN_THREADS_INCREMENT(X)    (1000 + X)
-#define TEST_CRITICAL_CREATE_THREADS_DECREMENT(X) (1100 + X)
-#define TEST_ATOMICS_JOIN_THREADS_DECREMENT(X)    (1200 + X)
-#define TEST_CRITICAL_VALUE_LOCAL                 1300
-#define TEST_CRITICAL_VALUE_GLOBAL0               1301
-#define TEST_CRITICAL_VALUE_GLOBAL1               1302
-#define TEST_CRITICAL_VALUE_SPINLOCK              1303
-#define TEST_CRITICAL_VALUE_INCREMENT             1304
-#define TEST_CRITICAL_VALUE_DECREMENT             1305
 
 /** @brief CPUID tests */
 #define TEST_CPUID_VENDOR_ID        0
@@ -771,6 +677,43 @@
 #define TEST_TIME_TICKS_ID          40
 #define TEST_TIME_WAIT_ZERO_ID      50
 #define TEST_TIME_WAIT_SHORT_ID     51
+#define TEST_TIME_DAY_TIMESTAMP_ID  52
+#define TEST_TIME_AUX_INVALID_ID    53
+#define TEST_TIME_TASK_NULL_ID      60
+#define TEST_TIME_TASK_CALLBACK_ID  61
+#define TEST_TIME_TASK_PERIOD_ID    62
+#define TEST_TIME_TASK_CPU_ID       63
+#define TEST_TIME_TASK_LONG_ID      64
+#define TEST_TIME_TASK_LONG_PERIOD_ID 65
+#define TEST_TIME_TASK_EXECUTE_ID   66
+#define TEST_TIME_TASK_EXECUTE_WAIT_ID 67
+#define TEST_TIME_TASK_EXECUTE_OBSERVED_ID 68
+#define TEST_TIME_TASK_WORKER_ID    69
+#define TEST_TIME_TASK_SETTLE_ID    70
+#define TEST_TIME_TASK_STOP_ID      71
+#define TEST_TIME_TASK_STOP_COUNT_ID 72
+#define TEST_TIME_TIMEOUT_CALLBACK_ID 80
+#define TEST_TIME_TIMEOUT_CPU_ID    81
+#define TEST_TIME_TIMEOUT_REMOVE_NULL_ID 82
+#define TEST_TIME_TIMEOUT_CANCEL_ID 83
+#define TEST_TIME_TIMEOUT_CANCEL_REMOVE_ID 84
+#define TEST_TIME_TIMEOUT_CANCELLED_ID 85
+#define TEST_TIME_TIMEOUT_CANCELLED_COUNT_ID 86
+#define TEST_TIME_TIMEOUT_EXECUTE_ID 87
+#define TEST_TIME_TIMEOUT_EXECUTE_WAIT_ID 88
+#define TEST_TIME_TIMEOUT_EXECUTE_OBSERVED_ID 89
+#define TEST_TIME_TIMEOUT_REMOVE_FIRED_ID 90
+#define TEST_TIME_ADD_TIMER_NULL_ID 110
+#define TEST_TIME_ADD_TIMER_TYPE_ID 111
+#define TEST_TIME_ADD_TIMER_MAIN_ERROR_ID 112
+#define TEST_TIME_ADD_TIMER_RTC_ERROR_ID 113
+#define TEST_TIME_ADD_TIMER_AUX_ID 114
+#define TEST_TIME_ADD_TIMER_AUX_READ_ID 115
+#define TEST_TIME_ADD_TIMER_RTC_ROLLBACK_ID 116
+#define TEST_TIME_ASYNC_THREAD_ID   100
+#define TEST_TIME_ASYNC_THREAD_JOIN_ID 101
+#define TEST_TIME_ASYNC_THREAD_POINTER_ID 102
+#define TEST_TIME_ROUTINE_THREAD_ID 103
 
 /** @brief ELF manager tests */
 #define TEST_ELFMANAGER_NULL_PATH_ID   0
@@ -780,6 +723,9 @@
 #define TEST_ELFMANAGER_PROCESS_ID     4
 #define TEST_ELFMANAGER_LOAD_ID        6
 #define TEST_ELFMANAGER_ENTRY_ID       7
+#define TEST_ELFMANAGER_NULL_ENTRY_ID       8
+#define TEST_ELFMANAGER_NULL_PROCESS_ID     9
+#define TEST_ELFMANAGER_ENTRY_UNCHANGED_ID 10
 
 /** @brief libc tests */
 #define TEST_LIBC_MEMORY_ID            0
@@ -847,14 +793,6 @@
 #define TEST_DEVTREE_TREE_RES0      55
 #define TEST_DEVTREE_TREE_RES1      56
 #define TEST_DEVTREE_TREE_RES2      57
-
-/** @brief Kernel heap tests */
-#define TEST_KHEAP_NO_FREE_ALIGN(X) (0 + X)
-#define TEST_KHEAP_NO_FREE_RANGE(X) (100 + X)
-#define TEST_KHEAP_NO_FREE_ALLOC(X) (200 + X)
-#define TEST_KHEAP_FREE_ALIGN(X)    (300 + X)
-#define TEST_KHEAP_FREE_RANGE(X)    (400 + X)
-#define TEST_KHEAP_FREE_ALLOC(X)    (500 + X)
 
 #define TEST_KQUEUE_CREATE_NODE0_ID             0
 #define TEST_KQUEUE_CREATE_NODE1_ID             1
@@ -1004,6 +942,6 @@ void DHCPTest(void);
 
 #endif /* #ifdef _TESTING_FRAMEWORK_ENABLED */
 
-#endif /* #ifndef __TEST_FRAMEWORK_TEST_LIST_H_ */
+#endif /* #ifndef TEST_FRAMEWORK_TEST_LIST_H_ */
 
 /************************************ EOF *************************************/

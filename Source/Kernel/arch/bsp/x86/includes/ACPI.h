@@ -16,8 +16,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __X86_ACPI_H_
-#define __X86_ACPI_H_
+#ifndef X86_ACPI_H_
+#define X86_ACPI_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -275,6 +275,6 @@ typedef struct S_PCIConfigNode
    */
   const S_PCIConfigNode* ACPIGetPCIConfigList(void);
 
-#endif /* #ifndef __X86_ACPI_H_ */
+#endif /* #ifndef X86_ACPI_H_ */
 
 /************************************ EOF *************************************/

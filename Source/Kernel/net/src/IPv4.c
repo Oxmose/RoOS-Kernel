@@ -75,9 +75,9 @@
 /** @brief Maximum payload size for IPv4 packets. */
 #define IPV4_MAX_PAYLOAD_SIZE (IPV4_MAX_PACKET_LEN - IPV4_HEADER_MIN_LEN)
 /** @brief Maximum number of fragments for IPv4 reassembly. */
-#define IPVA_REASSEMBLY_MAX_FRAGMENTS (IPV4_MAX_PAYLOAD_SIZE + 7U) / 8U
+#define IPV4_REASSEMBLY_MAX_FRAGMENTS ((IPV4_MAX_PAYLOAD_SIZE + 7U) / 8U)
 /** @brief Size of the reassembly bitmap in bytes. */
-#define IPV4_REASSEMBLY_BITMAP_SIZE (IPVA_REASSEMBLY_MAX_FRAGMENTS + 7U) / 8U
+#define IPV4_REASSEMBLY_BITMAP_SIZE ((IPV4_REASSEMBLY_MAX_FRAGMENTS + 7U) / 8U)
 /** @brief Time-To-Live for IPv4 reassembly in nanoseconds. */
 #define IPV4_REASEMBLY_TTL_NS 30000000000ULL
 /** @brief Time-To-Live refresh interval for IPv4 reassembly in nanoseconds. */
@@ -216,13 +216,16 @@ static bool _IsAssemblyComplete(const S_IPv4PacketAssembly* pAssembly);
  * @param[in, out] pAssembly The assembly to update.
  * @param[in] kFragOffset The fragment offset of the received fragment.
  * @param[in] kFragLength The length of the received fragment.
+ * @param[in, out] pIsDuplicate Pointer to a boolean that will be set to true if
+ * the fragment is a duplicate, false otherwise.
  *
  * @return true if the fragment was successfully marked as received, false
  * otherwise.
  */
 static bool _MarkFragmentReceived(S_IPv4PacketAssembly* pAssembly,
                                   const uint16_t        kFragOffset,
-                                  const uint32_t        kFragLength);
+                                  const uint32_t        kFragLength,
+                                  bool*                 pIsDuplicate);
 
 /**
  * @brief Refresh routine for IPv4 packet assemblies.
@@ -253,6 +256,7 @@ static void _ReassemblyRefreshRoutine(void* pArgs);
  * burst.
  * @param[in] kIsBlocking Flag indicating if the transmission should block
  * until complete.
+ * @param[in] kpNextHopMAC Pointer to the next hop MAC address for the packet.
  *
  * @return The total payload length transmitted, or a negative error code on
  * failure.
@@ -265,7 +269,8 @@ static ssize_t _TransmitFragmentedPacket(S_NetBuffer*   pBuffer,
                                          const size_t   kMtu,
                                          const uint32_t kPacketId,
                                          const bool     kIsLastOfBurst,
-                                         const bool     kIsBlocking);
+                                         const bool     kIsBlocking,
+                                         const uint8_t* kpNextHopMAC);
 
 /*******************************************************************************
  * GLOBAL VARIABLES
@@ -294,13 +299,20 @@ static bool _IsLocalTargetAddress(const S_NetworkDevice* pDevice,
                                   const uint32_t         kDstIPv4Address)
 {
   bool isTargetLocal;
+  uint32_t devIP;
+  uint32_t devMask;
 
-  if (kDstIPv4Address == pDevice->ipv4Address)
+  devIP   = pDevice->ipv4Address;
+  devMask = pDevice->ipv4Netmask;
+
+  if (kDstIPv4Address == devIP)
   {
     isTargetLocal = true;
   }
-  else if (kDstIPv4Address == ((pDevice->ipv4Address & pDevice->ipv4Netmask) |
-                               ~pDevice->ipv4Netmask))
+  else if (devMask != IPV4_ADDR_ANY &&
+           devMask != 0xFFFFFFFFU &&
+           devMask != 0xFEFFFFFFU &&
+           kDstIPv4Address == ((devIP & devMask) | ~devMask))
   {
     isTargetLocal = true;
   }
@@ -312,7 +324,7 @@ static bool _IsLocalTargetAddress(const S_NetworkDevice* pDevice,
   {
     isTargetLocal = true;
   }
-  else if (pDevice->ipv4Address == IPV4_ADDR_ANY)
+  else if (devIP == IPV4_ADDR_ANY)
   {
     isTargetLocal = true;
   }
@@ -343,7 +355,7 @@ static void _ProcessIPv4Packet(S_NetBuffer*   pBuffer,
                                const uint32_t kDstIpv4,
                                const uint8_t  kProtocolType)
 {
-  if (pBuffer != NULL)
+  if (pBuffer != NULL && pBuffer->pDevice != NULL)
   {
     KERNEL_DEBUG(IPV4_DEBUG_ENABLED,
                  MODULE_NAME,
@@ -362,9 +374,14 @@ static void _ProcessIPv4Packet(S_NetBuffer*   pBuffer,
   }
   else
   {
+    if (pBuffer != NULL)
+    {
+      NetBufferFree(pBuffer);
+    }
+
     KERNEL_DEBUG(IPV4_DEBUG_ENABLED,
                  MODULE_NAME,
-                 "Cannot process IPv4 packet: null buffer");
+                 "Cannot process IPv4 packet: null buffer or device");
     return;
   }
 
@@ -437,6 +454,7 @@ static S_NetBuffer* _HandleFragment(S_NetBuffer*   pBuffer,
   bool                  moreFrags;
   bool                  isValid;
   bool                  lockHeld;
+  bool                  isDuplicate;
   uint32_t              totalLen;
   S_NetworkDevice*      pDevice;
   uint32_t              expectedBlocks;
@@ -483,16 +501,19 @@ static S_NetBuffer* _HandleFragment(S_NetBuffer*   pBuffer,
     {
       if (spPacketAssemblies[i].isFree == false)
       {
-        if (spPacketAssemblies[i].isAssembling == true)
-        {
-          continue;
-        }
-
         if (spPacketAssemblies[i].srcIPv4 == kSrcIpv4 &&
             spPacketAssemblies[i].dstIPv4 == kDstIpv4 &&
             spPacketAssemblies[i].identification == kIdentification &&
-            spPacketAssemblies[i].protocolType == kProtocolType)
+            spPacketAssemblies[i].protocolType == kProtocolType &&
+            spPacketAssemblies[i].pDevice == pBuffer->pDevice)
         {
+          if (spPacketAssemblies[i].isAssembling == true)
+          {
+            /* Reassembly already completed for this packet; drop duplicate */
+            pAssembly = NULL;
+            break;
+          }
+
           pAssembly = &spPacketAssemblies[i];
           break;
         }
@@ -529,72 +550,60 @@ static S_NetBuffer* _HandleFragment(S_NetBuffer*   pBuffer,
       /* Update the fragment information */
       pAssembly->ttlNs = IPV4_REASEMBLY_TTL_NS;
 
-      /* Check the reassebly integrity */
-      if (moreFrags == false)
-      {
-        if (pAssembly->hasLast == true &&
-            pAssembly->expectedTotalLength != fragOffsetBytes + fragLength)
-        {
-          KERNEL_DEBUG(IPV4_DEBUG_ENABLED,
-                      MODULE_NAME,
-                      "IPv4 fragment reassembly integrity check failed: "
-                      "expectedTotalLength=%u, fragOffsetBytes=%u, "
-                      "fragLength=%u",
-                      pAssembly->expectedTotalLength,
-                      fragOffsetBytes,
-                      fragLength);
-          pAssembly->isFree = true;
-        }
-        else
-        {
-          expectedBlocks = (fragOffsetBytes + fragLength + 7U) / 8U;
-          hasTrailingData = false;
-
-          for (blk = expectedBlocks; blk < IPVA_REASSEMBLY_MAX_FRAGMENTS; ++blk)
-          {
-            if ((pAssembly->bitmap[blk / 8U] & (1U << (blk % 8U))) != 0U)
-            {
-              hasTrailingData = true;
-              break;
-            }
-          }
-
-          if (hasTrailingData == true)
-          {
-            pAssembly->isFree = true;
-          }
-          else
-          {
-            pAssembly->hasLast = true;
-            pAssembly->expectedTotalLength = fragOffsetBytes + fragLength;
-            KERNEL_DEBUG(IPV4_DEBUG_ENABLED,
-                        MODULE_NAME,
-                        "IPv4 fragment reassembly integrity check passed: "
-                        "expectedTotalLength=%u, fragOffsetBytes=%u, "
-                        "fragLength=%u",
-                        pAssembly->expectedTotalLength,
-                        fragOffsetBytes,
-                        fragLength);
-          }
-        }
-      }
-      else if (pAssembly->hasLast == true &&
-               pAssembly->expectedTotalLength < fragOffsetBytes + fragLength)
-      {
-        KERNEL_DEBUG(IPV4_DEBUG_ENABLED,
-                    MODULE_NAME,
-                    "IPv4 fragment reassembly integrity check failed: "
-                    "expectedTotalLength=%u, fragOffsetBytes=%u, fragLength=%u",
-                    pAssembly->expectedTotalLength,
-                    fragOffsetBytes,
-                    fragLength);
-        pAssembly->isFree = true;
-      }
-
       if (pAssembly->isFree == false)
       {
         /* Copy the fragment data into the assembly buffer */
-        isValid = _MarkFragmentReceived(pAssembly, fragOffsetBlock, fragLength);
+        isDuplicate = false;
+        isValid = _MarkFragmentReceived(pAssembly,
+                                        fragOffsetBlock,
+                                        fragLength,
+                                        &isDuplicate);
+
+        if (isValid == true)
+        {
+          /* Check reassembly integrity only after verifying non-overlap */
+          if (moreFrags == false)
+          {
+            if (pAssembly->hasLast == true &&
+                pAssembly->expectedTotalLength != fragOffsetBytes + fragLength)
+            {
+              pAssembly->isFree = true;
+              isValid = false;
+            }
+            else
+            {
+              expectedBlocks = (fragOffsetBytes + fragLength + 7U) / 8U;
+              hasTrailingData = false;
+
+              for (blk = expectedBlocks; blk < IPV4_REASSEMBLY_MAX_FRAGMENTS; ++blk)
+              {
+                if ((pAssembly->bitmap[blk / 8U] & (1U << (blk % 8U))) != 0U)
+                {
+                  hasTrailingData = true;
+                  break;
+                }
+              }
+
+              if (hasTrailingData == true)
+              {
+                pAssembly->isFree = true;
+                isValid = false;
+              }
+              else
+              {
+                pAssembly->hasLast = true;
+                pAssembly->expectedTotalLength = fragOffsetBytes + fragLength;
+              }
+            }
+          }
+          else if (pAssembly->hasLast == true &&
+                   pAssembly->expectedTotalLength < fragOffsetBytes + fragLength)
+          {
+            pAssembly->isFree = true;
+            isValid = false;
+          }
+        }
+
         if (isValid == true)
         {
           memcpy(pAssembly->data + fragOffsetBytes,
@@ -655,6 +664,15 @@ static S_NetBuffer* _HandleFragment(S_NetBuffer*   pBuffer,
             pAssembly->isFree       = true;
             SpinlockRelease(&sPacketAssembliesLock);
           }
+        }
+        else if (isDuplicate == true)
+        {
+          KERNEL_DEBUG(IPV4_DEBUG_ENABLED,
+                       MODULE_NAME,
+                       "Dropping duplicate IPv4 fragment: "
+                       "fragOffset=%u, fragLength=%u",
+                       fragOffsetBlock,
+                       fragLength);
         }
         else
         {
@@ -727,42 +745,42 @@ static bool _IsAssemblyComplete(const S_IPv4PacketAssembly* pAssembly)
 
 static bool _MarkFragmentReceived(S_IPv4PacketAssembly* pAssembly,
                                   const uint16_t        kFragOffset,
-                                  const uint32_t        kFragLength)
+                                  const uint32_t        kFragLength,
+                                  bool*                 pIsDuplicate)
 {
   uint32_t i;
   uint32_t endOffset;
+  uint32_t alreadySetCount;
+  uint32_t totalBlocks;
   bool     isNew;
 
-  endOffset = kFragOffset + (kFragLength + 7U) / 8U;
+  totalBlocks     = (kFragLength + 7U) / 8U;
+  endOffset       = kFragOffset + totalBlocks;
+  alreadySetCount = 0U;
+  *pIsDuplicate   = false;
+
+  for (i = kFragOffset; i < endOffset; ++i)
+  {
+    if ((pAssembly->bitmap[i / 8] & (1ULL << (i % 8))) != 0U)
+    {
+      ++alreadySetCount;
+    }
+  }
+
+  if (alreadySetCount == totalBlocks)
+  {
+    *pIsDuplicate = true;
+    return false;
+  }
+  else if (alreadySetCount > 0U)
+  {
+    return false;
+  }
+
   isNew = true;
   for (i = kFragOffset; i < endOffset; ++i)
   {
-    if (pAssembly->bitmap[i / 8] & (1ULL << (i % 8)))
-    {
-      KERNEL_DEBUG(IPV4_DEBUG_ENABLED,
-                   MODULE_NAME,
-                   "IPv4 fragment already received: fragOffset=%u, fragLength=%u",
-                   kFragOffset,
-                   kFragLength);
-      break;
-    }
     pAssembly->bitmap[i / 8] |= (1ULL << (i % 8));
-  }
-
-  /* Revert the changes if the fragment was not successfully marked */
-  if (i != endOffset)
-  {
-    isNew = false;
-    endOffset = i;
-    KERNEL_DEBUG(IPV4_DEBUG_ENABLED,
-                 MODULE_NAME,
-                 "IPv4 fragment marking failed: fragOffset=%u, fragLength=%u",
-                 kFragOffset,
-                 kFragLength);
-    for (i = kFragOffset; i < endOffset; ++i)
-    {
-      pAssembly->bitmap[i / 8] &= ~(1ULL << (i % 8));
-    }
   }
 
   return isNew;
@@ -852,7 +870,8 @@ static ssize_t _TransmitFragmentedPacket(S_NetBuffer*   pBuffer,
                                          const size_t   kMtu,
                                          const uint32_t kPacketId,
                                          const bool     kIsLastOfBurst,
-                                         const bool     kIsBlocking)
+                                         const bool     kIsBlocking,
+                                         const uint8_t* kpNextHopMAC)
 {
   ssize_t       totalPayload;
   ssize_t       retVal;
@@ -931,10 +950,21 @@ static ssize_t _TransmitFragmentedPacket(S_NetBuffer*   pBuffer,
                                                 IPV4_HEADER_MIN_LEN);
 
       isLast = (isLastFragment && kIsLastOfBurst);
-      txRes  = ARPResolveTransmitFrame(pFragment,
-                                       kNextHopIPv4Address,
-                                       isLast,
-                                       kIsBlocking);
+      if (kpNextHopMAC != NULL)
+      {
+        txRes = EthernetTransmitFrame(pFragment,
+                                      kpNextHopMAC,
+                                      ETH_TYPE_IPV4,
+                                      isLast,
+                                      kIsBlocking);
+      }
+      else
+      {
+        txRes = ARPResolveTransmitFrame(pFragment,
+                                        kNextHopIPv4Address,
+                                        isLast,
+                                        kIsBlocking);
+      }
       if (txRes < 0)
       {
         KERNEL_DEBUG(IPV4_DEBUG_ENABLED,
@@ -1041,7 +1071,7 @@ void IPV4ReceiveFrame(S_NetBuffer* pBuffer)
   uint16_t      fragOffset;
   bool          assembled;
 
-  if (pBuffer != NULL)
+  if (pBuffer != NULL && pBuffer->pDevice != NULL)
   {
     /* Process the received IPv4 frame */
     KERNEL_DEBUG(IPV4_DEBUG_ENABLED,
@@ -1249,9 +1279,13 @@ void IPV4ReceiveFrame(S_NetBuffer* pBuffer)
   }
   else
   {
+    if (pBuffer != NULL)
+    {
+      NetBufferFree(pBuffer);
+    }
     KERNEL_DEBUG(IPV4_DEBUG_ENABLED,
                  MODULE_NAME,
-                 "Dropping IPv4 frame: null buffer");
+                 "Dropping IPv4 frame: null buffer or null device");
   }
 }
 
@@ -1271,10 +1305,12 @@ ssize_t IPV4TransmitFrame(S_NetBuffer*   pBuffer,
   uint32_t      newPktId;
   ssize_t       result;
 
-  if (pBuffer != NULL)
+  if (pBuffer != NULL && pBuffer->pDevice != NULL)
   {
     totalPayload = pBuffer->length;
-    fragSize = (pBuffer->pDevice->netMTU - IPV4_HEADER_MIN_LEN - ETH_HEADER_LEN) & ~7U;
+    fragSize = (pBuffer->pDevice->netMTU >= (IPV4_HEADER_MIN_LEN + ETH_HEADER_LEN + 8U)) ?
+               (ssize_t)((pBuffer->pDevice->netMTU - IPV4_HEADER_MIN_LEN - ETH_HEADER_LEN) & ~7U) :
+               -1;
 
     /* Validate the packet size */
     if (totalPayload + IPV4_HEADER_MIN_LEN <= IPV4_MAX_PACKET_LEN &&
@@ -1345,6 +1381,13 @@ ssize_t IPV4TransmitFrame(S_NetBuffer*   pBuffer,
             if (totalPayload < 0)
             {
               /* Set back the buffer to its original position */
+              if (pBuffer->pDevice->supportTxOffload == true)
+              {
+                pBuffer->checksumFlags &= ~NET_BUFFER_CHECKSUM_TX_IPV4;
+                pBuffer->l4HeaderOffset -= IPV4_HEADER_MIN_LEN;
+              }
+
+              /* Set back the buffer to its original position */
               NetBufferPull(pBuffer, IPV4_HEADER_MIN_LEN);
               KERNEL_DEBUG(IPV4_DEBUG_ENABLED,
                           MODULE_NAME,
@@ -1379,7 +1422,8 @@ ssize_t IPV4TransmitFrame(S_NetBuffer*   pBuffer,
                                                    pBuffer->pDevice->netMTU,
                                                    newPktId,
                                                    kIsLastOfBurst,
-                                                   kIsBlocking);
+                                                   kIsBlocking,
+                                                   NULL);
         }
       }
       else
@@ -1387,7 +1431,7 @@ ssize_t IPV4TransmitFrame(S_NetBuffer*   pBuffer,
         KERNEL_DEBUG(IPV4_DEBUG_ENABLED,
                      MODULE_NAME,
                      "Failed to determine next hop for IPv4 packet");
-        totalPayload = -EINVAL;
+        totalPayload = -ENETUNREACH;
       }
     }
     else
@@ -1405,7 +1449,7 @@ ssize_t IPV4TransmitFrame(S_NetBuffer*   pBuffer,
   {
     KERNEL_DEBUG(IPV4_DEBUG_ENABLED,
                  MODULE_NAME,
-                 "Rejecting IPv4 transmit: null buffer");
+                 "Rejecting IPv4 transmit: null buffer or device");
     totalPayload = -EINVAL;
   }
 
@@ -1429,10 +1473,12 @@ ssize_t IPV4TransmitFrameWithMAC(S_NetBuffer*   pBuffer,
   uint32_t      newPktId;
   ssize_t       result;
 
-  if (pBuffer != NULL)
+  if (pBuffer != NULL && pBuffer->pDevice != NULL && kNextHopMAC != NULL)
   {
     totalPayload = pBuffer->length;
-    fragSize = (pBuffer->pDevice->netMTU - IPV4_HEADER_MIN_LEN - ETH_HEADER_LEN) & ~7U;
+    fragSize = (pBuffer->pDevice->netMTU >= (IPV4_HEADER_MIN_LEN + ETH_HEADER_LEN + 8U)) ?
+               (ssize_t)((pBuffer->pDevice->netMTU - IPV4_HEADER_MIN_LEN - ETH_HEADER_LEN) & ~7U) :
+               -1;
 
     /* Validate the packet size */
     if (totalPayload + IPV4_HEADER_MIN_LEN <= IPV4_MAX_PACKET_LEN &&
@@ -1504,6 +1550,12 @@ ssize_t IPV4TransmitFrameWithMAC(S_NetBuffer*   pBuffer,
             if (totalPayload < 0)
             {
               /* Set back the buffer to its original position */
+              if (pBuffer->pDevice->supportTxOffload == true)
+              {
+                pBuffer->checksumFlags &= ~NET_BUFFER_CHECKSUM_TX_IPV4;
+                pBuffer->l4HeaderOffset -= IPV4_HEADER_MIN_LEN;
+              }
+
               NetBufferPull(pBuffer, IPV4_HEADER_MIN_LEN);
               KERNEL_DEBUG(IPV4_DEBUG_ENABLED,
                           MODULE_NAME,
@@ -1538,7 +1590,8 @@ ssize_t IPV4TransmitFrameWithMAC(S_NetBuffer*   pBuffer,
                                                    pBuffer->pDevice->netMTU,
                                                    newPktId,
                                                    kIsLastOfBurst,
-                                                   kIsBlocking);
+                                                   kIsBlocking,
+                                                   kNextHopMAC);
         }
       }
       else
@@ -1546,7 +1599,7 @@ ssize_t IPV4TransmitFrameWithMAC(S_NetBuffer*   pBuffer,
         KERNEL_DEBUG(IPV4_DEBUG_ENABLED,
                      MODULE_NAME,
                      "Failed to determine next hop for IPv4 packet");
-        totalPayload = -EINVAL;
+        totalPayload = -ENETUNREACH;
       }
     }
     else
@@ -1564,7 +1617,7 @@ ssize_t IPV4TransmitFrameWithMAC(S_NetBuffer*   pBuffer,
   {
     KERNEL_DEBUG(IPV4_DEBUG_ENABLED,
                  MODULE_NAME,
-                 "Rejecting IPv4 transmit: null buffer");
+                 "Rejecting IPv4 transmit: null buffer or device");
     totalPayload = -EINVAL;
   }
 
@@ -1576,6 +1629,8 @@ bool IPV4IsBroadcastOrMulticast(const S_NetworkDevice* kpDevice,
 {
   uint32_t subnetBroadcast;
   bool     isBoardOrMulti;
+  uint32_t devIP;
+  uint32_t devMask;
 
   if (kIpv4 == IPV4_ADDR_BROADCAST || kIpv4 == IPV4_ADDR_ANY)
   {
@@ -1585,12 +1640,20 @@ bool IPV4IsBroadcastOrMulticast(const S_NetworkDevice* kpDevice,
   {
     isBoardOrMulti = true;
   }
-  else if (kpDevice != NULL &&
-           kpDevice->ipv4Netmask != IPV4_ADDR_ANY &&
-           kpDevice->ipv4Netmask != 0xFFFFFFFFU)
+  else if (kpDevice != NULL)
   {
-    subnetBroadcast = (kpDevice->ipv4Address & kpDevice->ipv4Netmask) |
-                      (~kpDevice->ipv4Netmask);
+    devIP   = kpDevice->ipv4Address;
+    devMask = kpDevice->ipv4Netmask;
+    if (devMask != IPV4_ADDR_ANY &&
+        devMask != 0xFFFFFFFFU &&
+        devMask != 0xFEFFFFFFU)
+    {
+      subnetBroadcast = (devIP & devMask) | (~devMask);
+    }
+    else
+    {
+      subnetBroadcast = 0U;
+    }
     if (kIpv4 == subnetBroadcast)
     {
       isBoardOrMulti = true;
@@ -1612,7 +1675,17 @@ bool IPV4GetNextHop(const S_NetworkDevice* pDevice,
                     const uint32_t         kDstIPv4Address,
                     uint32_t*              pNextHopIPv4Address)
 {
-  bool isNextHopFound;
+  bool     isNextHopFound;
+  uint32_t devIP;
+  uint32_t devMask;
+
+  if (pDevice == NULL || pNextHopIPv4Address == NULL)
+  {
+    return false;
+  }
+
+  devIP   = pDevice->ipv4Address;
+  devMask = pDevice->ipv4Netmask;
 
   if (kDstIPv4Address == IPV4_ADDR_BROADCAST)
   {
@@ -1622,6 +1695,14 @@ bool IPV4GetNextHop(const S_NetworkDevice* pDevice,
                  MODULE_NAME,
                  "IPv4 route: destination is broadcast");
   }
+  else if ((kDstIPv4Address & 0xF0U) == 0xE0U)
+  {
+    *pNextHopIPv4Address = kDstIPv4Address;
+    isNextHopFound = true;
+    KERNEL_DEBUG(IPV4_DEBUG_ENABLED,
+                 MODULE_NAME,
+                 "IPv4 route: destination is multicast");
+  }
   else if (kDstIPv4Address == IPV4_ADDR_ANY)
   {
     *pNextHopIPv4Address = IPV4_ADDR_ANY;
@@ -1630,10 +1711,12 @@ bool IPV4GetNextHop(const S_NetworkDevice* pDevice,
                  MODULE_NAME,
                  "IPv4 route: destination is unspecified");
   }
-  else if (pDevice->ipv4Address == IPV4_ADDR_ANY ||
-           pDevice->ipv4Netmask == IPV4_ADDR_ANY ||
-           (kDstIPv4Address & pDevice->ipv4Netmask) ==
-           ((pDevice->ipv4Address & pDevice->ipv4Netmask)))
+  else if (devIP == IPV4_ADDR_ANY)
+  {
+    isNextHopFound = false;
+  }
+  else if (devMask == IPV4_ADDR_ANY ||
+           (kDstIPv4Address & devMask) == (devIP & devMask))
   {
     *pNextHopIPv4Address = kDstIPv4Address;
     isNextHopFound = true;

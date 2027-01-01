@@ -136,7 +136,7 @@ typedef struct
   uint8_t  flags;
   /** @brief Padding for alignment. */
   uint8_t  pad[2];
-}  __attribute__((packed)) S_KVMVcpuTimeInfo;
+}  __attribute__((packed)) S_KVMVCPUTimeInfo;
 
 /*******************************************************************************
  * MACROS
@@ -402,9 +402,9 @@ static uint64_t _DetectFrequencyKVMClock(const uint32_t kHVBase,
   uint64_t           freqHz;
   uint64_t           q;
   uint64_t           r;
-  S_KVMVcpuTimeInfo* pTimeInfo;
+  S_KVMVCPUTimeInfo* pTimeInfo;
   uintptr_t          alignedAddr;
-  S_KVMVcpuTimeInfo* pAligned;
+  S_KVMVCPUTimeInfo* pAligned;
 
   if (kMaxHvLeaf < (kHVBase + 0x01U))
   {
@@ -426,11 +426,14 @@ static uint64_t _DetectFrequencyKVMClock(const uint32_t kHVBase,
   }
 
   /* Allocate 64-byte aligned structure for KVM pvclock handshake */
-  pTimeInfo = KMalloc(sizeof(S_KVMVcpuTimeInfo) + 64U, KMALLOC_NO_FREE_POOL);
+  pTimeInfo = KMalloc(sizeof(S_KVMVCPUTimeInfo) + 64U);
+  TSC_ASSERT(pTimeInfo != NULL,
+             "Failed to allocate memory for KVM pvclock handshake",
+             ERR_NO_MEMORY);
 
   alignedAddr = ((uintptr_t)pTimeInfo + 63U) & ~(uintptr_t)63U;
-  pAligned = (S_KVMVcpuTimeInfo*)alignedAddr;
-  memset(pAligned, 0, sizeof(S_KVMVcpuTimeInfo));
+  pAligned = (S_KVMVCPUTimeInfo*)alignedAddr;
+  memset(pAligned, 0, sizeof(S_KVMVCPUTimeInfo));
 
   /* Convert virtual address to physical address for KVM MSR */
   physAddr = (uint64_t)MemoryMgrGetPhysAddr((uintptr_t)pAligned, NULL, NULL);
@@ -484,6 +487,9 @@ static uint64_t _DetectFrequencyHypervisor(const uint32_t kECXLeaf1)
   uint32_t ebx;
   uint32_t ecx;
   uint32_t edx;
+  uint32_t vendorEbx;
+  uint32_t vendorEcx;
+  uint32_t vendorEdx;
   uint64_t freqHz;
 
   freqHz = 0ULL;
@@ -494,7 +500,7 @@ static uint64_t _DetectFrequencyHypervisor(const uint32_t kECXLeaf1)
          base <= CPUID_HYPERVISOR_MAX && freqHz == 0ULL;
          base += 0x100U)
     {
-      CPUID(base, 0U, &maxHvLeaf, &ebx, &ecx, &edx);
+      CPUID(base, 0U, &maxHvLeaf, &vendorEbx, &vendorEcx, &vendorEdx);
       if (maxHvLeaf < base || maxHvLeaf > (base + 0xFFU))
       {
         KERNEL_INFO("Hypervisor CPUID 0x%x: Invalid max leaf: 0x%x\n",
@@ -518,9 +524,9 @@ static uint64_t _DetectFrequencyHypervisor(const uint32_t kECXLeaf1)
 
       /* Try KVM paravirtual clocksource ("KVMKVMKVM\0\0\0") */
       if (freqHz == 0ULL &&
-          ebx == CPUID_KVM_VENDOR_EBX &&
-          ecx == CPUID_KVM_VENDOR_ECX &&
-          edx == CPUID_KVM_VENDOR_EDX)
+          vendorEbx == CPUID_KVM_VENDOR_EBX &&
+          vendorEcx == CPUID_KVM_VENDOR_ECX &&
+          vendorEdx == CPUID_KVM_VENDOR_EDX)
       {
         freqHz = _DetectFrequencyKVMClock(base, maxHvLeaf);
       }
@@ -751,7 +757,11 @@ static E_Return _Attach(void)
   uint32_t       ecx1;
   uint32_t       edx1;
 
-  pTimerDrv = KMalloc(sizeof(S_KernelTimer), KMALLOC_NO_FREE_POOL);
+  pTimerDrv = KMallocNoFree(sizeof(S_KernelTimer));
+  TSC_ASSERT(pTimerDrv != NULL,
+             "Failed to allocate memory for TSC driver.",
+             ERR_NO_MEMORY);
+
   memset(pTimerDrv, 0, sizeof(S_KernelTimer));
 
   pTimerDrv->pGetFrequency  = _GetFrequency;
@@ -795,6 +805,9 @@ static E_Return _Attach(void)
 
   retCode = TimeManagerAddTimer(pTimerDrv, LIFETIME_TIMER);
   TSC_ASSERT(retCode == NO_ERROR, "Failed to register TSC driver.", retCode);
+
+  /* Sync calibrated TSC frequency & BogoMIPS into CPUID info */
+  CPUIDUpdateFrequency(sController.frequency);
 
   KPrintfInfo("Detected TSC Frequency: %lluHz\n", sController.frequency);
 

@@ -283,7 +283,7 @@
 #define IDENTIFY_CHECKSUM_VALID 0xA5U
 
 /** @brief Maximum size of a PRDT entry. */
-#define PRDT_ENTRY_MAX_SIZE 0x1000U
+#define PRDT_ENTRY_MAX_SIZE 0x1000ULL
 /** @brief IOC flag for a PRDT entry. */
 #define PRDT_ENTRY_IOC (1U << 31)
 /** @brief Maximum number of AHCI ports. */
@@ -2060,6 +2060,8 @@ typedef struct S_AHCIPortController
   S_AHCICommand commandWaitingTable[COMMAND_TABLE_COUNT];
   /** @brief Issues command tables */
   uint32_t issuedCommandTable;
+  /** @brief Reserved command tables */
+  uint32_t reservedCommandTable;
   /** @brief Number of command slots supported by the HBA */
   uint8_t commandSlotCount;
   /** @brief Indicates the port is frozen and awaiting error recovery */
@@ -2841,6 +2843,7 @@ static void _RecoverAHCIPortError(S_AHCIPort* pPort)
   uint32_t serr;
   uint64_t timeout;
   uint32_t tfd;
+  uint32_t sctl;
 
   /* Clear PxCMD.ST to stop command list processing */
   cmd = _MMIORead32(&pPort->commandAndStatus);
@@ -2866,8 +2869,40 @@ static void _RecoverAHCIPortError(S_AHCIPort* pPort)
       _MMIORead32(&pPort->sataActive) != 0U ||
       _MMIORead32(&pPort->commandIssue) != 0U)
   {
-    _StopAHCIPortCommandEngine(pPort);
+    /* Stop FIS receive before issuing COMRESET */
+    cmd = _MMIORead32(&pPort->commandAndStatus);
+    cmd &= ~(AHCI_COMMAND_AND_STATUS_START |
+             AHCI_COMMAND_AND_STATUS_FIS_RECEIVE_ENABLE);
+    _MMIOWrite32(&pPort->commandAndStatus, cmd);
+
+    timeout = TimeGetUptime() + AHCI_PORT_STOP_TIMEOUT_NS;
+    while ((_MMIORead32(&pPort->commandAndStatus) &
+            (AHCI_COMMAND_AND_STATUS_CMD_LIST_RUNNING |
+             AHCI_COMMAND_AND_STATUS_FIS_RECEIVE_RUNNING)) != 0U &&
+           TimeGetUptime() <= timeout)
+    {
+      CPUPause();
+    }
+
+    /* Perform COMRESET to clear stuck TFD and RW1S PxSACT bits */
+    sctl = _MMIORead32(&pPort->sataControl);
+    _MMIOWrite32(&pPort->sataControl, (sctl & ~0xFU) | AHCI_SATA_CONTROL_DET_INIT);
+    timeout = TimeGetUptime() + AHCI_PORT_RESET_DELAY_NS;
+    while (TimeGetUptime() < timeout)
+    {
+      CPUPause();
+    }
+    _MMIOWrite32(&pPort->sataControl, (sctl & ~0xFU) | AHCI_SATA_CONTROL_DET_NONE);
+
+    timeout = TimeGetUptime() + AHCI_PORT_RESET_TIMEOUT_NS;
+    while ((_MMIORead32(&pPort->sataStatus) & AHCI_SATA_STATUS_DET_MASK) !=
+           (AHCI_SATA_STATUS_DET_PRESENT << AHCI_SATA_STATUS_DET_SHIFT) &&
+           TimeGetUptime() <= timeout)
+    {
+      CPUPause();
+    }
   }
+
   /* Clear all bits in PxSERR */
   serr = _MMIORead32(&pPort->sataError);
   _MMIOWrite32(&pPort->sataError, serr);
@@ -2902,6 +2937,7 @@ static void _RecoverSATAPortFromSubmission(S_AHCIPortController* pPortCtrl)
 
   pPortCtrl->isRecovering      = false;
   pPortCtrl->isNonQueuedActive = false;
+  pPortCtrl->reservedCommandTable = 0U;
 
   SpinlockAcquireISR(&pPortCtrl->retryQueueLock);
   pQueueNode = KQueuePop(pPortCtrl->pRetryWaitingList);
@@ -2953,7 +2989,15 @@ static E_Return _AllocateAHCIPortResources(S_AHCIController* pDrvCtrl,
          0,
          sizeof(pPortCtrl->commandWaitingTable));
   pPortCtrl->issuedCommandTable = 0U;
+  pPortCtrl->reservedCommandTable = 0U;
   pPortCtrl->pRetryWaitingList = KQueueCreate(NULL);
+  if (pPortCtrl->pRetryWaitingList == NULL)
+  {
+    err = KernelMutexDestroy(&pPortCtrl->operationLock);
+    AHCI_ASSERT(err == NO_ERROR, "Failed to destroy operation lock", err);
+
+    return ERR_NO_MEMORY;
+  }
 
   /* Allocate the port's scratchpad memory */
   scrachpadPhysAddr = MemoryAllocFrames(1);
@@ -3290,7 +3334,8 @@ static void _IdentifyAHCIPorts(S_AHCIController* pDrvCtrl)
     }
 
     if (pPortCtrl->type == AHCI_PORT_TYPE_PM   ||
-        pPortCtrl->type == AHCI_PORT_TYPE_SEMB)
+        pPortCtrl->type == AHCI_PORT_TYPE_SEMB ||
+        pPortCtrl->type == AHCI_PORT_TYPE_UNKNOWN)
     {
       KERNEL_DEBUG(AHCI_DRIVER_DEBUG_ENABLED,
                     MODULE_NAME,
@@ -3925,8 +3970,11 @@ static E_Return _Attach(S_PCIDevice* pDevice)
   E_Return              internalError;
   uintptr_t             barAddr;
   size_t                barSize;
+  uintptr_t             alignedBarAddr;
+  uintptr_t             barOffset;
+  void*                 pMappedBar;
   S_GenericHostControl* pHostControl;
-  S_AHCIController*      pDrvCtrl;
+  S_AHCIController*     pDrvCtrl;
 
   /* Get the BAR for the AHCI controller */
   barAddr = PCIGetBARAddress(pDevice->pFunction, 5);
@@ -3939,7 +3987,10 @@ static E_Return _Attach(S_PCIDevice* pDevice)
   }
 
   /* Map the memory region */
-  pHostControl = MemoryKernelMap((void*)barAddr,
+  alignedBarAddr = barAddr & ~PAGE_SIZE_MASK;
+  barOffset      = barAddr & PAGE_SIZE_MASK;
+  barSize        = ALIGN_UP(barSize + barOffset, KERNEL_PAGE_SIZE);
+  pMappedBar     = MemoryKernelMap((void*)alignedBarAddr,
                                  barSize,
                                  MEMMGR_MAP_HARDWARE |
                                  MEMMGR_MAP_RW       |
@@ -3947,12 +3998,14 @@ static E_Return _Attach(S_PCIDevice* pDevice)
                                  &err);
 
   if (err != NO_ERROR)
-    {
+  {
     KERNEL_ERROR("Failed to map AHCI controller memory. Error: %d", err);
     return err;
   }
 
-    err = _InitAHCIController(pHostControl);
+  pHostControl = (S_GenericHostControl*)((uintptr_t)pMappedBar + barOffset);
+
+  err = _InitAHCIController(pHostControl);
   KERNEL_DEBUG(AHCI_DRIVER_DEBUG_ENABLED,
                 MODULE_NAME,
                 "AHCI controller initialized | Status: %x",
@@ -3960,42 +4013,49 @@ static E_Return _Attach(S_PCIDevice* pDevice)
 
   if (err == NO_ERROR)
   {
-    pDrvCtrl = (S_AHCIController*)KMalloc(sizeof(S_AHCIController),
-                                          KMALLOC_FREE_POOL);
-    memset(pDrvCtrl, 0, sizeof(S_AHCIController));
-
-    /* Initialize the driver control structure */
-    SPINLOCK_INIT(pDrvCtrl->lock);
-    pDrvCtrl->pBARBaseAddr = pHostControl;
-    pDrvCtrl->isNCQSupported =
-      ((_MMIORead32(&pHostControl->capabilities) & AHCI_CAPABILITIES_SNCQ) != 0U);
-    pDrvCtrl->pDevice = pDevice;
-    pDevice->pDriver->pDriverData = pDrvCtrl;
-
-    err = _InitAHCIInterrupts(pDrvCtrl, pHostControl);
-    KERNEL_DEBUG(AHCI_DRIVER_DEBUG_ENABLED,
-                  MODULE_NAME,
-                  "AHCI controller interrupts initialized | Status: %x",
-                  err);
-    if (err == NO_ERROR)
+    pDrvCtrl = (S_AHCIController*)KMalloc(sizeof(S_AHCIController));
+    if (pDrvCtrl != NULL)
     {
-      /* Initialize the ports */
-      _InitAHCIPorts(pDrvCtrl);
-      /* Identify the AHCI ports */
-      _IdentifyAHCIPorts(pDrvCtrl);
+      memset(pDrvCtrl, 0, sizeof(S_AHCIController));
 
-      pDrvCtrl->pNext = spDrvCtrl;
-      spDrvCtrl = pDrvCtrl;
+      /* Initialize the driver control structure */
+      SPINLOCK_INIT(pDrvCtrl->lock);
+      pDrvCtrl->pBARBaseAddr = pHostControl;
+      pDrvCtrl->isNCQSupported =
+        ((_MMIORead32(&pHostControl->capabilities) & AHCI_CAPABILITIES_SNCQ) != 0U);
+      pDrvCtrl->pDevice = pDevice;
+      pDevice->pDriver->pDriverData = pDrvCtrl;
+
+      err = _InitAHCIInterrupts(pDrvCtrl, pHostControl);
+      KERNEL_DEBUG(AHCI_DRIVER_DEBUG_ENABLED,
+                    MODULE_NAME,
+                    "AHCI controller interrupts initialized | Status: %x",
+                    err);
+      if (err == NO_ERROR)
+      {
+        /* Initialize the ports */
+        _InitAHCIPorts(pDrvCtrl);
+        /* Identify the AHCI ports */
+        _IdentifyAHCIPorts(pDrvCtrl);
+
+        pDrvCtrl->pNext = spDrvCtrl;
+        spDrvCtrl = pDrvCtrl;
+      }
+      else
+      {
+        KFree(pDrvCtrl);
+      }
     }
     else
     {
-      KFree(pDrvCtrl);
+      KERNEL_ERROR("Failed to allocate memory for AHCI controller.");
+      err = ERR_NO_MEMORY;
     }
   }
 
   if (err != NO_ERROR)
   {
-    internalError = MemoryKernelUnmap(pHostControl, barSize);
+    internalError = MemoryKernelUnmap(pMappedBar, barSize);
     AHCI_ASSERT(internalError == NO_ERROR,
                 "Failed to unmap AHCI BAR.",
                 internalError);
@@ -4291,7 +4351,7 @@ static E_AHCIOpResult _ReadSATAPort(S_AHCIPortController*     pPortCtrl,
   cmdValue = _MMIORead32(&pPort->taskFileData);
 
   if (pPortCtrl->isRecovering == false &&
-      pPortCtrl->issuedCommandTable == 0U &&
+      (pPortCtrl->issuedCommandTable | pPortCtrl->reservedCommandTable) == 0U &&
       (cmdValue & TFD_STATUS_ERROR) != 0U)
   {
     SpinlockReleaseISR(&pPortCtrl->lock);
@@ -4310,16 +4370,15 @@ static E_AHCIOpResult _ReadSATAPort(S_AHCIPortController*     pPortCtrl,
     /* Find a free slot in the command list */;
     actSlots = _MMIORead32(&pPort->sataActive);
     cmdIssue = _MMIORead32(&pPort->commandIssue);
-    actSlots |= cmdIssue;
+    actSlots |= cmdIssue | pPortCtrl->issuedCommandTable | pPortCtrl->reservedCommandTable;
     if (useNCQ == true)
     {
       /* Always use queued FPDMA across all available slots when NCQ is supported */
       for (slotPort = 0; slotPort < pPortCtrl->commandSlotCount; ++slotPort)
       {
-        if ((actSlots & (1U << slotPort)) == 0U &&
-            (pPortCtrl->issuedCommandTable & (1U << slotPort)) == 0U)
+        if ((actSlots & (1U << slotPort)) == 0U)
         {
-          pPortCtrl->issuedCommandTable |= (1U << slotPort);
+          pPortCtrl->reservedCommandTable |= (1U << slotPort);
           pPortCtrl->commandWaitingTable[slotPort].pResult = pAsyncResult;
           pPortCtrl->commandWaitingTable[slotPort].pThread = GetCurrentThread();
           pPortCtrl->commandWaitingTable[slotPort].type    = AHCI_CMD_READ;
@@ -4327,12 +4386,11 @@ static E_AHCIOpResult _ReadSATAPort(S_AHCIPortController*     pPortCtrl,
         }
       }
     }
-    else if (actSlots == 0U && pPortCtrl->issuedCommandTable == 0U &&
-             pPortCtrl->commandSlotCount > 0U)
+    else if (actSlots == 0U && pPortCtrl->commandSlotCount > 0U)
     {
       /* Fallback to single-slot non-queued DMA when NCQ is unavailable */
       slotPort = 0U;
-      pPortCtrl->issuedCommandTable |= (1U << slotPort);
+      pPortCtrl->reservedCommandTable |= (1U << slotPort);
       pPortCtrl->commandWaitingTable[slotPort].pResult = pAsyncResult;
       pPortCtrl->commandWaitingTable[slotPort].pThread = GetCurrentThread();
       pPortCtrl->commandWaitingTable[slotPort].type    = AHCI_CMD_READ;
@@ -4430,6 +4488,10 @@ static E_AHCIOpResult _ReadSATAPort(S_AHCIPortController*     pPortCtrl,
     KERNEL_ENTER_CRITICAL_LOCAL(intState);
     SpinlockAcquireISR(&pPortCtrl->lock);
 
+    /* Acquire the command slot */
+    pPortCtrl->reservedCommandTable &= ~(1U << slotPort);
+    pPortCtrl->issuedCommandTable   |= (1U << slotPort);
+
     if (useNCQ == true)
     {
       _MMIOWrite32(&pPort->sataActive, 1U << slotPort);
@@ -4483,7 +4545,7 @@ static E_AHCIOpResult _WriteSATAPort(S_AHCIPortController*     pPortCtrl,
   cmdValue = _MMIORead32(&pPort->taskFileData);
 
   if (pPortCtrl->isRecovering == false &&
-      pPortCtrl->issuedCommandTable == 0U &&
+      (pPortCtrl->issuedCommandTable | pPortCtrl->reservedCommandTable) == 0U &&
       (cmdValue & TFD_STATUS_ERROR) != 0U)
   {
     SpinlockReleaseISR(&pPortCtrl->lock);
@@ -4502,16 +4564,15 @@ static E_AHCIOpResult _WriteSATAPort(S_AHCIPortController*     pPortCtrl,
     /* Find a free slot in the command list */;
     actSlots = _MMIORead32(&pPort->sataActive);
     cmdIssue = _MMIORead32(&pPort->commandIssue);
-    actSlots |= cmdIssue;
+    actSlots |= cmdIssue | pPortCtrl->issuedCommandTable | pPortCtrl->reservedCommandTable;
     if (useNCQ == true)
     {
       /* Always use queued FPDMA across all available slots when NCQ is supported */
       for (slotPort = 0; slotPort < pPortCtrl->commandSlotCount; ++slotPort)
       {
-        if ((actSlots & (1U << slotPort)) == 0U &&
-            (pPortCtrl->issuedCommandTable & (1U << slotPort)) == 0U)
+        if ((actSlots & (1U << slotPort)) == 0U)
         {
-          pPortCtrl->issuedCommandTable |= (1U << slotPort);
+          pPortCtrl->reservedCommandTable |= (1U << slotPort);
           pPortCtrl->commandWaitingTable[slotPort].pResult = pAsyncResult;
           pPortCtrl->commandWaitingTable[slotPort].pThread = GetCurrentThread();
           pPortCtrl->commandWaitingTable[slotPort].type    = AHCI_CMD_WRITE;
@@ -4519,12 +4580,11 @@ static E_AHCIOpResult _WriteSATAPort(S_AHCIPortController*     pPortCtrl,
         }
       }
     }
-    else if (actSlots == 0U && pPortCtrl->issuedCommandTable == 0U &&
-             pPortCtrl->commandSlotCount > 0U)
+    else if (actSlots == 0U && pPortCtrl->commandSlotCount > 0U)
     {
       /* Fallback to single-slot non-queued DMA when NCQ is unavailable */
       slotPort = 0U;
-      pPortCtrl->issuedCommandTable |= (1U << slotPort);
+      pPortCtrl->reservedCommandTable |= (1U << slotPort);
       pPortCtrl->commandWaitingTable[slotPort].pResult = pAsyncResult;
       pPortCtrl->commandWaitingTable[slotPort].pThread = GetCurrentThread();
       pPortCtrl->commandWaitingTable[slotPort].type    = AHCI_CMD_WRITE;
@@ -4623,6 +4683,10 @@ static E_AHCIOpResult _WriteSATAPort(S_AHCIPortController*     pPortCtrl,
     KERNEL_ENTER_CRITICAL_LOCAL(intState);
     SpinlockAcquireISR(&pPortCtrl->lock);
 
+    /* Acquire the command slot */
+    pPortCtrl->reservedCommandTable &= ~(1U << slotPort);
+    pPortCtrl->issuedCommandTable   |= (1U << slotPort);
+
     if (useNCQ == true)
     {
       _MMIOWrite32(&pPort->sataActive, 1U << slotPort);
@@ -4665,7 +4729,7 @@ static E_AHCIOpResult _FlushSATAPort(S_AHCIPortController*     pPortCtrl,
   cmdValue = _MMIORead32(&pPort->taskFileData);
 
   if (pPortCtrl->isRecovering == false &&
-      pPortCtrl->issuedCommandTable == 0U &&
+      (pPortCtrl->issuedCommandTable | pPortCtrl->reservedCommandTable) == 0U &&
       (cmdValue & TFD_STATUS_ERROR) != 0U)
   {
     SpinlockReleaseISR(&pPortCtrl->lock);
@@ -4681,15 +4745,14 @@ static E_AHCIOpResult _FlushSATAPort(S_AHCIPortController*     pPortCtrl,
     /* Find a free slot in the command list */
     actSlots = _MMIORead32(&pPort->sataActive);
     cmdIssue = _MMIORead32(&pPort->commandIssue);
-    actSlots |= cmdIssue;
+    actSlots |= cmdIssue | pPortCtrl->issuedCommandTable | pPortCtrl->reservedCommandTable;
 
     /* Non-queued FLUSH CACHE EXT requires all NCQ and DMA slots to be idle */
-    if (actSlots == 0U && pPortCtrl->issuedCommandTable == 0U &&
-        pPortCtrl->commandSlotCount > 0U)
+    if (actSlots == 0U && pPortCtrl->commandSlotCount > 0U)
     {
       slotPort = 0U;
       pPortCtrl->isNonQueuedActive = true;
-      pPortCtrl->issuedCommandTable |= (1U << slotPort);
+      pPortCtrl->reservedCommandTable |= (1U << slotPort);
       pPortCtrl->commandWaitingTable[slotPort].pResult = pAsyncResult;
       pPortCtrl->commandWaitingTable[slotPort].pThread = GetCurrentThread();
       pPortCtrl->commandWaitingTable[slotPort].type    = AHCI_CMD_FLUSH;
@@ -4742,6 +4805,10 @@ static E_AHCIOpResult _FlushSATAPort(S_AHCIPortController*     pPortCtrl,
 
     KERNEL_ENTER_CRITICAL_LOCAL(intState);
     SpinlockAcquireISR(&pPortCtrl->lock);
+
+    /* Acquire the command slot */
+    pPortCtrl->reservedCommandTable &= ~(1U << slotPort);
+    pPortCtrl->issuedCommandTable   |= (1U << slotPort);
 
     /* Issue the command */
     _MMIOWrite32(&pPort->commandIssue, 1U << slotPort);
@@ -4907,9 +4974,10 @@ static ssize_t _AHCIPerformOperation(S_AHCIPortController*  pPortCtrl,
 
       if (pPortCtrl->isRecovering == true ||
           pPortCtrl->isNonQueuedActive == true ||
-          pPortCtrl->issuedCommandTable == fullMask ||
+          (pPortCtrl->issuedCommandTable | pPortCtrl->reservedCommandTable) == fullMask ||
+          (kOperation == AHCI_OP_FLUSH && (pPortCtrl->issuedCommandTable | pPortCtrl->reservedCommandTable) != 0U) ||
           (pPortCtrl->devInfo.satadInfo.isNCQSupported == false &&
-           pPortCtrl->issuedCommandTable != 0U))
+           (pPortCtrl->issuedCommandTable | pPortCtrl->reservedCommandTable) != 0U))
       {
         /* Set the current thread to waiting */
         _WaitForAHCIRetry(pPortCtrl, pCurThread);
@@ -5046,12 +5114,12 @@ static bool _CheckAndPopulateParameters(void*          pDriverData,
     for (i = 0; i < prdtCount; ++i)
     {
       vAddr = (i == 0U) ? (uintptr_t)kpBuffer
-                        : (((uintptr_t)kpBuffer & ~(PRDT_ENTRY_MAX_SIZE - 1U)) +
+                        : (((uintptr_t)kpBuffer & ~(PRDT_ENTRY_MAX_SIZE - 1ULL)) +
                           i * PRDT_ENTRY_MAX_SIZE);
       pBuffers[i] = MemoryMgrGetPhysAddr(vAddr,
                                          pCurrentProcess,
                                          NULL);
-      if (pBuffers[i] == 0)
+      if (pBuffers[i] == MEMMGR_PHYS_ADDR_ERROR || pBuffers[i] == 0)
       {
         isValid = false;
         break;

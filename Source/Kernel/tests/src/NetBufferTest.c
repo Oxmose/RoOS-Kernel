@@ -1,4 +1,5 @@
-#ifdef _TESTING_FRAMEWORK_ENABLED
+#include <TestList.h>
+#if defined(_TESTING_FRAMEWORK_ENABLED) && TEST_NETBUFFER_ENABLED
 
 #include <CPU.h>
 #include <CPUSet.h>
@@ -185,6 +186,19 @@ static void* _NetBufferTestRoutine(void* pArg)
                          NetChecksum(checksumData, 0) == 0xFFFF,
                          0xFFFF,
                          NetChecksum(checksumData, 0),
+                         TEST_NETBUFFER_ENABLED);
+  TEST_POINT_ASSERT_UINT(TEST_NETBUFFER_PSEUDO_CHECKSUM_ID,
+                         NetPseudoHeaderChecksum(0,
+                                                 0,
+                                                 17,
+                                                 sizeof(checksumData),
+                                                 checksumData) == 0xE60D,
+                         0xE60D,
+                         NetPseudoHeaderChecksum(0,
+                                                 0,
+                                                 17,
+                                                 sizeof(checksumData),
+                                                 checksumData),
                          TEST_NETBUFFER_ENABLED);
 
   error = NetworkTestInitDevice(&device, &link) ? NO_ERROR :

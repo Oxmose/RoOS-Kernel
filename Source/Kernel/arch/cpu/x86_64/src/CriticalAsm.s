@@ -44,16 +44,19 @@
 ;-------------------------------------------------------------------------------
 ; EXPORTED FUNCTIONS
 ;-------------------------------------------------------------------------------
-global SpinLock
-global SpinUnlock
+global SpinlockAcquireISR
+global SpinlockReleaseISR
 global AtomicIncrement32
 global AtomicDecrement32
 global AtomicOr32
+global AtomicAnd32
 global AtomicExchange32
+global AtomicCompareExchange32
 global AtomicLoad32
 global CPUMemoryFenceRelease
 global CPUMemoryFenceAcquire
 global CPUGetFirstBitToOne
+global CPUGetLastBitToOne
 
 ;-------------------------------------------------------------------------------
 ; EXPORTED DATA
@@ -71,7 +74,7 @@ align 4
 ;
 ; Param:
 ;     Input: rdi: Address of the lock
-SpinLock:
+SpinlockAcquireISR:
   cmp     dword [rdi], 0
   jne     __pauseSpinlockPause
 
@@ -91,13 +94,13 @@ __spinlockAcquired:
   ret
 
 ;-------------------------------------------------------------------------------
-; Unlock Spinlock
+; Unlock spinlock
 ;
 ; Param:
 ;     Input: rdi: Address of the lock
-
-SpinUnlock:
-  mov  dword [rdi], 0
+SpinlockReleaseISR:
+  xor  eax, eax
+  xchg dword [rdi], eax
   ret
 
 ;-------------------------------------------------------------------------------
@@ -105,6 +108,8 @@ SpinUnlock:
 ;
 ; Param:
 ;     Input: rdi: T_U32Atomic value to increment
+;  Return:
+;     Output: rax: previous value
 AtomicIncrement32:
   mov  eax, 1
   lock xadd dword [rdi], eax
@@ -115,11 +120,12 @@ AtomicIncrement32:
 ;
 ; Param:
 ;     Input: rdi: T_U32Atomic value to decrement
+;  Return:
+;     Output: rax: previous value
 AtomicDecrement32:
   mov  eax, -1
   lock xadd dword [rdi], eax
   ret
-
 
 ;-------------------------------------------------------------------------------
 ; 32 Bits atomic or
@@ -136,6 +142,37 @@ AtomicOr32:
   or   edx, esi
   lock cmpxchg [rdi], edx
   jnz  .retry
+  ret
+
+;-------------------------------------------------------------------------------
+; 32 Bits atomic and
+;
+; Param:
+;     Input: rdi: T_U32Atomic value to and
+;     Input: rsi: value to AND with
+; Return:
+;     Output: rax: previous value
+AtomicAnd32:
+  mov  eax, [rdi]
+.retry:
+  mov  edx, eax
+  and  edx, esi
+  lock cmpxchg [rdi], edx
+  jnz  .retry
+  ret
+
+;-------------------------------------------------------------------------------
+; 32 Bits atomic compare and exchange
+;
+; Param:
+;     Input: rdi: T_U32Atomic pointer
+;     Input: rsi: expected value
+;     Input: rdx: desired new value
+; Return:
+;     Output: rax: previous value (equals expected if exchange succeeded)
+AtomicCompareExchange32:
+  mov  eax, esi
+  lock cmpxchg [rdi], edx
   ret
 
 ;-------------------------------------------------------------------------------
@@ -189,7 +226,23 @@ CPUMemoryFenceRelease:
 ;     rax: Index of the first bit set to one (0-based).
 ;          If input is zero, returns 64.
 CPUGetFirstBitToOne:
+  xor  eax, eax
   bsf  rax, rdi
+  mov  edx, 64
+  cmovz eax, edx
+  ret
+
+;-------------------------------------------------------------------------------
+; CPU Get last bit to one
+;
+; Param:
+;     rdi: Input value to scan for the last bit set to one
+; Return:
+;     rax: Index of the last bit set to one (0-based).
+;          If input is zero, returns 64.
+CPUGetLastBitToOne:
+  xor  eax, eax
+  bsr  rax, rdi
   mov  edx, 64
   cmovz eax, edx
   ret

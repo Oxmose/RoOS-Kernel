@@ -55,12 +55,11 @@
 #define MODULE_NAME "SCHEDULER"
 
 /** @brief Main process name */
-#define MAIN_PROCESS_NAME "ROOS_KERNEL\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0"
+#define MAIN_PROCESS_NAME "kernel\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0"
 /** @brief Init process name */
 #define INIT_PROCESS_NAME "init\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0"
 /** @brief Idle threads name */
-#define IDLE_THREAD_NAME "ROOS_IDLE\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0"
-
+#define IDLE_THREAD_NAME "kidle\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0"
 /** @brief Scheduler requests queue size in number of elements */
 #define SCHEDULER_REQUEST_QUEUE_SIZE 255
 
@@ -350,30 +349,6 @@ static void _RequestThreadStateUpdate(S_ScheduleContext*  pContext,
  * @param[in] pContext The context for which to update statistics.
  */
 static void _UpdateContextStatistics(S_ScheduleContext* pContext);
-
-/**
- * @brief Allocates memory for the threads table.
- *
- * @details Allocates memory for the threads table. This function will allocate
- * memory for the threads table used to store the pointers to the existing
- * threads. The memory is allocated from the kernel heap.
- *
- * @param[in] kSize The size of the memory to allocate.
- *
- * @return The pointer to the allocated memory is returned.
- */
-static void* _AllocThreadTable(const size_t kSize);
-
-/**
- * @brief Frees memory for the threads table.
- *
- * @details Frees memory for the threads table. This function will free memory
- * for the threads table used to store the pointers to the existing threads.
- *
- * @param[in] pMem The pointer to the memory to free.
- */
-static void _FreeThreadTable(void* pMem);
-
 /*******************************************************************************
  * GLOBAL VARIABLES
  ******************************************************************************/
@@ -398,6 +373,8 @@ static S_KernelProcess* spMainProcess;
 static T_U32Atomic sCurrentThreadsCount;
 /** @brief Stores the pointers to the existing threads. */
 static S_UHashtable* spThreadsTable;
+/** @brief Stores the lock for the threads table. */
+static T_Spinlock sThreadsTableLock = SPINLOCK_INIT_VALUE;
 
 /*******************************************************************************
  * FUNCTIONS
@@ -495,7 +472,12 @@ static void _CreateMainProcess(void)
 {
   E_Return retCode;
 
-  spMainProcess = KMalloc(sizeof(S_KernelProcess), KMALLOC_NO_FREE_POOL);
+  spMainProcess = KMallocNoFree(sizeof(S_KernelProcess));
+  SCHED_ASSERT(spMainProcess != NULL,
+               "Failed to allocate main process.",
+               ERR_NO_MEMORY,
+               false);
+
   memset(spMainProcess, 0, sizeof(S_KernelProcess));
 
   /* Initialize the heap */
@@ -548,6 +530,7 @@ static void _CreateIdleThread(S_ScheduleContext* pContext,
   S_KernelThread*    pIdle;
   S_KernelQueueNode* pNode;
   E_Return           retCode;
+  uint32_t           intState;
 
   /* Create the thread */
   pIdle = KMallocUser(sizeof(S_KernelThread), pMainProcess->pHeap);
@@ -555,7 +538,8 @@ static void _CreateIdleThread(S_ScheduleContext* pContext,
                "Failed to allocate IDLE thread.",
                ERR_NO_MEMORY,
                false);
-  pIdle->pThreadNode        = KQueueCreateNode(pIdle, pMainProcess->pHeap);
+  memset(pIdle, 0, sizeof(S_KernelThread));
+  pIdle->pThreadNode = KQueueCreateNode(pIdle, pMainProcess->pHeap);
   SCHED_ASSERT(pIdle->pThreadNode != NULL,
                "Failed to create IDLE thread node.",
                ERR_NO_MEMORY,
@@ -629,13 +613,17 @@ static void _CreateIdleThread(S_ScheduleContext* pContext,
                retCode,
                false);
 
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  SpinlockAcquireISR(&sThreadsTableLock);
   retCode = UHashtableSet(spThreadsTable, pIdle->tid, pIdle);
   SCHED_ASSERT(retCode == NO_ERROR,
                "Failed to add IDLE thread to threads table.",
                retCode,
                false);
+  SpinlockReleaseISR(&sThreadsTableLock);
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
 
-  SignalInitinitalize(pIdle, NULL);
+  SignalInitialize(pIdle, NULL);
 }
 
 static S_KernelThread* _ElectNextThread(S_ScheduleContext* pContext)
@@ -643,8 +631,8 @@ static S_KernelThread* _ElectNextThread(S_ScheduleContext* pContext)
   uint64_t           currentTime;
   uint32_t           i;
   S_KernelThread*    pNextThread;
+  S_KernelThread*    pWakeupThread;
   S_KernelQueueNode* pNode;
-  S_KernelQueueNode* pWakeupNode;
 
   /* Update sleeping threads */
   currentTime = TimeGetUptime();
@@ -657,16 +645,28 @@ static S_KernelThread* _ElectNextThread(S_ScheduleContext* pContext)
       break;
     }
 
+    pWakeupThread = (S_KernelThread*)pNode->pData;
+
     /* Save the next node */
     pNode = pNode->pPrev;
 
     /* Wakeup the thread */
-    pWakeupNode = KQueuePop(pContext->pSleepingList);
-    _SetThreadToReady(pContext, pWakeupNode->pData);
+    SpinlockAcquireISR(&pWakeupThread->lock);
+    if (pWakeupThread->pThreadNode->pQueuePtr == pContext->pSleepingList &&
+        pWakeupThread->currentState == THREAD_STATE_SLEEPING)
+    {
+      KQueueRemove(pContext->pSleepingList, pWakeupThread->pThreadNode);
+      _SetThreadToReady(pContext, pWakeupThread);
+    }
+    SpinlockReleaseISR(&pWakeupThread->lock);
   }
 
   /* Get the next thread */
   pNode = KQueuePop(pContext->pReadyList[pContext->highestPriority]);
+  SCHED_ASSERT(pNode != NULL,
+               "Ready queue empty during thread election.",
+               ERR_INVALID_VALUE,
+               false);
   pNextThread = (S_KernelThread*)pNode->pData;
 
   /* Update the priority */
@@ -708,7 +708,7 @@ static S_ScheduleContext* _SelectNextContext(S_KernelThread* pThread)
   highestScore = 0;
   cpuCount     = CPUGetCount();
 
-  /* Search for the core that has the lowest score */
+  /* Search for the core that has the best score */
   cpuId = 0;
   for (i = 0; i < cpuCount; ++i)
   {
@@ -718,6 +718,14 @@ static S_ScheduleContext* _SelectNextContext(S_KernelThread* pThread)
       cpuId = i;
       highestScore = ppSchedulerContext[i]->stats.score;
     }
+  }
+
+  /* Preserve cache affinity on ties when current CPU is allowed */
+  if (pThread->mappedCPU < cpuCount &&
+      CPU_MASK_GET(pThread->affinity, pThread->mappedCPU) != 0 &&
+      ppSchedulerContext[pThread->mappedCPU]->stats.score == highestScore)
+  {
+    cpuId = pThread->mappedCPU;
   }
 
   return ppSchedulerContext[cpuId];
@@ -740,7 +748,10 @@ static void _SetThreadToReady(S_ScheduleContext* pContext,
 
       /* Set to ready and add to the ready list */
       pThread->mappedCPU = cpuId;
-      KQueuePush(pThread->pThreadNode, pContext->pReadyList[pThread->priority]);
+      if (pThread->pThreadNode->pQueuePtr == NULL)
+      {
+        KQueuePush(pThread->pThreadNode, pContext->pReadyList[pThread->priority]);
+      }
 
       /* Update the priority */
       if (pContext->highestPriority > pThread->priority)
@@ -750,7 +761,6 @@ static void _SetThreadToReady(S_ScheduleContext* pContext,
     }
     else
     {
-      pThread->mappedCPU = cpuId;
       /* Send the request to the desired CPU */
       _RequestThreadStateUpdate(pContext, pThread, THREAD_STATE_READY);
     }
@@ -844,15 +854,17 @@ static void _CleanThread(S_KernelThread* pThread)
   }
   KQueueDestroyNode(&pNode);
   SpinlockReleaseISR(&pThread->pProcess->lock);
-  KERNEL_EXIT_CRITICAL_LOCAL(intState);
 
+  SpinlockAcquireISR(&sThreadsTableLock);
   error = UHashtableRemove(spThreadsTable, pThread->tid, NULL);
   SCHED_ASSERT(error == NO_ERROR,
                "Failed to remove thread from threads table.",
                error,
                false);
+  SpinlockReleaseISR(&sThreadsTableLock);
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
 
-  KFreeUser(pThread, NULL);
+  KFreeUser(pThread, pThread->pProcess->pHeap);
 }
 
 static void _RequestThreadStateUpdate(S_ScheduleContext*  pContext,
@@ -884,6 +896,12 @@ static void _RequestThreadSignaled(S_KernelThread* pThread)
   uint32_t           cpuId;
   S_SchedulerRequest request;
   S_ScheduleContext* pContext;
+  S_IPIParameters    ipiParams;
+
+  if (pThread->mappedCPU >= CPUGetCount())
+  {
+    return;
+  }
 
   cpuId = CPUGetId();
   pContext = ppSchedulerContext[pThread->mappedCPU];
@@ -894,6 +912,11 @@ static void _RequestThreadSignaled(S_KernelThread* pThread)
 
   /* Send the request */
   FQueuePush(pContext->ppRequestQueues[cpuId], &request);
+
+  /* Request IPI */
+  ipiParams.function = IPI_FUNC_SCHEDULE;
+  ipiParams.pData    = NULL;
+  CPUSendIPI(CPU_IPI_SEND_TO(pThread->mappedCPU), &ipiParams);
 }
 
 static void _HandleSchedulerRequests(S_ScheduleContext* pContext)
@@ -910,7 +933,7 @@ static void _HandleSchedulerRequests(S_ScheduleContext* pContext)
   for (i = 0; i < cpuCount; ++i)
   {
     available = FQueuePop(pContext->ppRequestQueues[i], &request);
-    if (available == true)
+    while (available == true)
     {
       switch (request.type)
       {
@@ -934,6 +957,7 @@ static void _HandleSchedulerRequests(S_ScheduleContext* pContext)
                 false,
                 false);
       }
+      available = FQueuePop(pContext->ppRequestQueues[i], &request);
     }
   }
 }
@@ -945,10 +969,14 @@ static void _DispatchThreadStateUpdateRequest(S_ScheduleContext*  pContext,
   switch (kState)
   {
     case THREAD_STATE_READY:
+      SpinlockAcquireISR(&pThread->lock);
       _SetThreadToReady(pContext, pThread);
+      SpinlockReleaseISR(&pThread->lock);
       break;
     case THREAD_STATE_SLEEPING:
+      SpinlockAcquireISR(&pThread->lock);
       _SetThreadToSleeping(pContext, pThread);
+      SpinlockReleaseISR(&pThread->lock);
       break;
     default:
       PANIC(ERR_INVALID_VALUE,
@@ -1016,16 +1044,6 @@ static void _UpdateContextStatistics(S_ScheduleContext* pContext)
   pContext->stats.timesIdx = (timeIdx + 1) % CPU_LOAD_TICK_WINDOW;
 }
 
-static void* _AllocThreadTable(const size_t kSize)
-{
-  return KMalloc(kSize, KMALLOC_FREE_POOL);
-}
-
-static void _FreeThreadTable(void* pMem)
-{
-  KFree(pMem);
-}
-
 void SchedulerInit(void)
 {
   uint32_t              i;
@@ -1044,8 +1062,8 @@ void SchedulerInit(void)
   sCurrentThreadsCount = 0;
 
   /* Create the threads table */
-  allocator.pMalloc = _AllocThreadTable;
-  allocator.pFree = _FreeThreadTable;
+  allocator.pMalloc = KMalloc;
+  allocator.pFree = KFree;
   spThreadsTable = UHashtableCreate(allocator, &errorCode);
   SCHED_ASSERT(spThreadsTable != NULL && errorCode == NO_ERROR,
                "Failed to create threads table.",
@@ -1056,33 +1074,58 @@ void SchedulerInit(void)
   _CreateMainProcess();
 
   /* Create the scheduling contexts. */
-  ppSchedulerContext = KMalloc(sizeof(S_ScheduleContext*) * cpuCount,
-                               KMALLOC_NO_FREE_POOL);
+  ppSchedulerContext = KMallocNoFree(sizeof(S_ScheduleContext*) * cpuCount);
+  SCHED_ASSERT(ppSchedulerContext != NULL,
+               "Failed to allocate scheduler contexts.",
+               ERR_NO_MEMORY,
+               false);
+
   /* Initialize the contexts */
   for (i = 0; i < cpuCount; ++i)
   {
-    ppSchedulerContext[i] = KMalloc(sizeof(S_ScheduleContext),
-                                    KMALLOC_NO_FREE_POOL);
+    ppSchedulerContext[i] = KMallocNoFree(sizeof(S_ScheduleContext));
+    SCHED_ASSERT(ppSchedulerContext[i] != NULL,
+                 "Failed to allocate scheduler context.",
+                 ERR_NO_MEMORY,
+                 false);
     /* Create the ready list queues */
     for (j = 0; j <= KERNEL_LOWEST_PRIORITY; ++j)
     {
       ppSchedulerContext[i]->pReadyList[j] = KQueueCreate(NULL);
+      SCHED_ASSERT(ppSchedulerContext[i]->pReadyList[j] != NULL,
+                   "Failed to create ready list.",
+                   ERR_NO_MEMORY,
+                   false);
     }
 
     /* Create the sleeping list queue */
     ppSchedulerContext[i]->pSleepingList   = KQueueCreate(NULL);
+    SCHED_ASSERT(ppSchedulerContext[i]->pSleepingList != NULL,
+                 "Failed to create sleeping list.",
+                 ERR_NO_MEMORY,
+                 false);
+
     ppSchedulerContext[i]->highestPriority = KERNEL_LOWEST_PRIORITY;
     ppSchedulerContext[i]->mappedCpu       = i;
     ppSchedulerContext[i]->stats.score     = 0;
 
     /* Create the requests queues */
-    ppSchedulerContext[i]->ppRequestQueues = KMalloc(sizeof(S_FastQueue*) *
-                                                      cpuCount,
-                                                     KMALLOC_NO_FREE_POOL);
+    ppSchedulerContext[i]->ppRequestQueues = KMallocNoFree(sizeof(S_FastQueue*) *
+                                                           cpuCount);
+    SCHED_ASSERT(ppSchedulerContext[i]->ppRequestQueues != NULL,
+                 "Failed to allocate request queues.",
+                 ERR_NO_MEMORY,
+                 false);
+
     for (j = 0; j < cpuCount; ++j)
     {
       pQueue = FQueueCreate(SCHEDULER_REQUEST_QUEUE_SIZE,
                             sizeof(S_SchedulerRequest));
+      SCHED_ASSERT(pQueue != NULL,
+                   "Failed to create request queue.",
+                   ERR_NO_MEMORY,
+                   false);
+
       ppSchedulerContext[i]->ppRequestQueues[j] = pQueue;
     }
 
@@ -1338,6 +1381,9 @@ void SetThreadSignaled(S_KernelThread* pThread)
         KQueueRemove(pThread->pThreadNode->pQueuePtr, pThread->pThreadNode);
       }
 
+      pThread->previousState = pThread->currentState;
+      pThread->currentState  = THREAD_STATE_READY;
+
       pContext = ppSchedulerContext[cpuId];
       KQueuePush(pThread->pThreadNode, pContext->pReadyList[pThread->priority]);
 
@@ -1360,12 +1406,36 @@ void SetThreadSignaled(S_KernelThread* pThread)
 
 void SetThreadPriority(S_KernelThread* pThread, const uint32_t kPriority)
 {
-  uint32_t intState;
+  uint32_t           intState;
+  uint32_t           cpuId;
+  S_ScheduleContext* pContext;
+
+  if (pThread == NULL || kPriority > KERNEL_LOWEST_PRIORITY)
+  {
+    return;
+  }
 
   KERNEL_ENTER_CRITICAL_LOCAL(intState);
   SpinlockAcquireISR(&pThread->lock);
 
-  pThread->priority = kPriority;
+  cpuId = CPUGetId();
+  if (pThread->currentState == THREAD_STATE_READY &&
+      pThread->mappedCPU == cpuId &&
+      pThread->pThreadNode->pQueuePtr != NULL)
+  {
+    pContext = ppSchedulerContext[cpuId];
+    KQueueRemove(pThread->pThreadNode->pQueuePtr, pThread->pThreadNode);
+    pThread->priority = kPriority;
+    KQueuePush(pThread->pThreadNode, pContext->pReadyList[kPriority]);
+    if (pContext->highestPriority > kPriority)
+    {
+      pContext->highestPriority = kPriority;
+    }
+  }
+  else
+  {
+    pThread->priority = kPriority;
+  }
 
   SpinlockReleaseISR(&pThread->lock);
   KERNEL_EXIT_CRITICAL_LOCAL(intState);
@@ -1391,7 +1461,9 @@ E_Return CreateThread(S_KernelThread**      ppThread,
   S_KernelProcess*   pCurrentProcess;
   S_ScheduleContext* pContext;
   E_Return           error;
+  size_t             alignedStackSize;
   bool               validCPUSet;
+  uint32_t           intState;
 
   validCPUSet = CPUValidateCPUMask(&kMappedCPUs);
 
@@ -1401,8 +1473,11 @@ E_Return CreateThread(S_KernelThread**      ppThread,
       kPriority <= KERNEL_LOWEST_PRIORITY &&
       kName != NULL &&
       kStackSize != 0 &&
+      kStackSize <= (SIZE_MAX - PAGE_SIZE_MASK) &&
       kRoutine != NULL)
   {
+    alignedStackSize = ALIGN_UP(kStackSize, KERNEL_PAGE_SIZE);
+
     if (pProcess == NULL)
     {
       pCurrentProcess = GetCurrentProcess();
@@ -1416,12 +1491,13 @@ E_Return CreateThread(S_KernelThread**      ppThread,
     pThread = KMallocUser(sizeof(S_KernelThread), pCurrentProcess->pHeap);
     if (pThread != NULL)
     {
+      memset(pThread, 0, sizeof(S_KernelThread));
       pThread->pThreadNode = KQueueCreateNode(pThread, pCurrentProcess->pHeap);
       if (pThread->pThreadNode != NULL)
       {
         if (kIsKernel == true)
         {
-          pThread->kernelStackSize = kStackSize;
+          pThread->kernelStackSize = alignedStackSize;
         }
         else
         {
@@ -1435,8 +1511,8 @@ E_Return CreateThread(S_KernelThread**      ppThread,
           if (kIsKernel != true)
           {
             pThread->type      = THREAD_TYPE_USER;
-            pThread->stackSize = kStackSize;
-            pThread->stackEnd  = MemoryMapStack(kStackSize,
+            pThread->stackSize = alignedStackSize;
+            pThread->stackEnd  = MemoryMapStack(alignedStackSize,
                                                 false,
                                                 pCurrentProcess);
           }
@@ -1463,12 +1539,6 @@ E_Return CreateThread(S_KernelThread**      ppThread,
             pThread->pJoiningThread  = NULL;
             pThread->startTime       = 0;
 
-            error = UHashtableSet(spThreadsTable, pThread->tid, pThread);
-            SCHED_ASSERT(error == NO_ERROR,
-                         "Failed to add thread to threads table.",
-                         error,
-                         false);
-
             error = CPUCreateTLS(pThread);
             if (error == NO_ERROR)
             {
@@ -1491,29 +1561,35 @@ E_Return CreateThread(S_KernelThread**      ppThread,
                   error = CoreProcessFSCreateThreadEntry(pThread);
                   if (error == NO_ERROR)
                   {
+                    /* Init signals before publishing the thread */
+                    SignalInitialize(pThread, GetCurrentThread());
+
+                    KERNEL_ENTER_CRITICAL_LOCAL(intState);
+                    SpinlockAcquireISR(&sThreadsTableLock);
+                    error = UHashtableSet(spThreadsTable, pThread->tid, pThread);
+                    SCHED_ASSERT(error == NO_ERROR,
+                                 "Failed to add thread to threads table.",
+                                 error,
+                                 false);
+                    SpinlockReleaseISR(&sThreadsTableLock);
+                    KERNEL_EXIT_CRITICAL_LOCAL(intState);
+
                     SpinlockAcquire(&pCurrentProcess->lock);
                     if (pCurrentProcess->pMainThread == NULL)
                     {
                       pCurrentProcess->pMainThread = pThread;
                     }
                     KQueuePush(pNode, pCurrentProcess->pThreads);
-                    if (pCurrentProcess->pMainThread == NULL)
-                    {
-                      pCurrentProcess->pMainThread = pThread;
-                    }
                     SpinlockRelease(&pCurrentProcess->lock);
-
-                    /* Init signals */
-                    SignalInitinitalize(pThread, GetCurrentThread());
-
-                    /* Put the thread in the scheduler context */
-                    pContext = _SelectNextContext(pThread);
-                    _SetThreadToReady(pContext, pThread);
 
                     AtomicIncrement32(&sCurrentThreadsCount);
 
                     /* Set return values */
                     *ppThread = pThread;
+
+                    /* Put the thread in the scheduler context */
+                    pContext = _SelectNextContext(pThread);
+                    _SetThreadToReady(pContext, pThread);
                   }
                   else
                   {
@@ -1635,6 +1711,11 @@ E_Return JoinThread(S_KernelThread* pThread,
   E_Return        error;
   uint32_t        intState;
 
+  if (pThread == NULL)
+  {
+    return ERR_INVALID_PARAMETER;
+  }
+
   pCurrentThread = GetCurrentThread();
 
   KERNEL_ENTER_CRITICAL_LOCAL(intState);
@@ -1666,7 +1747,10 @@ E_Return JoinThread(S_KernelThread* pThread,
       while (pThread->isScheduled == true) {}
 
       /* Setup the return information */
-      *ppReturnValue = pThread->returnValue;
+      if (ppReturnValue != NULL)
+      {
+        *ppReturnValue = pThread->returnValue;
+      }
 
       /* Clean the thread */
       _CleanThread(pThread);
@@ -1676,6 +1760,7 @@ E_Return JoinThread(S_KernelThread* pThread,
     }
     else
     {
+      SpinlockReleaseISR(&pThread->lock);
       error = ERR_UNAUTHORIZED_ACTION;
     }
 
@@ -1698,6 +1783,7 @@ E_Return SleepNs(const uint64_t kTimeNs, uint64_t* pRemainingTimeNS)
   uint32_t           intState;
   S_KernelThread*    pThread;
   S_ScheduleContext* pNewContext;
+  uint32_t           cpuId;
 
   KERNEL_ENTER_CRITICAL_LOCAL(intState);
 
@@ -1708,8 +1794,9 @@ E_Return SleepNs(const uint64_t kTimeNs, uint64_t* pRemainingTimeNS)
   {
     pThread = GetCurrentThread();
 
-    /* Get the next context */
-    pNewContext = _SelectNextContext(pThread);
+    /* Enqueue on the current CPU's sleeping list while transitioning off CPU */
+    cpuId = CPUGetId();
+    pNewContext = ppSchedulerContext[cpuId];
 
     /* Update the thread status */
     pThread->wakeupTime = wakeupTime;
@@ -1754,7 +1841,16 @@ E_Return SleepNs(const uint64_t kTimeNs, uint64_t* pRemainingTimeNS)
 const S_ScheduleContextStatistics* SchedulerGetStatistics(const uint32_t kCPU)
 {
   S_ScheduleContextStatistics* pData;
-  pData = &ppSchedulerContext[kCPU]->stats;
+
+  if (kCPU >= CPUGetCount())
+  {
+    pData = NULL;
+  }
+  else
+  {
+    pData = &ppSchedulerContext[kCPU]->stats;
+  }
+
   return pData;
 }
 
@@ -1782,6 +1878,9 @@ const char* SchedulerGetThreadStateString(const E_ThreadState kState)
     case THREAD_STATE_ZOMBIE:
       pStateStr = "ZOMBIE";
       break;
+    case THREAD_STATE_JOINING:
+      pStateStr = "JOINING";
+      break;
     default:
       pStateStr = "UNKNOWN";
       break;
@@ -1797,9 +1896,10 @@ E_Return CreateInitProcess(S_KernelProcess** ppProcess)
   E_Return           retCode;
 
   /* Allocate the process structure */
-  pProcess = KMalloc(sizeof(S_KernelProcess), KMALLOC_FREE_POOL);
+  pProcess = KMalloc(sizeof(S_KernelProcess));
   if (pProcess != NULL)
   {
+    memset(pProcess, 0, sizeof(S_KernelProcess));
     pProcess->pid         = AtomicIncrement32(&sLastPID);
     pProcess->pParent     = GetCurrentProcess();
     pProcess->pMainThread = NULL;
@@ -1826,9 +1926,12 @@ E_Return CreateInitProcess(S_KernelProcess** ppProcess)
               if (pNode != NULL)
               {
                 /* Add to parent's children */
-                SpinlockAcquire(&pProcess->pParent->lock);
-                KQueuePush(pNode, pProcess->pParent->pChildren);
-                SpinlockRelease(&pProcess->pParent->lock);
+                if (pProcess->pParent != NULL)
+                {
+                  SpinlockAcquire(&pProcess->pParent->lock);
+                  KQueuePush(pNode, pProcess->pParent->pChildren);
+                  SpinlockRelease(&pProcess->pParent->lock);
+                }
 
                 memset(pProcess->signalHandlers,
                        0,
@@ -1839,11 +1942,14 @@ E_Return CreateInitProcess(S_KernelProcess** ppProcess)
               }
               else
               {
+                KQueueDestroy(&pProcess->pChildren);
+                KQueueDestroy(&pProcess->pThreads);
                 retCode = ERR_NO_MEMORY;
               }
             }
             else
             {
+              KQueueDestroy(&pProcess->pThreads);
               retCode = ERR_NO_MEMORY;
             }
           }
@@ -1851,8 +1957,31 @@ E_Return CreateInitProcess(S_KernelProcess** ppProcess)
           {
             retCode = ERR_NO_MEMORY;
           }
+
+          if (retCode != NO_ERROR)
+          {
+            DestroyProcessFDTable(pProcess);
+            CoreProcessFSDeleteEntry(pProcess);
+            MemoryDestroyProcessData(pProcess);
+            KFree(pProcess);
+          }
+        }
+        else
+        {
+          CoreProcessFSDeleteEntry(pProcess);
+          MemoryDestroyProcessData(pProcess);
+          KFree(pProcess);
         }
       }
+      else
+      {
+        MemoryDestroyProcessData(pProcess);
+        KFree(pProcess);
+      }
+    }
+    else
+    {
+      KFree(pProcess);
     }
   }
   else
@@ -1876,8 +2005,14 @@ S_KernelThread* GetThreadById(const int32_t kThreadId)
 {
   S_KernelThread* pThread;
   E_Return        error;
+  uint32_t        intState;
 
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  SpinlockAcquireISR(&sThreadsTableLock);
   error = UHashtableGet(spThreadsTable, kThreadId, (void**)&pThread);
+  SpinlockReleaseISR(&sThreadsTableLock);
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
+
   if (error != NO_ERROR)
   {
     pThread = NULL;
@@ -1891,12 +2026,19 @@ bool IsThreadValid(const S_KernelThread* kpThread)
   S_KernelThread* pThread;
   E_Return        error;
   bool            valid;
+  uint32_t        intState;
 
-  if (MemoryIsMappedWithFlags(kpThread,
+  if (kpThread != NULL &&
+      MemoryIsMappedWithFlags(kpThread,
                               sizeof(S_KernelThread),
                               MEMMGR_MAP_RW | MEMMGR_MAP_KERNEL) == true)
   {
+    KERNEL_ENTER_CRITICAL_LOCAL(intState);
+    SpinlockAcquireISR(&sThreadsTableLock);
     error = UHashtableGet(spThreadsTable, kpThread->tid, (void**)&pThread);
+    SpinlockReleaseISR(&sThreadsTableLock);
+    KERNEL_EXIT_CRITICAL_LOCAL(intState);
+
     if (error != NO_ERROR || pThread != kpThread)
     {
       valid = false;
@@ -1924,6 +2066,8 @@ bool IsThreadJoinable(const S_KernelThread* kpThread)
 
   if (IsThreadValid(kpThread) == true &&
       kpThread->pJoiningThread == NULL &&
+      kpThread != GetCurrentThread() &&
+      kpThread != pProcess->pMainThread &&
       kpThread->pProcess == pProcess)
   {
     joinable = true;
@@ -1949,6 +2093,7 @@ void* SyscallSleepNs(void* pParam0,
   E_Return  retVal;
   uint64_t  kTimeNs;
   uint64_t* pRemainingTimeNS;
+  uint64_t  remainingNs;
 
   (void)pParam2;
   (void)pParam3;
@@ -1956,7 +2101,28 @@ void* SyscallSleepNs(void* pParam0,
 
   kTimeNs          = (uint64_t)(uintptr_t)pParam0;
   pRemainingTimeNS = (uint64_t*)pParam1;
-  retVal           = SleepNs(kTimeNs, pRemainingTimeNS);
+
+  if (pRemainingTimeNS != NULL &&
+      MemoryIsMappedWithFlags(pRemainingTimeNS,
+                              sizeof(uint64_t),
+                              MEMMGR_MAP_USER | MEMMGR_MAP_RW) == false)
+  {
+    return (void*)-EFAULT;
+  }
+
+  remainingNs = 0;
+  retVal = SleepNs(kTimeNs, &remainingNs);
+
+  if (pRemainingTimeNS != NULL)
+  {
+    if (MemoryIsMappedWithFlags(pRemainingTimeNS,
+                                sizeof(uint64_t),
+                                MEMMGR_MAP_USER | MEMMGR_MAP_RW) == false)
+    {
+      return (void*)-EFAULT;
+    }
+    *pRemainingTimeNS = remainingNs;
+  }
 
   if (retVal == NO_ERROR)
   {
@@ -1980,7 +2146,9 @@ void* SyscallThreadCreate(void* pParam0,
                           void* pParam4)
 {
   S_KernelThread** ppThread;
+  S_KernelThread*  pCreatedThread;
   S_ThreadAttr*    pAttr;
+  S_ThreadAttr     localAttr;
   E_Return         error;
   T_ThreadRoutine  routine;
   void*            args;
@@ -1995,30 +2163,30 @@ void* SyscallThreadCreate(void* pParam0,
 
   if (MemoryIsMappedWithFlags(pAttr,
                               sizeof(S_ThreadAttr),
-                              MEMMGR_MAP_USER |
-                              MEMMGR_MAP_RW) == true &&
+                              MEMMGR_MAP_USER | MEMMGR_MAP_RW) == true &&
       MemoryIsMappedWithFlags(ppThread,
                               sizeof(S_KernelThread*),
-                              MEMMGR_MAP_USER |
-                              MEMMGR_MAP_RW) == true &&
+                              MEMMGR_MAP_USER | MEMMGR_MAP_RW) == true &&
       MemoryIsMappedWithFlags(routine,
-                              sizeof(uintptr_t),
-                              MEMMGR_MAP_USER |
-                              MEMMGR_MAP_RO |
-                              MEMMGR_MAP_EXEC) == true)
+                              sizeof(uint8_t),
+                              MEMMGR_MAP_USER | MEMMGR_MAP_EXEC) == true)
   {
-    error = CreateThread(ppThread,
+    /* Copy user attributes into kernel memory to prevent races */
+    memcpy(&localAttr, pAttr, sizeof(S_ThreadAttr));
+
+    error = CreateThread(&pCreatedThread,
                          false,
-                         pAttr->priority,
-                         pAttr->name,
-                         pAttr->stackSize,
-                         pAttr->mappedCPUs,
+                         localAttr.priority,
+                         localAttr.name,
+                         localAttr.stackSize,
+                         localAttr.mappedCPUs,
                          routine,
                          args,
                          NULL);
 
     if (error == NO_ERROR)
     {
+      *ppThread = pCreatedThread;
       retCode = (void*)0;
     }
     else if (error == ERR_NO_MEMORY)
@@ -2050,6 +2218,7 @@ void* SyscallThreadJoin(void* pParam0,
 {
   S_KernelThread* pThread;
   void**          returnValue;
+  void*           threadRetVal;
   void*           retCode;
   E_Return        error;
 
@@ -2061,13 +2230,25 @@ void* SyscallThreadJoin(void* pParam0,
   returnValue = (void**)pParam1;
 
   if (IsThreadJoinable(pThread) == true &&
-      MemoryIsMappedWithFlags(returnValue,
-                              sizeof(void*),
-                              MEMMGR_MAP_RW | MEMMGR_MAP_USER) == true)
+      (returnValue == NULL ||
+       MemoryIsMappedWithFlags(returnValue,
+                               sizeof(void*),
+                               MEMMGR_MAP_RW | MEMMGR_MAP_USER) == true))
   {
-    error = JoinThread(pThread, returnValue);
+    threadRetVal = NULL;
+    error = JoinThread(pThread, &threadRetVal);
     if (error == NO_ERROR)
     {
+      if (returnValue != NULL)
+      {
+        if (MemoryIsMappedWithFlags(returnValue,
+                                    sizeof(void*),
+                                    MEMMGR_MAP_RW | MEMMGR_MAP_USER) == false)
+        {
+          return (void*)-EFAULT;
+        }
+        *returnValue = threadRetVal;
+      }
       retCode = (void*)0;
     }
     else if (error == ERR_UNAUTHORIZED_ACTION)

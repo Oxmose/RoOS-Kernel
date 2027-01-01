@@ -20,8 +20,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __LIB_UHASHTABLE_H_
-#define __LIB_UHASHTABLE_H_
+#ifndef LIB_UHASHTABLE_H_
+#define LIB_UHASHTABLE_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -147,7 +147,7 @@ E_Return UHashtableDestroy(S_UHashtable* pTable);
  * @brief Returns the value attached to the key provided in parameters.
  *
  * @details Returns the value attached to the key provided in parameters. If the
- * key is not in the table, OS_ERR_INCORRECT_VALUE is returned.
+ * key is not in the table, an error is returned.
  *
  * @param[in] pTable The table to search.
  * @param[in] kKey The key to search.
@@ -178,7 +178,7 @@ E_Return UHashtableSet(S_UHashtable* pTable, const uintptr_t kKey, void* pData);
  *
  * @details Removes an entry from the table. This function returns the value
  * attached to the key provided in parameters. If the
- * key is not in the table, OS_ERR_INCORRECT_VALUE is returned.
+ * key is not in the table, an error is returned.
  *
  * @param[in] pTable The table to remove the entry in.
  * @param[in] kKey The key to remove.
@@ -192,6 +192,6 @@ E_Return UHashtableRemove(S_UHashtable*   pTable,
                           const uintptr_t kKey,
                           void**          ppData);
 
-#endif /* #ifndef __LIB_UHASHTABLE_H_ */
+#endif /* #ifndef LIB_UHASHTABLE_H_ */
 
 /************************************ EOF *************************************/

@@ -19,8 +19,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __IO_KERNEL_OUTPUT_H_
-#define __IO_KERNEL_OUTPUT_H_
+#ifndef IO_KERNEL_OUTPUT_H_
+#define IO_KERNEL_OUTPUT_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -173,6 +173,6 @@ void KPrintfDebug(const char* kpFmt, ...);
  */
 void KPrintfFlush(void);
 
-#endif /* #ifndef __IO_KERNEL_OUTPUT_H_ */
+#endif /* #ifndef IO_KERNEL_OUTPUT_H_ */
 
 /************************************ EOF *************************************/

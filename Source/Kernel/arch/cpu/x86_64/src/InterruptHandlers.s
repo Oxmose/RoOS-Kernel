@@ -21,23 +21,22 @@
 ; DEFINES
 ;-------------------------------------------------------------------------------
 %define KERNEL_CS_64 0x08
+%define MSR_GS_BASE  0xC0000101
+%define CPU_LOCAL_STORAGE_OFF_VCPU 0x08
 
 ;-------------------------------------------------------------------------------
 ; MACRO DEFINE
 ;-------------------------------------------------------------------------------
 %macro NOERR_CODE_INT_HANDLER 1 ; Interrupt that do not come with an
-                                      ; err code.
+                                ; err code.
 global IntHandler%1
 IntHandler%1:
   push    0                       ; push 0 as dummy error code
   push    %1                      ; push the interrupt number
-  push   rax
-  mov    rax, [rsp + 0x20]
-  cmp    rax, KERNEL_CS_64   ; check if the interrupt came from user space
-  je     __noUser%1
+  test    byte [rsp + 0x18], 3    ; check CPL (RPL bits of CS at [rsp + 0x18])
+  jz      __noUser%1
   swapgs
 __noUser%1:
-  pop rax
   jmp     __intHandlerEntry       ; jump to the common handler
 %endmacro
 
@@ -47,14 +46,35 @@ __noUser%1:
 global IntHandler%1
 IntHandler%1:
   push    %1                      ; push the interrupt number
-  push   rax
-  mov    rax, [rsp + 0x20]
-  cmp    rax, KERNEL_CS_64   ; check if the interrupt came from user space
-  je     __noUser%1
+  test    byte [rsp + 0x18], 3    ; check CPL (RPL bits of CS at [rsp + 0x18])
+  jz      __noUser%1
   swapgs
 __noUser%1:
-  pop rax
   jmp     __intHandlerEntry       ; jump to the common handler
+%endmacro
+
+; Paranoid handler for NMI (2), #DF (8), and #MC (18) that can fire mid-swapgs
+%macro PARANOID_INT_HANDLER 2       ; %1 = vector, %2 = 1 if CPU pushes err code else 0
+global IntHandler%1
+IntHandler%1:
+  %if %2 == 0
+    push    0
+  %endif
+    push    qword %1
+    push    rax
+    push    rcx
+    push    rdx
+    mov     ecx, MSR_GS_BASE
+    rdmsr
+    test    edx, edx                ; Kernel GS.base is canonical higher-half (bit 63 = 1)
+    js      __paranoidDone%1
+    swapgs
+    bts     qword [rsp + 0x18], 63  ; Mark bit 63 of int_no so CPURestoreContext swaps GS back
+  __paranoidDone%1:
+    pop     rdx
+    pop     rcx
+    pop     rax
+    jmp     __intHandlerEntry
 %endmacro
 
 ;-------------------------------------------------------------------------------
@@ -79,6 +99,8 @@ extern CPUSaveContext
 
 section .text
 __intHandlerEntry:
+  cld
+
   ; Save the context
   call CPUSaveContext
 
@@ -89,18 +111,22 @@ __intHandlerEntry:
   call InterruptMainHandler
 
 ; Now create handlers for each interrupt
-ERR_CODE_INT_HANDLER 8
+
+PARANOID_INT_HANDLER 2, 0
+PARANOID_INT_HANDLER 8, 1
+PARANOID_INT_HANDLER 18, 0
+
 ERR_CODE_INT_HANDLER 10
 ERR_CODE_INT_HANDLER 11
 ERR_CODE_INT_HANDLER 12
 ERR_CODE_INT_HANDLER 13
 ERR_CODE_INT_HANDLER 14
 ERR_CODE_INT_HANDLER 17
+ERR_CODE_INT_HANDLER 21
 ERR_CODE_INT_HANDLER 30
 
 NOERR_CODE_INT_HANDLER 0
 NOERR_CODE_INT_HANDLER 1
-NOERR_CODE_INT_HANDLER 2
 NOERR_CODE_INT_HANDLER 3
 NOERR_CODE_INT_HANDLER 4
 NOERR_CODE_INT_HANDLER 5
@@ -109,10 +135,8 @@ NOERR_CODE_INT_HANDLER 7
 NOERR_CODE_INT_HANDLER 9
 NOERR_CODE_INT_HANDLER 15
 NOERR_CODE_INT_HANDLER 16
-NOERR_CODE_INT_HANDLER 18
 NOERR_CODE_INT_HANDLER 19
 NOERR_CODE_INT_HANDLER 20
-NOERR_CODE_INT_HANDLER 21
 NOERR_CODE_INT_HANDLER 22
 NOERR_CODE_INT_HANDLER 23
 NOERR_CODE_INT_HANDLER 24

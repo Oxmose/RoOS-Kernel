@@ -25,6 +25,7 @@
 #include <CPUID.h>
 #include <Panic.h>
 #include <IOCTL.h>
+#include <errno.h>
 #include <X64Cpu.h>
 #include <stdint.h>
 #include <Memory.h>
@@ -262,6 +263,9 @@ typedef struct
 
   /** @brief VESA controller's display thread. */
   S_KernelThread* pDisplayThread;
+
+  /** @brief True when a client has /dev/vesa open for direct graphics. */
+  volatile bool isGraphicsActive;
 
   /** @brief Stores the memory capabilities of the VESA controller. */
   E_MemoryCapability memoryCapabilities;
@@ -598,6 +602,18 @@ static void _GetScheme(S_ColorScheme* pBuffer);
 static void _Flush(void);
 
 /**
+ * @brief Directly blits the source buffer to the VESA framebuffer.
+ *
+ * @details Directly blits the source buffer to the VESA framebuffer. This
+ * function will copy the source buffer to the VESA framebuffer without any
+ * processing.
+ *
+ * @param[in] kpSrc The source buffer to blit.
+ * @param[in] size The size of the source buffer in bytes.
+ */
+static void _DirectBlitToVRAM(const void* kpSrc, size_t size);
+
+/**
  * @brief VESA fast fill function.
  *
  * @details VESA fast fill function. Using SSE instructions to speedup the
@@ -802,7 +818,7 @@ static E_Return _GetVESAInformation(void)
       if (retVal == NO_ERROR && pOEMData != NULL)
       {
         /* Copy the data to the OEM data */
-        offset = sController.vbeInfo.oem & PAGE_SIZE_MASK;
+        offset = REALMODE_FAR_TO_LINEAR(sController.vbeInfo.oem) & PAGE_SIZE_MASK;
         memcpy(sController.vbeInfo.oemData,
                pOEMData + offset,
                VESA_OEM_DATA_SIZE);
@@ -918,7 +934,7 @@ static E_Return _GetVESAModes(void)
         if (offset < KERNEL_PAGE_SIZE)
         {
           /* Get the first byte */
-          currentMode = ((uint8_t)*pModeId) << 8;
+          currentMode = (uint16_t)*(const uint8_t*)pModeId;
         }
 
         /* Unmap the page */
@@ -942,7 +958,7 @@ static E_Return _GetVESAModes(void)
         /* Get the second byte */
         if (offset < KERNEL_PAGE_SIZE)
         {
-          currentMode |= *((uint8_t*)mapped);
+          currentMode |= ((uint16_t)*(const uint8_t*)mapped) << 8;
           offset = 1;
         }
         else
@@ -960,7 +976,12 @@ static E_Return _GetVESAModes(void)
       if (currentMode != 0xFFFF)
       {
         /* Create the mode information node and link */
-        pModeInfo = KMalloc(sizeof(S_VBEModeInformationNode), KMALLOC_NO_FREE_POOL);
+        pModeInfo = KMallocNoFree(sizeof(S_VBEModeInformationNode));
+        if (pModeInfo == NULL)
+        {
+          KERNEL_ERROR("Failed to allocate memory for VESA mode information node");
+          break;
+        }
         pModeInfo->modeId = currentMode;
         pModeInfo->pNextMode = sController.pVBEModeInfo;
         pModeInfo->isSupported = false;
@@ -1197,6 +1218,10 @@ static E_Return _SetVESAMode(const uint16_t kWidth,
             sController.screenScheme.background = BG_BLACK;
             sController.screenScheme.foreground = FG_WHITE;
 
+            SpinlockReleaseISR(&sController.bufferLock);
+            SpinlockReleaseISR(&sController.modeLock);
+            KERNEL_EXIT_CRITICAL_LOCAL(intState);
+
             KERNEL_DEBUG(VESA_DRIVER_DEBUG_ENABLED,
                         MODULE_NAME,
                         "VESA mode set to: %dx%d@%dHz %dbpp",
@@ -1204,9 +1229,7 @@ static E_Return _SetVESAMode(const uint16_t kWidth,
                         kHeight,
                         refreshRate,
                         kBpp);
-            SpinlockReleaseISR(&sController.bufferLock);
-            SpinlockReleaseISR(&sController.modeLock);
-            KERNEL_EXIT_CRITICAL_LOCAL(intState);
+
             break;
           }
           else
@@ -1264,7 +1287,7 @@ static E_Return _SetVESAMode(const uint16_t kWidth,
 static E_Return _CreateDisplayThread(void)
 {
   E_Return   retVal;
-  const char threadName[THREAD_NAME_MAX_LENGTH] = "VESA-Display";
+  const char threadName[THREAD_NAME_MAX_LENGTH] = "kdisplay";
   S_CPUMask  cpuMask;
   uint32_t   i;
 
@@ -1394,20 +1417,23 @@ static void* _DisplayRoutine(void* pArg)
   while (true)
   {
     startTime = TimeGetUptime();
-    if (cursorToggleTime < startTime)
+    if (sController.isGraphicsActive == false)
     {
-      cursorVisible = !cursorVisible;
-      cursorToggleTime = startTime + 500000000;
-    }
-    KERNEL_ENTER_CRITICAL_LOCAL(intState);
-    SpinlockAcquireISR(&sController.bufferLock);
-    _PrintCursor(sController.screenCursor.x,
-                 sController.screenCursor.y,
-                 cursorVisible);
-    SpinlockReleaseISR(&sController.bufferLock);
-    KERNEL_EXIT_CRITICAL_LOCAL(intState);
+      if (cursorToggleTime < startTime)
+      {
+        cursorVisible = !cursorVisible;
+        cursorToggleTime = startTime + 500000000;
+      }
+      KERNEL_ENTER_CRITICAL_LOCAL(intState);
+      SpinlockAcquireISR(&sController.bufferLock);
+      _PrintCursor(sController.screenCursor.x,
+                  sController.screenCursor.y,
+                  cursorVisible);
+      SpinlockReleaseISR(&sController.bufferLock);
+      KERNEL_EXIT_CRITICAL_LOCAL(intState);
 
-    _Flush();
+      _Flush();
+    }
     endTime = TimeGetUptime();
     period = (sController.screenRefreshRate > 0U) ?
              (1000000000ULL / sController.screenRefreshRate) :
@@ -1440,7 +1466,7 @@ static void _PrintCursor(const uint32_t kX,
                    kY * VESA_TEXT_CHAR_HEIGHT + VESA_TEXT_CHAR_HEIGHT - 3,
                    VESA_TEXT_CHAR_WIDTH,
                    3,
-                   skVGAColorTable[sController.screenScheme.background >> 8]);
+                   skVGAColorTable[sController.screenScheme.background >> 4] & 0x0FU);
   }
   else
   {
@@ -1559,8 +1585,8 @@ static inline void _PrintChar(const uint32_t kLine,
     for (cx = 0; cx < VESA_TEXT_CHAR_WIDTH; ++cx)
     {
       glyphLine[VESA_TEXT_CHAR_WIDTH - cx - 1] = (pGlyph[cy] & (1 << cx)) ?
-                      skVGAColorTable[sController.screenScheme.foreground] :
-                      skVGAColorTable[sController.screenScheme.background >> 8];
+                      skVGAColorTable[sController.screenScheme.foreground & 0x0FU] :
+                      skVGAColorTable[(sController.screenScheme.background >> 4) & 0x0FU];
     }
 
     _DrawLineData(glyphLine, x, y + cy, VESA_TEXT_CHAR_WIDTH);
@@ -1657,6 +1683,9 @@ static void _ProcessChar(const char kCharacter)
         }
         else
         {
+          _PrintCursor(sController.screenCursor.x,
+                       sController.screenCursor.y,
+                       false);
           _ScrollUnlocked(SCROLL_DOWN, 1);
         }
           break;
@@ -1757,12 +1786,12 @@ static void _ScrollUnlocked(const E_ScrollDirection kDirection,
                   GET_FRAME_BUFFER_AT(0, (i + 1) * VESA_TEXT_CHAR_HEIGHT),
                   sController.screenPitch * VESA_TEXT_CHAR_HEIGHT);
       }
+      /* Clear last line on each scroll step */
+      screenMem = GET_FRAME_BUFFER_AT(0,
+                                      (sController.lineCount - 1) *
+                                      VESA_TEXT_CHAR_HEIGHT);
+      _FastFill(screenMem, 0, sController.screenPitch * VESA_TEXT_CHAR_HEIGHT);
     }
-    /* Clear last line */
-    screenMem = GET_FRAME_BUFFER_AT(0,
-                                    (sController.lineCount - 1) *
-                                    VESA_TEXT_CHAR_HEIGHT);
-    _FastFill(screenMem, 0, sController.screenPitch * VESA_TEXT_CHAR_HEIGHT);
 
     /* Replace cursor */
     _SetCursor(sController.lineCount - toScroll, 0);
@@ -1945,6 +1974,152 @@ static void _Flush(void)
 #endif
 }
 
+static void _DirectBlitToVRAM(const void* kpSrc, size_t size)
+{
+#ifndef _TESTING_FRAMEWORK_ENABLED
+  size_t         iterCount;
+  const uint8_t* src;
+  uint8_t*       dst;
+  size_t         remainder;
+  size_t         blocks;
+  size_t         i;
+  uint8_t        ymmSave[128] __attribute__((aligned(32)));
+
+  src = (const uint8_t*)kpSrc;
+  dst = (uint8_t*)sController.framebufferAddr;
+
+  if (sController.memoryCapabilities == MEMORY_AVX_SUPPORTED)
+  {
+    __asm__ __volatile__ ("vmovaps %%ymm0,   0(%0)  \n\t"
+                          "vmovaps %%ymm1,  32(%0)  \n\t"
+                          "vmovaps %%ymm2,  64(%0)  \n\t"
+                          "vmovaps %%ymm3,  96(%0)  \n\t"
+                          :
+                          : "r" (ymmSave)
+                          : "memory");
+
+    iterCount = size / 128U;
+    for (i = 0U; i < iterCount; ++i)
+    {
+      __asm__ __volatile__ (
+        "vmovups 0(%0), %%ymm0\n\t"
+        "vmovups 32(%0), %%ymm1\n\t"
+        "vmovups 64(%0), %%ymm2\n\t"
+        "vmovups 96(%0), %%ymm3\n\t"
+
+        "vmovntdq %%ymm0, 0(%1)\n\t"
+        "vmovntdq %%ymm1, 32(%1)\n\t"
+        "vmovntdq %%ymm2, 64(%1)\n\t"
+        "vmovntdq %%ymm3, 96(%1)\n\t"
+
+        "addq $128, %0\n\t"
+        "addq $128, %1\n\t"
+        : "+r"(src), "+r"(dst)
+        :
+        : "memory"
+      );
+    }
+
+    remainder = size % 128U;
+    blocks    = remainder / 32U;
+    for (i = 0U; i < blocks; ++i)
+    {
+      __asm__ __volatile__ (
+        "vmovups 0(%0), %%ymm0\n\t"
+        "vmovntdq %%ymm0, 0(%1)\n\t"
+
+        "addq $32, %0\n\t"
+        "addq $32, %1\n\t"
+        : "+r"(src), "+r"(dst)
+        :
+        : "memory"
+      );
+    }
+
+    remainder %= 32U;
+    while (remainder--)
+    {
+      *dst++ = *src++;
+    }
+
+    __asm__ __volatile__ ("vmovaps  0(%0), %%ymm0\n\t"
+                          "vmovaps 32(%0), %%ymm1\n\t"
+                          "vmovaps 64(%0), %%ymm2\n\t"
+                          "vmovaps 96(%0), %%ymm3\n\t"
+                          "sfence \n\t"
+                          :
+                          : "r" (ymmSave)
+                          : "memory");
+  }
+  else
+  {
+    __asm__ __volatile__ ("movaps %%xmm0,   0(%0)  \n\t"
+                          "movaps %%xmm1,  16(%0)  \n\t"
+                          "movaps %%xmm2,  32(%0)  \n\t"
+                          "movaps %%xmm3,  48(%0)  \n\t"
+                          :
+                          : "r" (ymmSave)
+                          : "memory");
+
+    iterCount = size / 64U;
+    for (i = 0U; i < iterCount; ++i)
+    {
+      __asm__ __volatile__ (
+        "movups 0(%0), %%xmm0\n\t"
+        "movups 16(%0), %%xmm1\n\t"
+        "movups 32(%0), %%xmm2\n\t"
+        "movups 48(%0), %%xmm3\n\t"
+
+        "movntdq %%xmm0, 0(%1)\n\t"
+        "movntdq %%xmm1, 16(%1)\n\t"
+        "movntdq %%xmm2, 32(%1)\n\t"
+        "movntdq %%xmm3, 48(%1)\n\t"
+
+        "addq $64, %0\n\t"
+        "addq $64, %1\n\t"
+        : "+r"(src), "+r"(dst)
+        :
+        : "memory"
+      );
+    }
+
+    remainder = size % 64U;
+    blocks    = remainder / 16U;
+    for (i = 0U; i < blocks; ++i)
+    {
+      __asm__ __volatile__ (
+        "movups 0(%0), %%xmm0\n\t"
+        "movntdq %%xmm0, 0(%1)\n\t"
+
+        "addq $16, %0\n\t"
+        "addq $16, %1\n\t"
+        : "+r"(src), "+r"(dst)
+        :
+        : "memory"
+      );
+    }
+
+    remainder %= 16U;
+    while (remainder--)
+    {
+      *dst++ = *src++;
+    }
+
+    __asm__ __volatile__ ("movaps  0(%0), %%xmm0\n\t"
+                          "movaps 16(%0), %%xmm1\n\t"
+                          "movaps 32(%0), %%xmm2\n\t"
+                          "movaps 48(%0), %%xmm3\n\t"
+                          "sfence \n\t"
+                          :
+                          : "r" (ymmSave)
+                          : "memory");
+  }
+#else
+  (void)kpSrc;
+  (void)size;
+#endif
+}
+
 static inline void _FastFill(uintptr_t      bufferAddr,
                              const uint32_t kPixel,
                              uint32_t       size)
@@ -1991,7 +2166,7 @@ static inline void _FastFill(uintptr_t      bufferAddr,
         "vbroadcastss (%0), %%ymm0"
         :
         : "r"(&pixel)
-        :
+        : "memory"
     );
 
     iterCount = size / 128;
@@ -2117,7 +2292,7 @@ static inline void _FastFill(uintptr_t      bufferAddr,
       "movups (%0), %%xmm0"
       :
       : "r"(packedColor)
-      :
+      : "memory"
     );
 
     iterCount = size / 64;
@@ -2385,12 +2560,12 @@ static void* _VFSOpen(void*       pDrvCtrl,
     }
     else
     {
-      retVal = (void*)-1;
+      retVal = (void*)-EPERM;
     }
   }
   else
   {
-    retVal = (void*)-1;
+    retVal = (void*)-EINVAL;
   }
 
   return retVal;
@@ -2402,13 +2577,13 @@ static int32_t _VFSClose(void* pDrvCtrl, void* pHandle)
 
   (void)pDrvCtrl;
 
-  if (pHandle != (void*)-1)
+  if (pHandle == NULL)
   {
     retVal = 0;
   }
   else
   {
-    retVal = -1;
+    retVal = -EINVAL;
   }
 
   /* Nothing to do */
@@ -2425,11 +2600,12 @@ static ssize_t _VFSWrite(void*       pDrvCtrl,
 
   (void)pDrvCtrl;
 
-  if (pHandle == (void*)-1 || (kpBuffer == NULL && count > 0U))
+  if (pHandle != NULL || (kpBuffer == NULL && count > 0U))
   {
-    return -1;
+    return -EINVAL;
   }
 
+  sController.isGraphicsActive = false;
   kpCharBuffer = kpBuffer;
   countSave    = count;
   while (count > 0U)
@@ -2456,19 +2632,27 @@ static ssize_t _VFSIOCTL(void*    pDriverData,
   S_IOCTLDrawRectangleArguments* pDrawRectangleArgs;
   S_IOCTLDrawLineArguments*      pDrawLineArgs;
   S_IOCTLDrawBitmapArguments*    pDrawBitmapArgs;
+  uint32_t                       reqMapFlags;
 
   (void)pDriverData;
 
-  if (pHandle != (void*)-1)
+  if (pHandle == NULL)
   {
+    reqMapFlags = MEMMGR_MAP_KERNEL | MEMMGR_MAP_RW;
+    if (GetCurrentThread()->type == THREAD_TYPE_USER)
+    {
+      reqMapFlags |= MEMMGR_MAP_USER;
+    }
+
     /* Switch on the operation */
     retVal = 0;
     switch(operation)
     {
       case VFS_IOCTL_CONS_RESTORE_CURSOR:
-        if (pArgs == NULL)
+        if (pArgs == NULL ||
+            MemoryIsMappedWithFlags(pArgs, sizeof(S_ConsoleCursor), reqMapFlags) == false)
         {
-          return -1;
+          return -EINVAL;
         }
         KERNEL_ENTER_CRITICAL_LOCAL(intState);
         SpinlockAcquireISR(&sController.bufferLock);
@@ -2477,9 +2661,10 @@ static ssize_t _VFSIOCTL(void*    pDriverData,
         KERNEL_EXIT_CRITICAL_LOCAL(intState);
         break;
       case VFS_IOCTL_CONS_SAVE_CURSOR:
-      if (pArgs == NULL)
+        if (pArgs == NULL ||
+            MemoryIsMappedWithFlags(pArgs, sizeof(S_ConsoleCursor), reqMapFlags) == false)
         {
-          return -1;
+          return -EINVAL;
         }
         KERNEL_ENTER_CRITICAL_LOCAL(intState);
         SpinlockAcquireISR(&sController.bufferLock);
@@ -2488,9 +2673,10 @@ static ssize_t _VFSIOCTL(void*    pDriverData,
         KERNEL_EXIT_CRITICAL_LOCAL(intState);
         break;
       case VFS_IOCTL_CONS_SCROLL:
-        if (pArgs == NULL)
+        if (pArgs == NULL ||
+            MemoryIsMappedWithFlags(pArgs, sizeof(S_IOCTLScrollArguments), reqMapFlags) == false)
         {
-          return -1;
+          return -EINVAL;
         }
         KERNEL_ENTER_CRITICAL_LOCAL(intState);
         SpinlockAcquireISR(&sController.bufferLock);
@@ -2501,9 +2687,10 @@ static ssize_t _VFSIOCTL(void*    pDriverData,
         KERNEL_EXIT_CRITICAL_LOCAL(intState);
         break;
       case VFS_IOCTL_CONS_SET_COLORSCHEME:
-        if (pArgs == NULL)
+        if (pArgs == NULL ||
+            MemoryIsMappedWithFlags(pArgs, sizeof(S_IOCTLSetModeArguments), reqMapFlags) == false)
         {
-          return -1;
+          return -EINVAL;
         }
         KERNEL_ENTER_CRITICAL_LOCAL(intState);
         SpinlockAcquireISR(&sController.bufferLock);
@@ -2512,9 +2699,10 @@ static ssize_t _VFSIOCTL(void*    pDriverData,
         KERNEL_EXIT_CRITICAL_LOCAL(intState);
         break;
       case VFS_IOCTL_CONS_SAVE_COLORSCHEME:
-        if (pArgs == NULL)
+        if (pArgs == NULL ||
+            MemoryIsMappedWithFlags(pArgs, sizeof(S_IOCTLSetModeArguments), reqMapFlags) == false)
         {
-          return -1;
+          return -EINVAL;
         }
         KERNEL_ENTER_CRITICAL_LOCAL(intState);
         SpinlockAcquireISR(&sController.bufferLock);
@@ -2523,6 +2711,7 @@ static ssize_t _VFSIOCTL(void*    pDriverData,
         KERNEL_EXIT_CRITICAL_LOCAL(intState);
         break;
       case VFS_IOCTL_CONS_CLEAR:
+        sController.isGraphicsActive = false;
         _ClearFramebuffer();
         break;
       case VFS_IOCTL_CONS_FLUSH:
@@ -2531,7 +2720,7 @@ static ssize_t _VFSIOCTL(void*    pDriverData,
       case VFS_IOCTL_GRAPH_SET_VIDEOMODE:
         if (pArgs == NULL)
         {
-          return -1;
+          return -EINVAL;
         }
         pSetModeArgs = pArgs;
         retVal = _SetVESAMode(pSetModeArgs->width,
@@ -2542,7 +2731,7 @@ static ssize_t _VFSIOCTL(void*    pDriverData,
       case VFS_IOCTL_GRAPH_DRAWPIXEL:
         if (pArgs == NULL)
         {
-          return -1;
+          return -EINVAL;
         }
         KERNEL_ENTER_CRITICAL_LOCAL(intState);
         SpinlockAcquireISR(&sController.bufferLock);
@@ -2557,7 +2746,7 @@ static ssize_t _VFSIOCTL(void*    pDriverData,
       case VFS_IOCTL_GRAPH_DRAWRECT:
         if (pArgs == NULL)
         {
-          return -1;
+          return -EINVAL;
         }
         KERNEL_ENTER_CRITICAL_LOCAL(intState);
         SpinlockAcquireISR(&sController.bufferLock);
@@ -2574,7 +2763,7 @@ static ssize_t _VFSIOCTL(void*    pDriverData,
       case VFS_IOCTL_GRAPH_DRAWLINE:
         if (pArgs == NULL)
         {
-          return -1;
+          return -EINVAL;
         }
         KERNEL_ENTER_CRITICAL_LOCAL(intState);
         SpinlockAcquireISR(&sController.bufferLock);
@@ -2590,7 +2779,7 @@ static ssize_t _VFSIOCTL(void*    pDriverData,
       case VFS_IOCTL_GRAPH_DRAWBITMAP:
         if (pArgs == NULL)
         {
-          return -1;
+          return -EINVAL;
         }
         pDrawBitmapArgs = pArgs;
         bitmapBytes = (uint64_t)pDrawBitmapArgs->width *
@@ -2604,28 +2793,46 @@ static ssize_t _VFSIOCTL(void*    pDriverData,
                                     MEMMGR_MAP_RO | MEMMGR_MAP_KERNEL) == true)
         {
           KERNEL_ENTER_CRITICAL_LOCAL(intState);
+          SpinlockAcquireISR(&sController.modeLock);
           SpinlockAcquireISR(&sController.bufferLock);
-          _DrawBitmap(pDrawBitmapArgs->x,
-                      pDrawBitmapArgs->y,
-                      pDrawBitmapArgs->width,
-                      pDrawBitmapArgs->height,
-                      pDrawBitmapArgs->kpData);
+
+          sController.isGraphicsActive = true;
+
+          if (pDrawBitmapArgs->x == 0U &&
+              pDrawBitmapArgs->y == 0U &&
+              pDrawBitmapArgs->width == sController.screenWidth &&
+              pDrawBitmapArgs->height == sController.screenHeight &&
+              sController.screenPitch == (pDrawBitmapArgs->width * sizeof(uint32_t)) &&
+              bitmapBytes == sController.framebufferSize)
+          {
+            _DirectBlitToVRAM(pDrawBitmapArgs->kpData, (size_t)bitmapBytes);
+          }
+          else
+          {
+            _DrawBitmap(pDrawBitmapArgs->x,
+                        pDrawBitmapArgs->y,
+                        pDrawBitmapArgs->width,
+                        pDrawBitmapArgs->height,
+                        pDrawBitmapArgs->kpData);
+          }
+
           SpinlockReleaseISR(&sController.bufferLock);
+          SpinlockReleaseISR(&sController.modeLock);
           KERNEL_EXIT_CRITICAL_LOCAL(intState);
           retVal = 0;
         }
         else
         {
-          retVal = -1;
+          retVal = -EINVAL;
         }
         break;
       default:
-        retVal = -1;
+        retVal = -EINVAL;
     }
   }
   else
   {
-    retVal = -1;
+    retVal = -EINVAL;
   }
 
   return retVal;

@@ -22,6 +22,7 @@
 /* Included headers */
 #include <CPU.h>
 #include <MMIO.h>
+#include <errno.h>
 #include <Panic.h>
 #include <X64Cpu.h>
 #include <stdint.h>
@@ -914,7 +915,7 @@ static void _ParseDSDT(const S_DSDT* kpDsdtPtr);
  * @param[in] flags The flags for opening the file.
  * @param[in] mode The mode for opening the file.
  *
- * @return The pointer to the file handle or -1 in case of error.
+ * @return The pointer to the file handle or a negative value in case of error.
  */
 static void* _ProcFSOpen(void*       pDriverData,
                          const char* kpPath,
@@ -1980,7 +1981,7 @@ static void _ParseFADT(const S_FADT* kpFadtPtr)
       CPUPortWriteByte(sDrvCtrl.fadt.acpiEnable,
                        (uint16_t)sDrvCtrl.fadt.smiCommandPort);
       timeout = 1000000U;
-      while (timeout-- > 0)
+      while (timeout > 0U)
       {
         pm1a = (sDrvCtrl.pPm1aMMIO != NULL)
                  ? _MMIORead16(sDrvCtrl.pPm1aMMIO)
@@ -1989,8 +1990,9 @@ static void _ParseFADT(const S_FADT* kpFadtPtr)
         {
           break;
         }
+        --timeout;
       }
-      if (timeout == 0)
+      if (timeout == 0U)
       {
         KERNEL_ERROR("Failed to enable ACPI mode\n");
 
@@ -2002,15 +2004,15 @@ static void _ParseFADT(const S_FADT* kpFadtPtr)
   if (kpFadtPtr->header.length >=
       __builtin_offsetof(S_FADT, xDsdt) + sizeof(uint64_t))
   {
-    dsdtAddr = kpFadtPtr->xDsdt;
+    dsdtAddr = sDrvCtrl.fadt.xDsdt;
     if (dsdtAddr == 0)
     {
-      dsdtAddr = (uintptr_t)kpFadtPtr->dsdt;
+      dsdtAddr = (uintptr_t)sDrvCtrl.fadt.dsdt;
     }
   }
   else
   {
-    dsdtAddr = (uintptr_t)kpFadtPtr->dsdt;
+    dsdtAddr = (uintptr_t)sDrvCtrl.fadt.dsdt;
   }
 
   if (dsdtAddr == 0)
@@ -2163,7 +2165,10 @@ static void _ParseMADT(const S_MADT* kpMadtPtr)
                      sDrvCtrl.detectedCPUCount,
                      lapicId);
         /* Create new LAPIC node */
-        pLAPICNode = KMalloc(sizeof(S_LAPICNode), KMALLOC_NO_FREE_POOL);
+        pLAPICNode = KMallocNoFree(sizeof(S_LAPICNode));
+        ACPI_ASSERT(pLAPICNode != NULL,
+                    "Failed to allocate LAPIC node",
+                    ERR_NO_MEMORY);
 
         /* Fill the descriptor */
         pLAPICNode->lapic.lapicId = lapicId;
@@ -2190,7 +2195,10 @@ static void _ParseMADT(const S_MADT* kpMadtPtr)
                    sDrvCtrl.detectedIOAPICCount);
 
       /* Create new IO APIC node */
-      pIOApicNode = KMalloc(sizeof(S_IOAPICNode), KMALLOC_NO_FREE_POOL);
+      pIOApicNode = KMallocNoFree(sizeof(S_IOAPICNode));
+      ACPI_ASSERT(pIOApicNode != NULL,
+                  "Failed to allocate IO APIC node",
+                  ERR_NO_MEMORY);
 
       /* Fill the descriptor */
       pIOApicNode->ioApic.ioApicId = ((S_IOAPIC*)madtEntry)->ioApicId;
@@ -2206,8 +2214,10 @@ static void _ParseMADT(const S_MADT* kpMadtPtr)
              pHeader->length >= sizeof(S_APICInterruptOverride))
     {
       /* Create new IO APIC node */
-      pIntOverrideNode = KMalloc(sizeof(S_InterruptOverrideNode),
-                                 KMALLOC_NO_FREE_POOL);
+      pIntOverrideNode = KMallocNoFree(sizeof(S_InterruptOverrideNode));
+      ACPI_ASSERT(pIntOverrideNode != NULL,
+                  "Failed to allocate interrupt override node",
+                  ERR_NO_MEMORY);
 
       /* Fill the descriptor */
       pIntOverrideNode->intOverride.bus =
@@ -2233,9 +2243,6 @@ static void _ParseMADT(const S_MADT* kpMadtPtr)
     }
     madtEntry += pHeader->length;
   }
-
-  /* Setup the LAPIC IDs for the CPUs */
-  CPUSetupLAPICIds();
 }
 
 static void _ParseHPET(const S_ACPIHPETDescriptor* kpHpetPtr)
@@ -2266,7 +2273,8 @@ static void _ParseHPET(const S_ACPIHPETDescriptor* kpHpetPtr)
   }
 
   /* Create the new HPET node */
-  pHpetNode = KMalloc(sizeof(S_HPETNode), KMALLOC_NO_FREE_POOL);
+  pHpetNode = KMallocNoFree(sizeof(S_HPETNode));
+  ACPI_ASSERT(pHpetNode != NULL, "Failed to allocate HPET node", ERR_NO_MEMORY);
 
   /* Fill the descriptor */
   pHpetNode->hpet.hwRev         = (kpHpetPtr->flags & HPET_FLAGS_HW_REV_MASK) >>
@@ -2322,7 +2330,10 @@ static void _ParseMCFG(const S_MCFGDescriptor* kpMcfgPtr)
   for (i = 0; i < toParse; ++i)
   {
     /* Create the new node */
-    pNode = KMalloc(sizeof(S_PCIConfigNode), KMALLOC_NO_FREE_POOL);
+    pNode = KMallocNoFree(sizeof(S_PCIConfigNode));
+    ACPI_ASSERT(pNode != NULL,
+                "Failed to allocate PCI config node",
+                ERR_NO_MEMORY);
     pNode->pciConfig.baseAddress = kpMcfgPtr->configSpaces[i].baseAddress;
     pNode->pciConfig.pciSegmentGroupNumber =
       kpMcfgPtr->configSpaces[i].pciSegmentGroupNumber;
@@ -2444,7 +2455,7 @@ static void* _ProcFSOpen(void*       pDriverData,
     pEntryOffset = KMallocUser(sizeof(size_t), NULL);
     if (pEntryOffset == NULL)
     {
-      pEntryOffset = (void*)-1;
+      pEntryOffset = (void*)-ENOMEM;
     }
     else
     {
@@ -2453,7 +2464,7 @@ static void* _ProcFSOpen(void*       pDriverData,
   }
   else
   {
-    pEntryOffset = (void*)-1;
+    pEntryOffset = (void*)-EINVAL;
   }
 
   return pEntryOffset;
@@ -2465,14 +2476,14 @@ static int32_t _ProcFSClose(void* pDriverData, void* pFileHandle)
 
   (void)pDriverData;
 
-  if (pFileHandle != (void*)-1 && pFileHandle != NULL)
+  if ((uintptr_t)pFileHandle > 0 && (uintptr_t)pFileHandle < (uintptr_t)-4095)
   {
     KFreeUser(pFileHandle, NULL);
     retCode = 0;
   }
   else
   {
-    retCode = -1;
+    retCode = -EINVAL;
   }
 
   return retCode;
@@ -2488,7 +2499,9 @@ static ssize_t _ProcFSRead(void*  pDriverData,
 
   (void)pDriverData;
 
-  if (pFileHandle != (void*)-1 && pFileHandle != NULL && pBuffer != NULL)
+  if ((uintptr_t)pFileHandle > 0 &&
+      (uintptr_t)pFileHandle < (uintptr_t)-4095 &&
+      pBuffer != NULL)
   {
     pEntryOffset = (size_t*)pFileHandle;
 
@@ -2505,7 +2518,7 @@ static ssize_t _ProcFSRead(void*  pDriverData,
   }
   else
   {
-    retCode = -1;
+    retCode = -EINVAL;
   }
 
   return retCode;
@@ -2519,7 +2532,7 @@ static E_Return _CreateProcFSEntry(void)
   int32_t                  written;
 
   retCode = ProcFSCreateEntry(ACPI_PROCFS_DIR_PATH,
-                              0,
+                              0444,
                               NULL,
                               &sProcFSOps,
                               NULL,

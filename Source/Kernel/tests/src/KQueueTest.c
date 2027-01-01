@@ -17,7 +17,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifdef _TESTING_FRAMEWORK_ENABLED
+#include <TestList.h>
+#if defined(_TESTING_FRAMEWORK_ENABLED) && TEST_OS_KQUEUE_ENABLED
 
 /*******************************************************************************
  * INCLUDES
@@ -325,6 +326,6 @@ void KQueuesTest(void)
     TEST_FRAMEWORK_END();
 }
 
-#endif /* #ifdef _TESTING_FRAMEWORK_ENABLED */
+#endif /* TEST_OS_KQUEUE_ENABLED */
 
 /************************************ EOF *************************************/

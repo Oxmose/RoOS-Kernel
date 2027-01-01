@@ -110,7 +110,7 @@ extern uintptr_t _KERNEL_DEV_TREE_BASE;
 /*******************************************************************************
  * FUNCTIONS
  ******************************************************************************/
-void X64KernelEntry(void)
+void X64KernelEntry(uint32_t mb2Magic, uint32_t mb2InfoAddr)
 {
   /* Start testing framework */
   TEST_FRAMEWORK_START();
@@ -120,12 +120,14 @@ void X64KernelEntry(void)
   DebugOutputInit();
 #endif
 
+  KERNEL_INFO("MB2 Magic: 0x%X\n", mb2Magic);
+  KERNEL_INFO("MB2 Info Addr: 0x%X\n", mb2InfoAddr);
+
   KERNEL_INFO("Starting kernel...\n");
 
   /* Initialize the kernel heap */
   KernelHeapInit();
   KERNEL_SUCCESS("Kernel heap initialized.\n");
-  TEST_POINT_FUNCTION(KernelHeapTest, TEST_KHEAP_ENABLED);
 
   /* Initialize the device tree */
   DeviceTreeInit((uintptr_t)&_KERNEL_DEV_TREE_BASE);
@@ -196,6 +198,7 @@ void X64KernelEntry(void)
   /* Add library and core tests here */
   TEST_POINT_FUNCTION(PanicTest, TEST_PANIC_ENABLED);
   TEST_POINT_FUNCTION(CriticalTest, TEST_CRITICAL_ENABLED);
+  TEST_POINT_FUNCTION(KernelHeapTest, TEST_KHEAP_ENABLED);
   TEST_POINT_FUNCTION(KQueuesTest, TEST_OS_KQUEUE_ENABLED);
   TEST_POINT_FUNCTION(FastQueuesTest, TEST_OS_FAST_QUEUES_ENABLED);
   TEST_POINT_FUNCTION(UHashtableTest, TEST_OS_UHASHTABLE_ENABLED);
@@ -226,7 +229,7 @@ void X64KernelEntry(void)
 #ifndef _TESTING_FRAMEWORK_ENABLED
   KERNEL_INFO("Starting user space...\n");
   /* Initialize the user space */
-  //UserInit();
+  UserInit();
   KERNEL_SUCCESS("User space initialized.\n");
 
   /* Initialize the kernel shell */

@@ -12,7 +12,7 @@
  * @brief Kernel's user entry point.
  *
  * @details Kernel system call manager. Used to register and handle system call
- * entry and exti points.
+ * entry and exit points.
  *
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
@@ -22,6 +22,7 @@
  ******************************************************************************/
 /* Included headers */
 #include <errno.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <Memory.h>
 #include <Signals.h>
@@ -144,7 +145,7 @@ typedef enum
 
 /************************** Static global variables ***************************/
 /** @brief System call handler table */
-T_SyscallHandler spSyscallHandlerTable[SYSCALL_ID_MAX] =
+static const T_SyscallHandler skSyscallHandlerTable[SYSCALL_ID_MAX] =
 {
   [SYSCALL_ID_SLEEP] = SyscallSleepNs,
 #if 0
@@ -193,9 +194,9 @@ void* SystemCallDispatcher(const uint64_t kSyscallId,
 {
   void* returnVal;
 
-  if (kSyscallId < SYSCALL_ID_MAX)
+  if (kSyscallId < SYSCALL_ID_MAX && skSyscallHandlerTable[kSyscallId] != NULL)
   {
-    returnVal = spSyscallHandlerTable[kSyscallId](pParam0,
+    returnVal = skSyscallHandlerTable[kSyscallId](pParam0,
                                                   pParam1,
                                                   pParam2,
                                                   pParam3,

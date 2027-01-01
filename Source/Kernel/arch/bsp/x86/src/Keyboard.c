@@ -590,6 +590,7 @@ static E_Return _Attach(void)
         KBD_ASSERT(error == NO_ERROR,
                   "Failed to destroy keyboard semaphore",
                   error);
+        retCode = ERR_EXCEEDED_LIMIT;
       }
     }
   }
@@ -623,10 +624,6 @@ static bool _KeyboardInterruptHandler(void)
       data = 0;
     }
     InterruptSetEOI(sInputCtrl.irqNumber);
-
-    /* Check is we received a data */
-    data = CPUPortReadByte(KEYBOARD_DATA_PORT);
-    data = _ManageKeycode(data);
 
     if (data != 0)
     {
@@ -861,12 +858,12 @@ static void* _KeyboardVFSOpen(void*       pDrvCtrl,
   if (kpPath == NULL || *kpPath != '\0')
   {
     /* The path must be empty */
-    pRetHandle = (void*)-1;
+    pRetHandle = (void*)-EINVAL;
   }
   else if (flags != O_RDONLY)
   {
     /* The flags must be O_RDONLY */
-    pRetHandle = (void*)-1;
+    pRetHandle = (void*)-EPERM;
   }
   else
   {
@@ -881,13 +878,13 @@ static int32_t _KeyboardVFSClose(void* pDrvCtrl, void* pHandle)
   int32_t retCode;
   (void)pDrvCtrl;
 
-  if (pHandle == (void*)-1)
+  if (pHandle == NULL)
   {
-    retCode = -1;
+    retCode = 0;
   }
   else
   {
-    retCode = 0;
+    retCode = -EINVAL;
   }
 
   return retCode;
@@ -900,15 +897,14 @@ static ssize_t _KeyboardVFSRead(void*  pDrvCtrl,
 {
   ssize_t retVal;
 
-  if (pHandle == (void*)-1)
-  {
-    retVal = -1;
-  }
-  else
+  if (pHandle == NULL && pBuffer != NULL)
   {
     retVal = _KeyboardRead(pDrvCtrl, pBuffer, count);
   }
-
+  else
+  {
+    retVal = -EINVAL;
+  }
   return retVal;
 }
 

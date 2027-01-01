@@ -300,7 +300,8 @@ static E_Return _Attach(void);
 
 /************************* Imported global variables **************************/
 /** @brief Start address of the registered kernel PCI drivers table */
-extern uintptr_t _START_PCI_TABLE_ADDR;
+extern const uintptr_t _START_PCI_TABLE_ADDR[];
+extern const uintptr_t _END_PCI_TABLE_ADDR[];
 
 /************************* Exported global variables **************************/
 /* None */
@@ -1285,7 +1286,11 @@ static E_Return _ProbeDevices(const S_PCIConfigNode* kpPCIConfigList)
               registerValue = _MMIORead32(&pFunction->subsystemVendorID);
               subsystemVendorID = registerValue & 0xFFFFU;
               subsystemID = registerValue >> 16;
-              pDevice = KMalloc(sizeof(S_PCIDevice), KMALLOC_NO_FREE_POOL);
+              pDevice = KMallocNoFree(sizeof(S_PCIDevice));
+              PCIE_ASSERT(pDevice != NULL,
+                          "Failed to allocate memory for PCIe device descriptor",
+                          ERR_NO_MEMORY);
+
               memset(pDevice, 0, sizeof(S_PCIDevice));
               KERNEL_DEBUG(PCIE_DRIVER_DEBUG_ENABLED,
                             MODULE_NAME,
@@ -1376,11 +1381,11 @@ static E_Return _Attach(void)
     while (pDevice != NULL)
     {
       /* Get the head of the registered drivers section */
-      driverTableCursor = (uintptr_t)&_START_PCI_TABLE_ADDR;
+      driverTableCursor = (uintptr_t)_START_PCI_TABLE_ADDR;
       pDriver = *(S_PCIDriver**)driverTableCursor;
 
       /* Compare with the list of registered drivers */
-      while (pDriver != NULL)
+      while (driverTableCursor < (uintptr_t)_END_PCI_TABLE_ADDR)
       {
         registerValue = _MMIORead32(&pDevice->pFunction->vendorID);
         vendorID      = registerValue & 0xFFFFU;
@@ -1493,9 +1498,7 @@ size_t PCIGetBARSize(const S_PCIFunction* kpFunction, const uint8_t kBARIndex)
     }
     size = (size_t)rawSize;
   }
-  else if (type == PCI_BAR_TYPE_MEM64  &&
-           (kBARIndex & 1U) == 0U &&
-           kBARIndex < (maxBars - 1U))
+  else if (type == PCI_BAR_TYPE_MEM64 && kBARIndex < (maxBars - 1U))
   {
     valueSaveSecond = _MMIORead32(pBarValue + 1U);
 
@@ -1545,9 +1548,7 @@ uintptr_t PCIGetBARAddress(const S_PCIFunction* kpFunction,
     pBarValue = (uint32_t*)&kpFunction->bar0 + kBARIndex;
     type = PCIGetBARType(_MMIORead32(pBarValue));
 
-    if (type == PCI_BAR_TYPE_MEM64  &&
-        (kBARIndex & 1U) == 0U &&
-        kBARIndex < (maxBars - 1U))
+    if (type == PCI_BAR_TYPE_MEM64 && kBARIndex < (maxBars - 1U))
     {
       barValue[0] = _MMIORead32(pBarValue);
       barValue[1] = _MMIORead32(pBarValue + 1U);
@@ -2059,7 +2060,6 @@ uint8_t PCIFindCapability(const S_PCIDevice* kpDevice, const uint8_t kCapId)
       /* Guard against unimplemented or disconnected bus reads */
       if (currentId == 0xFFU)
       {
-        capOffset = 0U;
         break;
       }
 
@@ -2071,17 +2071,9 @@ uint8_t PCIFindCapability(const S_PCIDevice* kpDevice, const uint8_t kCapId)
       /* Advance to the next capability pointer located at offset + 1 */
       capOffset = PCIReadConfig8(kpDevice, capOffset + 1U) & 0xFCU;
     }
-    if (i == PCI_MAX_CAP_VISIT)
-    {
-      capOffset = 0;
-    }
-  }
-  else
-  {
-    capOffset = 0;
   }
 
-  return capOffset;
+  return 0;
 }
 
 uint16_t PCIFindExtendedCapability(const S_PCIDevice* kpDevice,

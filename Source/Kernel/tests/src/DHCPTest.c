@@ -1,4 +1,5 @@
-#ifdef _TESTING_FRAMEWORK_ENABLED
+#include <TestList.h>
+#if defined(_TESTING_FRAMEWORK_ENABLED) && TEST_DHCP_ENABLED
 
 #include <CPU.h>
 #include <CPUSet.h>

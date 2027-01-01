@@ -14,8 +14,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __LIB_STDLIB_H_
-#define __LIB_STDLIB_H_
+#ifndef LIB_STDLIB_H_
+#define LIB_STDLIB_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -142,6 +142,6 @@ int vsnprintf(char*             pBuffer,
               size_t            size,
               const char*       kpFmt,
               __builtin_va_list args);
-#endif /* #ifndef __LIB_STDLIB_H_ */
+#endif /* #ifndef LIB_STDLIB_H_ */
 
 /************************************ EOF *************************************/

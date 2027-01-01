@@ -15,7 +15,8 @@
  *
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
-#ifdef _TESTING_FRAMEWORK_ENABLED
+#include <TestList.h>
+#if defined(_TESTING_FRAMEWORK_ENABLED) && TEST_CPUID_ENABLED
 
 /*******************************************************************************
  * INCLUDES
@@ -123,6 +124,6 @@ void CPUIDTest(void)
   TEST_FRAMEWORK_END();
 }
 
-#endif /* #ifdef _TESTING_FRAMEWORK_ENABLED */
+#endif /* TEST_CPUID_ENABLED */
 
 /************************************ EOF *************************************/

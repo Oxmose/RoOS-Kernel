@@ -18,8 +18,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __CORE_KERNELSHELL_H_
-#define __CORE_KERNELSHELL_H_
+#ifndef CORE_KERNELSHELL_H_
+#define CORE_KERNELSHELL_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -70,6 +70,6 @@
  */
 void KernelShellInit(void);
 
-#endif /* #ifndef __CORE_KERNELSHELL_H_ */
+#endif /* #ifndef CORE_KERNELSHELL_H_ */
 
 /************************************ EOF *************************************/

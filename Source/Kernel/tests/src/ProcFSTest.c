@@ -15,12 +15,14 @@
  *
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
-#ifdef _TESTING_FRAMEWORK_ENABLED
+#include <TestList.h>
+#if defined(_TESTING_FRAMEWORK_ENABLED) && TEST_PROCFS_ENABLED
 
 /*******************************************************************************
  * INCLUDES
  ******************************************************************************/
 /* Included headers */
+#include <errno.h>
 #include <string.h>
 #include <stdint.h>
 #include <ProcFS.h>
@@ -346,7 +348,7 @@ static void _TestOpenBranches(void)
   TEST_POINT_ASSERT_RCODE(TEST_PROCFS_OPEN(31), retCode == NO_ERROR, NO_ERROR,
                           retCode, TEST_PROCFS_ENABLED);
   fd = VFSOpen("/proc/branches/no_open", O_RDONLY, 4);
-  TEST_POINT_ASSERT_INT(TEST_PROCFS_OPEN(32), fd == -1, -1, fd,
+  TEST_POINT_ASSERT_INT(TEST_PROCFS_OPEN(32), fd == -EACCES, -EACCES, fd,
                         TEST_PROCFS_ENABLED);
 
   pEntry = NULL;
@@ -355,10 +357,10 @@ static void _TestOpenBranches(void)
   TEST_POINT_ASSERT_RCODE(TEST_PROCFS_OPEN(33), retCode == NO_ERROR, NO_ERROR,
                           retCode, TEST_PROCFS_ENABLED);
   fd = VFSOpen("/proc/branches/fail_open", O_RDONLY, 4);
-  TEST_POINT_ASSERT_INT(TEST_PROCFS_OPEN(34), fd == -1, -1, fd,
+  TEST_POINT_ASSERT_INT(TEST_PROCFS_OPEN(34), fd == -EIO, -EIO, fd,
                         TEST_PROCFS_ENABLED);
   fd = VFSOpen("/proc/branches/fail", O_RDONLY, 4);
-  TEST_POINT_ASSERT_INT(TEST_PROCFS_OPEN(35), fd == -1, -1, fd,
+  TEST_POINT_ASSERT_INT(TEST_PROCFS_OPEN(35), fd == -ENOENT, -ENOENT, fd,
                         TEST_PROCFS_ENABLED);
 
   pEntry = NULL;
@@ -382,7 +384,7 @@ static void _TestOpenBranches(void)
   TEST_POINT_ASSERT_INT(TEST_PROCFS_OPEN(40), fd >= 0, 0, fd,
                         TEST_PROCFS_ENABLED);
   retVal = VFSClose(fd);
-  TEST_POINT_ASSERT_INT(TEST_PROCFS_OPEN(41), retVal == -1, -1, retVal,
+  TEST_POINT_ASSERT_INT(TEST_PROCFS_OPEN(41), retVal == -EIO, -EIO, retVal,
                         TEST_PROCFS_ENABLED);
 
   fd = VFSOpen("/proc", O_RDONLY, 0);
@@ -392,10 +394,10 @@ static void _TestOpenBranches(void)
   TEST_POINT_ASSERT_INT(TEST_PROCFS_OPEN(43), retVal == 0, 0, retVal,
                         TEST_PROCFS_ENABLED);
   fd = VFSOpen("/proc", O_RDWR, 0);
-  TEST_POINT_ASSERT_INT(TEST_PROCFS_OPEN(44), fd == -1, -1, fd,
+  TEST_POINT_ASSERT_INT(TEST_PROCFS_OPEN(44), fd == -EACCES, -EACCES, fd,
                         TEST_PROCFS_ENABLED);
   fd = VFSOpen("/proc/branches", O_RDWR, 0);
-  TEST_POINT_ASSERT_INT(TEST_PROCFS_OPEN(45), fd == -1, -1, fd,
+  TEST_POINT_ASSERT_INT(TEST_PROCFS_OPEN(45), fd == -EACCES, -EACCES, fd,
                         TEST_PROCFS_ENABLED);
 }
 
@@ -430,7 +432,7 @@ static void _TestOperations(void)
   TEST_POINT_ASSERT_INT(TEST_PROCFS_READ(1), memcmp(buffer, "read", 4) == 0,
                         0, memcmp(buffer, "read", 4), TEST_PROCFS_ENABLED);
   retVal = VFSRead(fd, buffer, 2);
-  TEST_POINT_ASSERT_INT(TEST_PROCFS_READ(3), retVal == -1, -1, retVal,
+  TEST_POINT_ASSERT_INT(TEST_PROCFS_READ(3), retVal == -EIO, -EIO, retVal,
                         TEST_PROCFS_ENABLED);
   retVal = VFSWrite(fd, "x", 1);
   TEST_POINT_ASSERT_INT(TEST_PROCFS_WRITE(0), retVal == 1, 1, retVal,
@@ -450,10 +452,11 @@ static void _TestOperations(void)
   TEST_POINT_ASSERT_INT(TEST_PROCFS_OPEN(10), fd >= 0, 0, fd,
                         TEST_PROCFS_ENABLED);
   retVal = VFSWrite(fd, "x", 1);
-  TEST_POINT_ASSERT_INT(TEST_PROCFS_WRITE(1), retVal == -1, -1, retVal,
+  TEST_POINT_ASSERT_INT(TEST_PROCFS_WRITE(1), retVal == -EACCES, -EACCES,
+                        retVal,
                         TEST_PROCFS_ENABLED);
   retVal = VFSIOCTL(fd, 1, NULL);
-  TEST_POINT_ASSERT_INT(TEST_PROCFS_IOCTL(1), retVal == -1, -1, retVal,
+  TEST_POINT_ASSERT_INT(TEST_PROCFS_IOCTL(1), retVal == 73, 73, retVal,
                         TEST_PROCFS_ENABLED);
   retVal = VFSClose(fd);
   TEST_POINT_ASSERT_INT(TEST_PROCFS_OPEN(11), retVal == 0, 0, retVal,
@@ -463,7 +466,7 @@ static void _TestOperations(void)
   TEST_POINT_ASSERT_INT(TEST_PROCFS_OPEN(12), fd >= 0, 0, fd,
                         TEST_PROCFS_ENABLED);
   retVal = VFSRead(fd, NULL, 1);
-  TEST_POINT_ASSERT_INT(TEST_PROCFS_READ(2), retVal == -1, -1, retVal,
+  TEST_POINT_ASSERT_INT(TEST_PROCFS_READ(2), retVal == -EIO, -EIO, retVal,
                         TEST_PROCFS_ENABLED);
   retVal = VFSClose(fd);
   TEST_POINT_ASSERT_INT(TEST_PROCFS_OPEN(13), retVal == 0, 0, retVal,
@@ -480,7 +483,10 @@ static void _TestOperations(void)
   VFSClose(fd);
 
   fd = VFSOpen("/proc/ops/file", O_RDONLY, 1);
-  TEST_POINT_ASSERT_INT(TEST_PROCFS_OPEN(14), fd == -1, -1, fd,
+  TEST_POINT_ASSERT_INT(TEST_PROCFS_OPEN(14), fd >= 0, 0, fd,
+                        TEST_PROCFS_ENABLED);
+  retVal = VFSClose(fd);
+  TEST_POINT_ASSERT_INT(TEST_PROCFS_OPEN(15), retVal == 0, 0, retVal,
                         TEST_PROCFS_ENABLED);
 
   pDirectory = NULL;
@@ -494,10 +500,15 @@ static void _TestOperations(void)
   TEST_POINT_ASSERT_INT(TEST_PROCFS_READDIR(8), retVal == 1, 1, retVal,
                         TEST_PROCFS_ENABLED);
   retVal = VFSReaddir(fd, &dirEntry);
-  TEST_POINT_ASSERT_INT(TEST_PROCFS_READDIR(9), retVal == 0, 0, retVal,
+  TEST_POINT_ASSERT_INT(TEST_PROCFS_READDIR(9), retVal == 1, 1, retVal,
+                        TEST_PROCFS_ENABLED);
+  TEST_POINT_ASSERT_INT(TEST_PROCFS_READDIR(13),
+                        strcmp(dirEntry.pName, "..") == 0,
+                        0,
+                        strcmp(dirEntry.pName, ".."),
                         TEST_PROCFS_ENABLED);
   retVal = VFSReaddir(fd, &dirEntry);
-  TEST_POINT_ASSERT_INT(TEST_PROCFS_READDIR(10), retVal == -1, -1, retVal,
+  TEST_POINT_ASSERT_INT(TEST_PROCFS_READDIR(10), retVal == 0, 0, retVal,
                         TEST_PROCFS_ENABLED);
   VFSClose(fd);
 
@@ -505,21 +516,21 @@ static void _TestOperations(void)
   TEST_POINT_ASSERT_INT(TEST_PROCFS_READDIR(11), fd >= 0, 0, fd,
                         TEST_PROCFS_ENABLED);
   retVal = VFSReaddir(fd, &dirEntry);
-  TEST_POINT_ASSERT_INT(TEST_PROCFS_READDIR(12), retVal == -1, -1, retVal,
+  TEST_POINT_ASSERT_INT(TEST_PROCFS_READDIR(12), retVal == -EIO, -EIO, retVal,
                         TEST_PROCFS_ENABLED);
   VFSClose(fd);
 
-  fd = VFSOpen("/proc/branches/fail_close", O_RDONLY, 4);
+  fd = VFSOpen("/proc/branches/fail_close", O_RDWR, 4);
   TEST_POINT_ASSERT_INT(TEST_PROCFS_READ(4), fd >= 0, 0, fd,
                         TEST_PROCFS_ENABLED);
   retVal = VFSRead(fd, buffer, sizeof(buffer));
-  TEST_POINT_ASSERT_INT(TEST_PROCFS_READ(5), retVal == -1, -1, retVal,
+  TEST_POINT_ASSERT_INT(TEST_PROCFS_READ(5), retVal == -EIO, -EIO, retVal,
                         TEST_PROCFS_ENABLED);
   retVal = VFSWrite(fd, "x", 1);
-  TEST_POINT_ASSERT_INT(TEST_PROCFS_WRITE(2), retVal == -1, -1, retVal,
+  TEST_POINT_ASSERT_INT(TEST_PROCFS_WRITE(2), retVal == -EIO, -EIO, retVal,
                         TEST_PROCFS_ENABLED);
   retVal = VFSIOCTL(fd, 1, NULL);
-  TEST_POINT_ASSERT_INT(TEST_PROCFS_IOCTL(2), retVal == -1, -1, retVal,
+  TEST_POINT_ASSERT_INT(TEST_PROCFS_IOCTL(2), retVal == -EIO, -EIO, retVal,
                         TEST_PROCFS_ENABLED);
   VFSClose(fd);
 }
@@ -569,6 +580,6 @@ void ProcFSTest(void)
   TEST_FRAMEWORK_END();
 }
 
-#endif /* #ifdef _TESTING_FRAMEWORK_ENABLED */
+#endif /* TEST_PROCFS_ENABLED */
 
 /************************************ EOF *************************************/

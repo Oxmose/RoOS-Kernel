@@ -40,6 +40,8 @@
 extern _KERNEL_STACKS_BASE
 extern _kernelPDP
 extern _kernelPGDir
+extern _multibootMagic
+extern _multibootInfoPtr
 
 ;-------------------------------------------------------------------------------
 ; EXTERN FUNCTIONS
@@ -63,7 +65,17 @@ global _bootedCPUCount
 section .text
 align 4
 __kInitx86_64:
-  ; Write the core ID into PID
+  ; Write BSP core ID (0) into IA32_TSC_AUX (0xC0000103) if RDTSCP is supported
+  mov eax, 0x80000000
+  cpuid
+  cmp eax, 0x80000001
+  jb  __stackInit
+
+  mov eax, 0x80000001
+  cpuid
+  test edx, (1 << 27)
+  jz  __stackInit
+
   xor rax, rax
   xor rdx, rdx
   mov rcx, 0xC0000103
@@ -75,6 +87,7 @@ __stackInit:
   mov rax, _KERNEL_STACKS_BASE
   mov rbx, KERNEL_STACK_SIZE - 16
   add rax, rbx
+  and rax, ~0x0F
   mov rbx, 0
   mov [rax], rbx
   mov rsp, rax
@@ -85,13 +98,11 @@ __stackInit:
   mov rbx, _bootedCPUCount
   mov [rbx], eax
 
-; __kInitCleanPGDir:
-;   ; Clean the low entries in the kernel page directory
-;   mov rbx, 0
-;   mov rax, _kernelPDP
-;   mov [rax], rbx
-;   mov rax, _kernelPGDir
-;   mov [rax], rbx
+  ; Pass Multiboot2 magic (RDI) and physical info pointer (RSI) to X64KernelEntry
+  mov rbx, _multibootMagic
+  mov edi, [rbx]
+  mov rbx, _multibootInfoPtr
+  mov esi, [rbx]
 
   ; Jump to kernel entry
   call X64KernelEntry

@@ -15,8 +15,8 @@
  ******************************************************************************/
 
 
-#ifndef __LIB_STDINT_H_
-#define __LIB_STDINT_H_
+#ifndef LIB_STDINT_H_
+#define LIB_STDINT_H_
 
 
 /*******************************************************************************
@@ -62,6 +62,9 @@
 #define UINT32_MAX 0xffffffff
 /** @brief uint64_t maximal value. */
 #define UINT64_MAX 0xffffffffffffffffULL
+
+/** @brief Defines the maximum value for uintptr_t. */
+#define UINTPTR_MAX UINT64_MAX
 
 /*******************************************************************************
  * STRUCTURES AND TYPES
@@ -125,6 +128,6 @@ typedef unsigned long long uint64_t;
 
 /* None */
 
-#endif /* #ifndef __LIB_STDINT_H_ */
+#endif /* #ifndef LIB_STDINT_H_ */
 
 /************************************ EOF *************************************/

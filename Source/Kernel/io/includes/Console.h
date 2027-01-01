@@ -18,8 +18,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __IO_CONSOLE_H_
-#define __IO_CONSOLE_H_
+#ifndef IO_CONSOLE_H_
+#define IO_CONSOLE_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -278,6 +278,6 @@ ssize_t ConsoleRead(char* pBuffer, const size_t kBufferSize);
  */
 void ConsoleFlush(void);
 
-#endif /* #ifndef __IO_CONSOLE_H_ */
+#endif /* #ifndef IO_CONSOLE_H_ */
 
 /************************************ EOF *************************************/

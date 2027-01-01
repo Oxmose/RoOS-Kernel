@@ -47,37 +47,51 @@
 #define MODULE_NAME "CPUID"
 
 /** @brief Request vendor string. */
-#define CPUID_GETVENDORSTRING          0x00000000
+#define CPUID_GETVENDORSTRING          0x00000000U
 /** @brief Request capabled CPUID features. */
-#define CPUID_GETFEATURES              0x00000001
+#define CPUID_GETFEATURES              0x00000001U
+/** @brief Request Intel Cache/TLB descriptors. */
+#define CPUID_GETCACHETLB_INTEL        0x00000002U
 /** @brief Cache information for Intel CPUs */
-#define CPUID_GETCACHEINFO_INTEL       0x00000004
+#define CPUID_GETCACHEINFO_INTEL       0x00000004U
 /** @brief Cache information for Intel CPUs */
-#define CPUID_GETEXTBASE_FEATURES      0x00000007
+#define CPUID_GETEXTBASE_FEATURES      0x00000007U
 /** @brief Request extended state flags. */
-#define CPUID_GET_EXTENDED_STATE_FLAGS 0x0000000D
+#define CPUID_GET_EXTENDED_STATE_FLAGS 0x0000000DU
+/** @brief Request Intel Extended Topology Enumeration. */
+#define CPUID_GETTOPOLOGY_INTEL        0x0000000BU
+/** @brief Request Intel Crystal Clock / TSC ratio. */
+#define CPUID_GETTSC_RATIO_INTEL       0x00000015U
+/** @brief Request Intel Processor Frequency Info. */
+#define CPUID_GETFREQ_INTEL            0x00000016U
+/** @brief Request Intel Deterministic Address Translation (TLB). */
+#define CPUID_GETTLBINFO_INTEL         0x00000018U
 /** @brief Request extended CPUID features. */
-#define CPUID_GETEXTENDED_AVAILABLE    0x80000000
+#define CPUID_GETEXTENDED_AVAILABLE    0x80000000U
 /** @brief Request Intel CPUID features. */
-#define CPUID_GETEXTENTED_FEATURES     0x80000001
+#define CPUID_GETEXTENTED_FEATURES     0x80000001U
 /** @brief Request CPU brand string. */
-#define CPUID_GETBRANDSTRING_START     0x80000002
+#define CPUID_GETBRANDSTRING_START     0x80000002U
 /** @brief Request Intel brand string extended. */
-#define CPUID_GETBRANDSTRING_MID       0x80000003
+#define CPUID_GETBRANDSTRING_MID       0x80000003U
 /** @brief Request Intel brand string end. */
-#define CPUID_GETBRANDSTRING_END       0x80000004
+#define CPUID_GETBRANDSTRING_END       0x80000004U
 /** @brief Request AMD L1 Cache and TLB info. */
-#define CPUID_GETL1CACHETLBINFO_AMD    0x80000005
+#define CPUID_GETL1CACHETLBINFO_AMD    0x80000005U
 /** @brief Request AMD L2, L3 Cache and TLB info. */
-#define CPUID_GETL2CACHETLBINFO_AMD    0x80000006
+#define CPUID_GETL2CACHETLBINFO_AMD    0x80000006U
 /** @brief Request CPU Power Management */
-#define CPUID_GETPOWERMANAGEMENT       0x80000007
+#define CPUID_GETPOWERMANAGEMENT       0x80000007U
 /** @brief Request capacity and extended flags. */
-#define CPUID_GETCAPACITY_EXT_FLAGS    0x80000008
+#define CPUID_GETCAPACITY_EXT_FLAGS    0x80000008U
+/** @brief Request AMD 1GB Page TLB information. */
+#define CPUID_GET1GBTLBINFO_AMD        0x80000019U
 /** @brief Cache information for AMD CPUs */
-#define CPUID_GETCACHEINFO_AMD         0x8000001D
+#define CPUID_GETCACHEINFO_AMD         0x8000001DU
+/** @brief Request AMD Extended APIC / Core Topology. */
+#define CPUID_GETTOPOLOGY_AMD          0x8000001EU
 /** @brief Extended information for AMD CPUs */
-#define CPUID_GETAMDEXTINFO            0x80000021
+#define CPUID_GETAMDEXTINFO            0x80000021U
 
 /** @brief CPUID Vendor String for Intel processors  */
 #define VENDOR_INTEL "GenuineIntel"
@@ -85,6 +99,17 @@
 #define VENDOR_AMD "AuthenticAMD"
 /** @brief CPUID Vendor String for K5 AMD processors  */
 #define VENDOR_AK5 "AMDisbetter!"
+
+/** @brief MSR for CPU Microcode Update Revision. */
+#define MSR_IA32_BIOS_SIGN_ID 0x0000008BU
+
+/** @brief AMD COFVID Status MSR (P0 Core Frequency). */
+#define MSR_AMD_COFVID_STATUS 0xC0010071U
+
+/** @brief Hypervisor CPUID base leaf. */
+#define CPUID_HYPERVISOR_BASE 0x40000000U
+/** @brief Maximum Hypervisor CPUID base leaf to scan. */
+#define CPUID_HYPERVISOR_MAX  0x40001000U
 
 /****************************************
  * CPUID General Features 0x00000001
@@ -697,161 +722,161 @@
  ***************************************/
 
 /** @brief Base CPU family ID mask. */
-#define EAX_FAMILY_ID 0xF00
+#define EAX_FAMILY_ID 0xF00U
 /** @brief Base CPU family ID offset. */
-#define EAX_FAMILY_ID_OFF 8
+#define EAX_FAMILY_ID_OFF 8U
 
 /** @brief Extended CPU family ID mask. */
-#define EAX_FAMILY_ID_EXT 0xFF00000
+#define EAX_FAMILY_ID_EXT 0xFF00000U
 /** @brief Extended CPU family ID offset. */
-#define EAX_FAMILY_ID_EXT_OFF 20
+#define EAX_FAMILY_ID_EXT_OFF 20U
 
 /** @brief Base CPU model ID mask. */
-#define EAX_MODEL_ID 0xF0
+#define EAX_MODEL_ID 0xF0U
 /** @brief Base CPU model ID offset. */
-#define EAX_MODEL_ID_OFF 4
+#define EAX_MODEL_ID_OFF 4U
 
 /** @brief Extended CPU model ID mask. */
-#define EAX_MODEL_ID_EXT 0xF0000
+#define EAX_MODEL_ID_EXT 0xF0000U
 /** @brief Extended CPU model ID offset. */
-#define EAX_MODEL_ID_EXT_OFF 16
+#define EAX_MODEL_ID_EXT_OFF 16U
 
 /** @brief CPU stepping ID mask. */
-#define EAX_STEPPING_ID 0xF
+#define EAX_STEPPING_ID 0xFU
 /** @brief CPU stepping ID offset. */
-#define EAX_STEPPING_ID_OFF 0
+#define EAX_STEPPING_ID_OFF 0U
 
 /** @brief CLFLUSH instruction cache line size mask. */
-#define EBX_CFLUSH_SIZE 0xFF00
+#define EBX_CFLUSH_SIZE 0xFF00U
 /** @brief CLFLUSH instruction cache line size offset. */
-#define EBX_CFLUSH_SIZE_OFF 8
+#define EBX_CFLUSH_SIZE_OFF 8U
 
 /** @brief Initial local APIC physical ID mask. */
-#define EBX_INIT_LAPIC 0xFF000000
+#define EBX_INIT_LAPIC 0xFF000000U
 /** @brief Initial local APIC physical ID offset. */
-#define EBX_INIT_LAPIC_OFF 24
+#define EBX_INIT_LAPIC_OFF 24U
 
 /** @brief Cache type field mask. */
-#define EAX_CACHE_TYPE 0x1F
+#define EAX_CACHE_TYPE 0x1FU
 /** @brief Cache type field offset. */
-#define EAX_CACHE_TYPE_OFF 0
+#define EAX_CACHE_TYPE_OFF 0U
 
 /** @brief Cache level (1-based) mask. */
-#define EAX_CACHE_LEVEL 0xE0
+#define EAX_CACHE_LEVEL 0xE0U
 /** @brief Cache level (1-based) offset. */
-#define EAX_CACHE_LEVEL_OFF 5
+#define EAX_CACHE_LEVEL_OFF 5U
 
 /** @brief Ways of associativity (0-based) mask. */
-#define EBX_CACHE_WAYS 0xFFC00000
+#define EBX_CACHE_WAYS 0xFFC00000U
 /** @brief Ways of associativity (0-based) offset. */
-#define EBX_CACHE_WAYS_OFF 22
+#define EBX_CACHE_WAYS_OFF 22U
 
 /** @brief Physical line partitions (0-based) mask. */
-#define EBX_CACHE_PARTS 0x003FF000
+#define EBX_CACHE_PARTS 0x003FF000U
 /** @brief Physical line partitions (0-based) offset. */
-#define EBX_CACHE_PARTS_OFF 12
+#define EBX_CACHE_PARTS_OFF 12U
 
 /** @brief System coherency line size (0-based) mask. */
-#define EBX_CACHE_LINESIZE 0xFFF
+#define EBX_CACHE_LINESIZE 0xFFFU
 /** @brief System coherency line size (0-based) offset. */
-#define EBX_CACHE_LINESIZE_OFF 0
+#define EBX_CACHE_LINESIZE_OFF 0U
 
 /** @brief Cache number of sets (0-based) mask. */
-#define ECX_CACHE_SETS 0xFFFFFFFF
+#define ECX_CACHE_SETS 0xFFFFFFFFU
 /** @brief Cache number of sets (0-based) offset. */
-#define ECX_CACHE_SETS_OFF 0
+#define ECX_CACHE_SETS_OFF 0U
 
 /** @brief L1 icache line size, in bytes mask. */
-#define EDX_AMD_ICACHE_LINESIZE 0xFF
+#define EDX_AMD_ICACHE_LINESIZE 0xFFU
 /** @brief L1 icache line size, in bytes iffset. */
-#define EDX_AMD_ICACHE_LINESIZE_OFF 0
+#define EDX_AMD_ICACHE_LINESIZE_OFF 0U
 
 /** @brief L1 icache associativity mask. */
-#define EDX_AMD_ICACHE_WAYS 0xFF0000
+#define EDX_AMD_ICACHE_WAYS 0xFF0000U
 /** @brief L1 icache associativity offset. */
-#define EDX_AMD_ICACHE_WAYS_OFF 16
+#define EDX_AMD_ICACHE_WAYS_OFF 16U
 
 /** @brief L1 icache size, in KB mask. */
-#define EDX_AMD_ICACHE_SZE 0xFF000000
+#define EDX_AMD_ICACHE_SZE 0xFF000000U
 /** @brief L1 icache size, in KB offset. */
-#define EDX_AMD_ICACHE_SZE_OFF 24
+#define EDX_AMD_ICACHE_SZE_OFF 24U
 
 /** @brief icache number of lines per tag mask. */
-#define EDX_ICACHE_PARTS 0xFF00
+#define EDX_ICACHE_PARTS 0xFF00U
 /** @brief icache number of lines per tag offset. */
-#define EDX_ICACHE_PARTS_OFF 8
+#define EDX_ICACHE_PARTS_OFF 8U
 
 /** @brief L1 dcache line size, in bytes mask. */
-#define ECX_AMD_DCACHE_LINESIZE 0xFF
+#define ECX_AMD_DCACHE_LINESIZE 0xFFU
 /** @brief L1 dcache line size, in bytes iffset. */
-#define ECX_AMD_DCACHE_LINESIZE_OFF 0
+#define ECX_AMD_DCACHE_LINESIZE_OFF 0U
 
 /** @brief L1 dcache associativity mask. */
-#define ECX_AMD_DCACHE_WAYS 0xFF0000
+#define ECX_AMD_DCACHE_WAYS 0xFF0000U
 /** @brief L1 dcache associativity offset. */
-#define ECX_AMD_DCACHE_WAYS_OFF 16
+#define ECX_AMD_DCACHE_WAYS_OFF 16U
 
 /** @brief L1 dcache size, in KB mask. */
-#define ECX_AMD_DCACHE_SZE 0xFF000000
+#define ECX_AMD_DCACHE_SZE 0xFF000000U
 /** @brief L1 dcache size, in KB offset. */
-#define ECX_AMD_DCACHE_SZE_OFF 24
+#define ECX_AMD_DCACHE_SZE_OFF 24U
 
 /** @brief L1 dcache number of lines per tag mask. */
-#define ECX_DCACHE_PARTS 0xFF00
+#define ECX_DCACHE_PARTS 0xFF00U
 /** @brief L1 dcache number of lines per tag offset. */
-#define ECX_DCACHE_PARTS_OFF 8
+#define ECX_DCACHE_PARTS_OFF 8U
 
 /** @brief L2 cache line size, in bytes mask. */
-#define ECX_AMD_L2CACHE_LINESIZE 0xFF
+#define ECX_AMD_L2CACHE_LINESIZE 0xFFU
 /** @brief L2 cache line size, in bytes offset. */
-#define ECX_AMD_L2CACHE_LINESIZE_OFF 0
+#define ECX_AMD_L2CACHE_LINESIZE_OFF 0U
 
 /** @brief L2 cache associativity mask. */
-#define ECX_AMD_L2CACHE_WAYS 0xF000
+#define ECX_AMD_L2CACHE_WAYS 0xF000U
 /** @brief L2 cache associativity offset. */
-#define ECX_AMD_L2CACHE_WAYS_OFF 12
+#define ECX_AMD_L2CACHE_WAYS_OFF 12U
 
 /** @brief L2 cache size, in KB mask. */
-#define ECX_AMD_L2CACHE_SZE 0xFFFF0000
+#define ECX_AMD_L2CACHE_SZE 0xFFFF0000U
 /** @brief L2 cache size, in KB offset. */
-#define ECX_AMD_L2CACHE_SZE_OFF 16
+#define ECX_AMD_L2CACHE_SZE_OFF 16U
 
 /** @brief L2 cache number of lines per tag mask. */
-#define ECX_L2CACHE_PARTS 0xF00
+#define ECX_L2CACHE_PARTS 0xF00U
 /** @brief L2 cache number of lines per tag offset. */
-#define ECX_L2CACHE_PARTS_OFF 8
+#define ECX_L2CACHE_PARTS_OFF 8U
 
 /** @brief L3 cache line size, in bytes mask. */
-#define EDX_AMD_L3CACHE_LINESIZE 0xFF
+#define EDX_AMD_L3CACHE_LINESIZE 0xFFU
 /** @brief L3 cache line size, in bytes offset. */
-#define EDX_AMD_L3CACHE_LINESIZE_OFF 0
+#define EDX_AMD_L3CACHE_LINESIZE_OFF 0U
 
 /** @brief L3 cache associativity tag mask. */
-#define EDX_AMD_L3CACHE_WAYS 0xF000
+#define EDX_AMD_L3CACHE_WAYS 0xF000U
 /** @brief L3 cache associativity tag offset. */
-#define EDX_AMD_L3CACHE_WAYS_OFF 12
+#define EDX_AMD_L3CACHE_WAYS_OFF 12U
 
 /** @brief L3 cache size, in KB mask. */
-#define EDX_AMD_L3CACHE_SZE 0xFFFC0000
+#define EDX_AMD_L3CACHE_SZE 0xFFFC0000U
 /** @brief L3 cache size, in KB offset. */
-#define EDX_AMD_L3CACHE_SZE_OFF 18
+#define EDX_AMD_L3CACHE_SZE_OFF 18U
 
 /** @brief L3 cache number of lines per tag mask. */
-#define EDX_L3CACHE_PARTS 0xF00
+#define EDX_L3CACHE_PARTS 0xF00U
 /** @brief L3 cache number of lines per tag offset. */
-#define EDX_L3CACHE_PARTS_OFF 8
+#define EDX_L3CACHE_PARTS_OFF 8U
 
 /****************************************
  * CPUID Registers
  ***************************************/
 /** @brief CPUID Register: EAX */
-#define EAX_REG 0
+#define EAX_REG 0U
 /** @brief CPUID Register: EBX */
-#define EBX_REG 1
+#define EBX_REG 1U
 /** @brief CPUID Register: ECX */
-#define ECX_REG 2
+#define ECX_REG 2U
 /** @brief CPUID Register: EDX */
-#define EDX_REG 3
+#define EDX_REG 3U
 
 /*******************************************************************************
  * STRUCTURES AND TYPES
@@ -877,7 +902,6 @@
     PANIC(ERROR, MODULE_NAME, MSG, false, false); \
   }                                               \
 }
-
 
 /**
  * @brief Gets the CPU family ID value.
@@ -1059,8 +1083,8 @@
  * @return The total CPU cache size returned.
  */
 #define CPUID_CACHE_SIZE(CPU_INFO)          \
-  ((CPU_INFO->ways) * (CPU_INFO->parts) *   \
-   (CPU_INFO->sets) * (CPU_INFO->lineSize))
+  ((uint64_t)(CPU_INFO->ways) * (uint64_t)(CPU_INFO->parts) *   \
+   (uint64_t)(CPU_INFO->sets) * (uint64_t)(CPU_INFO->lineSize))
 
 /**
  * @brief Gets the AMD CPU cache line size for L1 Instruction.
@@ -1287,19 +1311,20 @@
  * @param[in] FLAG The flag to test.
  * @param[in] STR The string of the flag.
  */
-#define PRINT_FLAG_INFO(FLAG, STR) {                             \
+#define PRINT_FLAG_INFO(FLAG, STR) do {                          \
   if (FLAG == true)                                              \
   {                                                              \
     offset = snprintf(pBuffer, length, "%s ", STR);              \
+    if (offset >= length)                                        \
+    {                                                            \
+      mainOffset += (length > 0U) ? (length - 1U) : 0U;          \
+      return mainOffset;                                         \
+    }                                                            \
     pBuffer += offset;                                           \
     length -= offset;                                            \
     mainOffset += offset;                                        \
-    if (length == 0)                                             \
-    {                                                            \
-     return mainOffset;                                          \
-    }                                                            \
   }                                                              \
-}
+} while (0)
 
 /*******************************************************************************
  * STATIC FUNCTIONS DECLARATIONS
@@ -1514,6 +1539,74 @@ static uint16_t _GetCacheAssocAmd(const uint32_t kBase);
  */
 static void _GetCacheInformationAmd(S_CPUInformation* pCpuInf);
 
+/**
+ * @brief Helper to allocate and prepend a TLB descriptor node.
+ *
+ * @details Helper to allocate and prepend a TLB descriptor node. This function
+ * is used to store TLB information in the CPU information structure.
+ *
+ * @param[out] pCpuInf The CPU information structure to fill with the
+ * information.
+ * @param[in] kLevel The level of the TLB.
+ * @param[in] kType The type of the TLB.
+ * @param[in] kSize The size of the TLB.
+ * @param[in] kWays The number of ways of the TLB.
+ * @param[in] kNbEntries The number of entries of the TLB.
+ */
+static void _AddTLBInfo(S_CPUInformation*  pCpuInf,
+                        const uint8_t      kLevel,
+                        const E_CPUTLBType kType,
+                        const E_CPUTLBSize kSize,
+                        const uint32_t     kWays,
+                        const uint32_t     kNbEntries);
+
+/**
+ * @brief Retrieves Intel TLB information.
+ *
+ * @details Retrieves Intel TLB information. This function uses the CPUID
+ * functions to gather the CPU information.
+ *
+ * @param[out] pCpuInf The CPU information structure to fill with the
+ * information.
+ */
+static void _GetIntelTLBInformation(S_CPUInformation* pCpuInf);
+
+/**
+ * @brief Retrieves AMD TLB information.
+ *
+ * @details Retrieves AMD TLB information. This function uses the CPUID
+ * functions to gather the CPU information.
+ *
+ * @param[out] pCpuInf The CPU information structure to fill with the
+ * information.
+ */
+static void _GetAMDTLBInformation(S_CPUInformation* pCpuInf);
+
+/**
+ * @brief Retrieves CPU topology, APIC IDs, microcode, frequency, and BogoMIPS.
+ *
+ * @details Retrieves CPU topology, APIC IDs, microcode, frequency, and
+ * BogoMIPS.
+ * This function uses the CPUID functions to gather the CPU information.
+ *
+ * @param[out] pCpuInf The CPU information structure to fill with the
+ * information.
+ */
+static void _GetTopologyAndFrequency(S_CPUInformation* pCpuInf);
+
+/**
+ * @brief Parses CPU base frequency in Hz from the CPUID brand string (e.g.
+ * "2.70GHz").
+ *
+ * @details Parses CPU base frequency in Hz from the CPUID brand string (e.g.
+ * "2.70GHz"). This function is used to extract the frequency information from
+ * the CPU brand string.
+ *
+ * @param[in] kpBrand The CPU brand string to parse.
+ *
+ * @return The CPU base frequency in Hz is returned.
+ */
+static uint64_t _ParseBrandStringFrequencyHz(const char* kpBrand);
 
 /*******************************************************************************
  * GLOBAL VARIABLES
@@ -1543,7 +1636,7 @@ static uint32_t _GetCPUIDMax(const uint32_t kExt)
                          "=b"(regs[1]),
                          "=c"(regs[2]),
                          "=d"(regs[3])
-                       : "a"(kExt));
+                       : "a"(kExt), "c"(0));
 
   return regs[EAX_REG];
 }
@@ -1605,6 +1698,8 @@ static void _GetVendorInfo(S_CPUInformation* pCpuInf)
     {
       pCpuInf->pVendor[8 + i] = (char)((regs[ECX_REG] >> (i * 8)) & 0xFF);
     }
+
+    pCpuInf->pVendor[12] = '\0';
   }
   else
   {
@@ -1650,6 +1745,7 @@ static void _GetCPUName(S_CPUInformation* pCpuInf)
   {
     memcpy(pCpuInf->pName + 32, (uint8_t*)regs, 16);
   }
+  pCpuInf->pName[48] = '\0';
 }
 
 static void _GetGeneralInformation(S_CPUInformation* pCpuInf)
@@ -2068,7 +2164,16 @@ static void _GetGeneralExtendedState(S_CPUInformation* pCpuInf)
   ret = _PerformCPUID(CPUID_GET_EXTENDED_STATE_FLAGS, 0, regs);
   if (ret == 1)
   {
-    pCpuInf->fxStateSize = regs[EBX_REG];
+    /* ECX gives max size required by all processor-supported XCR0 states */
+    if (regs[ECX_REG] != 0U)
+    {
+      pCpuInf->fxStateSize = regs[ECX_REG];
+    }
+    else
+    {
+      /* If ECX is zero, the processor does not support any extended states */
+      pCpuInf->fxStateSize = regs[EBX_REG];
+    }
 
     ret = _PerformCPUID(CPUID_GET_EXTENDED_STATE_FLAGS, 1, regs);
     if (ret == 1)
@@ -2254,7 +2359,10 @@ static void _GetCacheInformationUnified(S_CPUInformation* pCpuInf,
       }
 
       /* Allocate the structure and fill the information */
-      pNewCacheInfo = KMalloc(sizeof(S_CPUCacheInfo), KMALLOC_NO_FREE_POOL);
+      pNewCacheInfo = KMallocNoFree(sizeof(S_CPUCacheInfo));
+      CPUID_ASSERT(pNewCacheInfo != NULL,
+                   "Failed to allocate memory for cache information",
+                   ERR_NO_MEMORY);
 
       pNewCacheInfo->ways = CPUID_CACHE_WAYS(regs) + 1;
       pNewCacheInfo->parts = CPUID_CACHE_PARTS(regs) + 1;
@@ -2323,78 +2431,110 @@ static uint16_t _GetCacheAssocAmd(const uint32_t kBase)
 
 static void _GetCacheInformationAmd(S_CPUInformation* pCpuInf)
 {
-  int32_t           ret;
+  int32_t         ret;
   S_CPUCacheInfo* pNewCacheInfo;
-  uint32_t          regs[4];
+  uint32_t        regs[4];
+  uint32_t        ways;
+  uint32_t        parts;
+  uint32_t        lineSize;
+  uint32_t        sizeKB;
 
   /* Get the L1 info */
   ret = _PerformCPUID(CPUID_GETL1CACHETLBINFO_AMD, 0, regs);
   if (ret == 1)
   {
-    /* Allocate the structure and fill the information */
-    pNewCacheInfo = KMalloc(sizeof(S_CPUCacheInfo), KMALLOC_NO_FREE_POOL);
+    ways     = CPUID_AMD_ICACHE_WAYS(regs);
+    parts    = CPUID_AMD_ICACHE_PARTS(regs);
+    lineSize = CPUID_AMD_ICACHE_LINESIZE(regs);
+    sizeKB   = (regs[EDX_REG] & EDX_AMD_ICACHE_SZE) >> EDX_AMD_ICACHE_SZE_OFF;
+    if (ways > 0U && parts > 0U && lineSize > 0U && sizeKB > 0U)
+    {
+      pNewCacheInfo = KMallocNoFree(sizeof(S_CPUCacheInfo));
+      CPUID_ASSERT(pNewCacheInfo != NULL,
+                   "Failed to allocate memory for cache information",
+                   ERR_NO_MEMORY);
 
-    pNewCacheInfo->ways = CPUID_AMD_ICACHE_WAYS(regs);
-    pNewCacheInfo->parts = CPUID_AMD_ICACHE_PARTS(regs);
-    pNewCacheInfo->sets = CPUID_AMD_ICACHE_SETS(regs);
-    pNewCacheInfo->lineSize = CPUID_AMD_ICACHE_LINESIZE(regs);
-    pNewCacheInfo->level = 0;
-    pNewCacheInfo->size = CPUID_CACHE_SIZE(pNewCacheInfo);
-    pNewCacheInfo->type = CACHE_INSTRUCTION;
+      pNewCacheInfo->ways     = ways;
+      pNewCacheInfo->parts    = parts;
+      pNewCacheInfo->sets     = (sizeKB * 1024U) / (ways * lineSize * parts);
+      pNewCacheInfo->lineSize = lineSize;
+      pNewCacheInfo->level    = 0;
+      pNewCacheInfo->size     = CPUID_CACHE_SIZE(pNewCacheInfo);
+      pNewCacheInfo->type     = CACHE_INSTRUCTION;
+      pNewCacheInfo->pNext    = pCpuInf->pCaches;
+      pCpuInf->pCaches        = pNewCacheInfo;
+    }
 
-    /* Link the new node */
-    pNewCacheInfo->pNext = pCpuInf->pCaches;
-    pCpuInf->pCaches = pNewCacheInfo;
+    ways     = CPUID_AMD_DCACHE_WAYS(regs);
+    parts    = CPUID_AMD_DCACHE_PARTS(regs);
+    lineSize = CPUID_AMD_DCACHE_LINESIZE(regs);
+    sizeKB   = (regs[ECX_REG] & ECX_AMD_DCACHE_SZE) >> ECX_AMD_DCACHE_SZE_OFF;
+    if (ways > 0U && parts > 0U && lineSize > 0U && sizeKB > 0U)
+    {
+      pNewCacheInfo = KMallocNoFree(sizeof(S_CPUCacheInfo));
+      CPUID_ASSERT(pNewCacheInfo != NULL,
+                   "Failed to allocate memory for cache information",
+                   ERR_NO_MEMORY);
 
-    /* Allocate the structure and fill the information */
-    pNewCacheInfo = KMalloc(sizeof(S_CPUCacheInfo), KMALLOC_NO_FREE_POOL);
-
-    pNewCacheInfo->ways = CPUID_AMD_DCACHE_WAYS(regs);
-    pNewCacheInfo->parts = CPUID_AMD_DCACHE_PARTS(regs);
-    pNewCacheInfo->sets = CPUID_AMD_DCACHE_SETS(regs);
-    pNewCacheInfo->lineSize = CPUID_AMD_DCACHE_LINESIZE(regs);
-    pNewCacheInfo->level = 0;
-    pNewCacheInfo->size = CPUID_CACHE_SIZE(pNewCacheInfo);
-    pNewCacheInfo->type = CACHE_DATA;
-
-    /* Link the new node */
-    pNewCacheInfo->pNext = pCpuInf->pCaches;
-    pCpuInf->pCaches = pNewCacheInfo;
+      pNewCacheInfo->ways     = ways;
+      pNewCacheInfo->parts    = parts;
+      pNewCacheInfo->sets     = (sizeKB * 1024U) / (ways * lineSize * parts);
+      pNewCacheInfo->lineSize = lineSize;
+      pNewCacheInfo->level    = 0;
+      pNewCacheInfo->size     = CPUID_CACHE_SIZE(pNewCacheInfo);
+      pNewCacheInfo->type     = CACHE_DATA;
+      pNewCacheInfo->pNext    = pCpuInf->pCaches;
+      pCpuInf->pCaches        = pNewCacheInfo;
+    }
   }
 
   /* Get the L2 and L3 info */
   ret = _PerformCPUID(CPUID_GETL2CACHETLBINFO_AMD, 0, regs);
   if (ret == 1)
   {
-    /* Allocate the structure and fill the information */
-    pNewCacheInfo = KMalloc(sizeof(S_CPUCacheInfo), KMALLOC_NO_FREE_POOL);
+    ways     = _GetCacheAssocAmd(CPUID_AMD_L2CACHE_WAYS(regs));
+    parts    = CPUID_AMD_L2CACHE_PARTS(regs);
+    lineSize = CPUID_AMD_L2CACHE_LINESIZE(regs);
+    sizeKB   = (regs[ECX_REG] & ECX_AMD_L2CACHE_SZE) >> ECX_AMD_L2CACHE_SZE_OFF;
+    if (ways > 0U && parts > 0U && lineSize > 0U && sizeKB > 0U)
+    {
+      pNewCacheInfo = KMallocNoFree(sizeof(S_CPUCacheInfo));
+      CPUID_ASSERT(pNewCacheInfo != NULL,
+                   "Failed to allocate memory for cache information",
+                   ERR_NO_MEMORY);
 
-    pNewCacheInfo->ways = _GetCacheAssocAmd(CPUID_AMD_L2CACHE_WAYS(regs));
-    pNewCacheInfo->parts = CPUID_AMD_L2CACHE_PARTS(regs);
-    pNewCacheInfo->sets = CPUID_AMD_L2CACHE_SETS(regs);
-    pNewCacheInfo->lineSize = CPUID_AMD_L2CACHE_LINESIZE(regs);
-    pNewCacheInfo->level = 1;
-    pNewCacheInfo->size = CPUID_CACHE_SIZE(pNewCacheInfo);
-    pNewCacheInfo->type = CACHE_UNIFIED;
+      pNewCacheInfo->ways     = ways;
+      pNewCacheInfo->parts    = parts;
+      pNewCacheInfo->sets     = (sizeKB * 1024U) / (ways * lineSize * parts);
+      pNewCacheInfo->lineSize = lineSize;
+      pNewCacheInfo->level    = 1;
+      pNewCacheInfo->size     = CPUID_CACHE_SIZE(pNewCacheInfo);
+      pNewCacheInfo->type     = CACHE_UNIFIED;
+      pNewCacheInfo->pNext    = pCpuInf->pCaches;
+      pCpuInf->pCaches        = pNewCacheInfo;
+    }
 
-    /* Link the new node */
-    pNewCacheInfo->pNext = pCpuInf->pCaches;
-    pCpuInf->pCaches = pNewCacheInfo;
+    ways     = _GetCacheAssocAmd(CPUID_AMD_L3CACHE_WAYS(regs));
+    parts    = CPUID_AMD_L3CACHE_PARTS(regs);
+    lineSize = CPUID_AMD_L3CACHE_LINESIZE(regs);
+    sizeKB   = ((regs[EDX_REG] & EDX_AMD_L3CACHE_SZE) >> EDX_AMD_L3CACHE_SZE_OFF) * 512U;
+    if (ways > 0U && parts > 0U && lineSize > 0U && sizeKB > 0U)
+    {
+      pNewCacheInfo = KMallocNoFree(sizeof(S_CPUCacheInfo));
+      CPUID_ASSERT(pNewCacheInfo != NULL,
+                   "Failed to allocate memory for cache information",
+                   ERR_NO_MEMORY);
 
-    /* Allocate the structure and fill the information */
-    pNewCacheInfo = KMalloc(sizeof(S_CPUCacheInfo), KMALLOC_NO_FREE_POOL);
-
-    pNewCacheInfo->ways = _GetCacheAssocAmd(CPUID_AMD_L3CACHE_WAYS(regs));
-    pNewCacheInfo->parts = CPUID_AMD_L3CACHE_PARTS(regs);
-    pNewCacheInfo->sets = CPUID_AMD_L3CACHE_SETS(regs);
-    pNewCacheInfo->lineSize = CPUID_AMD_L3CACHE_LINESIZE(regs);
-    pNewCacheInfo->level = 2;
-    pNewCacheInfo->size = CPUID_CACHE_SIZE(pNewCacheInfo);
-    pNewCacheInfo->type = CACHE_UNIFIED;
-
-    /* Link the new node */
-    pNewCacheInfo->pNext = pCpuInf->pCaches;
-    pCpuInf->pCaches = pNewCacheInfo;
+      pNewCacheInfo->ways     = ways;
+      pNewCacheInfo->parts    = parts;
+      pNewCacheInfo->sets     = (sizeKB * 1024U) / (ways * lineSize * parts);
+      pNewCacheInfo->lineSize = lineSize;
+      pNewCacheInfo->level    = 2;
+      pNewCacheInfo->size     = CPUID_CACHE_SIZE(pNewCacheInfo);
+      pNewCacheInfo->type     = CACHE_UNIFIED;
+      pNewCacheInfo->pNext    = pCpuInf->pCaches;
+      pCpuInf->pCaches        = pNewCacheInfo;
+    }
   }
 }
 
@@ -2420,21 +2560,373 @@ static void _GetCacheInformation(S_CPUInformation* pCpuInf)
   }
 }
 
+static void _AddTLBInfo(S_CPUInformation*  pCpuInf,
+                        const uint8_t      kLevel,
+                        const E_CPUTLBType kType,
+                        const E_CPUTLBSize kSize,
+                        const uint32_t     kWays,
+                        const uint32_t     kNbEntries)
+{
+  S_CPUTLBInfo* pNewTLB;
+
+  if (kNbEntries == 0U)
+  {
+    return;
+  }
+
+  pNewTLB = KMallocNoFree(sizeof(S_CPUTLBInfo));
+  CPUID_ASSERT(pNewTLB != NULL,
+               "Failed to allocate memory for TLB information",
+               ERR_NO_MEMORY);
+
+  pNewTLB->level     = kLevel;
+  pNewTLB->type      = kType;
+  pNewTLB->size      = kSize;
+  pNewTLB->ways      = kWays;
+  pNewTLB->nbEntries = kNbEntries;
+  pNewTLB->sets      = (kWays > 0U) ? (kNbEntries / kWays) : 1U;
+  pNewTLB->pNext     = pCpuInf->pTLBs;
+  pCpuInf->pTLBs     = pNewTLB;
+}
+
+static void _GetIntelTLBInformation(S_CPUInformation* pCpuInf)
+{
+  uint32_t     regs[4];
+  uint32_t     subleaf;
+  uint32_t     maxSubleaf;
+  uint32_t     tlbTypeRaw;
+  uint32_t     level;
+  uint32_t     ways;
+  uint32_t     sets;
+  uint32_t     pgMask;
+  E_CPUTLBType type;
+  E_CPUTLBSize pgSize;
+
+  if (_PerformCPUID(CPUID_GETTLBINFO_INTEL, 0, regs) == 1)
+  {
+    maxSubleaf = regs[EAX_REG];
+    for (subleaf = 0; subleaf <= maxSubleaf; ++subleaf)
+    {
+      if (_PerformCPUID(CPUID_GETTLBINFO_INTEL, subleaf, regs) != 1)
+      {
+        break;
+      }
+      tlbTypeRaw = regs[EDX_REG] & 0x1FU;
+      if (tlbTypeRaw == 0U)
+      {
+        continue;
+      }
+      switch (tlbTypeRaw)
+      {
+        case 1U:
+          type = TLB_DATA;
+          break;
+        case 2U:
+          type = TLB_INSTRUCTIONS;
+          break;
+        case 3U:
+          type = TLB_UNIFIED;
+          break;
+        default:
+          continue;
+      }
+      level  = (regs[EDX_REG] >> 5) & 0x07U;
+      ways   = (regs[EBX_REG] >> 16) & 0xFFFFU;
+      sets   = regs[ECX_REG];
+      pgMask = regs[EBX_REG] & 0x0FU;
+      if ((pgMask & 0x08U) != 0U)
+      {
+        pgSize = TLB_1G;
+      }
+      else if ((pgMask & 0x06U) != 0U)
+      {
+        pgSize = TLB_2MB_4MB;
+      }
+      else
+      {
+        pgSize = TLB_4K;
+      }
+      _AddTLBInfo(pCpuInf,
+                  (level > 0U) ? (uint8_t)(level - 1U) : 0U,
+                  type,
+                  pgSize,
+                  ways,
+                  ways * sets);
+    }
+  }
+}
+
+static void _GetAMDTLBInformation(S_CPUInformation* pCpuInf)
+{
+  uint32_t regs[4];
+  uint32_t entries;
+  uint32_t ways;
+
+  /* Leaf 0x80000005: L1 4K and 2M/4M TLBs */
+  if (_PerformCPUID(CPUID_GETL1CACHETLBINFO_AMD, 0, regs) == 1)
+  {
+    entries = regs[EBX_REG] & 0xFFU;
+    ways    = (regs[EBX_REG] >> 8) & 0xFFU;
+    _AddTLBInfo(pCpuInf, 0, TLB_INSTRUCTIONS, TLB_4K, ways, entries);
+
+    entries = (regs[EBX_REG] >> 16) & 0xFFU;
+    ways    = (regs[EBX_REG] >> 24) & 0xFFU;
+    _AddTLBInfo(pCpuInf, 0, TLB_DATA, TLB_4K, ways, entries);
+
+    entries = regs[EAX_REG] & 0xFFU;
+    ways    = (regs[EAX_REG] >> 8) & 0xFFU;
+    _AddTLBInfo(pCpuInf, 0, TLB_INSTRUCTIONS, TLB_2MB_4MB, ways, entries);
+
+    entries = (regs[EAX_REG] >> 16) & 0xFFU;
+    ways    = (regs[EAX_REG] >> 24) & 0xFFU;
+    _AddTLBInfo(pCpuInf, 0, TLB_DATA, TLB_2MB_4MB, ways, entries);
+  }
+
+  /* Leaf 0x80000006: L2 4K and 2M/4M TLBs */
+  if (_PerformCPUID(CPUID_GETL2CACHETLBINFO_AMD, 0, regs) == 1)
+  {
+    entries = regs[EBX_REG] & 0xFFFU;
+    ways    = _GetCacheAssocAmd((regs[EBX_REG] >> 12) & 0x0FU);
+    _AddTLBInfo(pCpuInf, 1, TLB_INSTRUCTIONS, TLB_4K, ways, entries);
+
+    entries = (regs[EBX_REG] >> 16) & 0xFFFU;
+    ways    = _GetCacheAssocAmd((regs[EBX_REG] >> 28) & 0x0FU);
+    _AddTLBInfo(pCpuInf, 1, TLB_DATA, TLB_4K, ways, entries);
+
+    entries = regs[EAX_REG] & 0xFFFU;
+    ways    = _GetCacheAssocAmd((regs[EAX_REG] >> 12) & 0x0FU);
+    _AddTLBInfo(pCpuInf, 1, TLB_INSTRUCTIONS, TLB_2MB_4MB, ways, entries);
+
+    entries = (regs[EAX_REG] >> 16) & 0xFFFU;
+    ways    = _GetCacheAssocAmd((regs[EAX_REG] >> 28) & 0x0FU);
+    _AddTLBInfo(pCpuInf, 1, TLB_DATA, TLB_2MB_4MB, ways, entries);
+  }
+
+  /* Leaf 0x80000019: L1/L2 1GB Page TLBs */
+  if (_PerformCPUID(CPUID_GET1GBTLBINFO_AMD, 0, regs) == 1)
+  {
+    entries = regs[EAX_REG] & 0xFFFU;
+    ways    = _GetCacheAssocAmd((regs[EAX_REG] >> 12) & 0x0FU);
+    _AddTLBInfo(pCpuInf, 0, TLB_INSTRUCTIONS, TLB_1G, ways, entries);
+
+    entries = (regs[EAX_REG] >> 16) & 0xFFFU;
+    ways    = _GetCacheAssocAmd((regs[EAX_REG] >> 28) & 0x0FU);
+    _AddTLBInfo(pCpuInf, 0, TLB_DATA, TLB_1G, ways, entries);
+
+    entries = regs[EBX_REG] & 0xFFFU;
+    ways    = _GetCacheAssocAmd((regs[EBX_REG] >> 12) & 0x0FU);
+    _AddTLBInfo(pCpuInf, 1, TLB_INSTRUCTIONS, TLB_1G, ways, entries);
+
+    entries = (regs[EBX_REG] >> 16) & 0xFFFU;
+    ways    = _GetCacheAssocAmd((regs[EBX_REG] >> 28) & 0x0FU);
+    _AddTLBInfo(pCpuInf, 1, TLB_DATA, TLB_1G, ways, entries);
+  }
+}
+
 static void _GetTLBInformation(S_CPUInformation* pCpuInf)
 {
-    #if 0
-    TODO
-    if (pCpuInf->type == CPU_INTEL)
+  if (pCpuInf->type == CPU_INTEL)
+  {
+    _GetIntelTLBInformation(pCpuInf);
+  }
+  else if (pCpuInf->type == CPU_AMD)
+  {
+    _GetAMDTLBInformation(pCpuInf);
+  }
+}
+
+static uint64_t _ParseBrandStringFrequencyHz(const char* kpBrand)
+{
+  const char* pCursor;
+  const char* pNumStart;
+  uint64_t    whole;
+  uint64_t    frac;
+  uint64_t    fracScale;
+  uint64_t    unitMult;
+
+  if (kpBrand == NULL)
+  {
+    return 0ULL;
+  }
+
+  for (pCursor = kpBrand; *pCursor != '\0'; ++pCursor)
+  {
+    if ((*pCursor == 'G' || *pCursor == 'M' || *pCursor == 'T') &&
+        pCursor[1] == 'H' && pCursor[2] == 'z')
     {
-      _GetIntelTLBInformation(pCpuInf);
+      unitMult = (*pCursor == 'T') ? 1000000000000ULL :
+                 (*pCursor == 'G') ? 1000000000ULL : 1000000ULL;
+
+      pNumStart = pCursor;
+      while (pNumStart > kpBrand &&
+             ((pNumStart[-1] >= '0' && pNumStart[-1] <= '9') || pNumStart[-1] == '.'))
+      {
+        --pNumStart;
+      }
+
+      whole     = 0ULL;
+      frac      = 0ULL;
+      fracScale = 1ULL;
+      while (pNumStart < pCursor && *pNumStart >= '0' && *pNumStart <= '9')
+      {
+        whole = (whole * 10ULL) + (uint64_t)(*pNumStart - '0');
+        ++pNumStart;
+      }
+      if (pNumStart < pCursor && *pNumStart == '.')
+      {
+        ++pNumStart;
+        while (pNumStart < pCursor && *pNumStart >= '0' && *pNumStart <= '9')
+        {
+          frac = (frac * 10ULL) + (uint64_t)(*pNumStart - '0');
+          fracScale *= 10ULL;
+          ++pNumStart;
+        }
+      }
+      return (whole * unitMult) + ((frac * unitMult) / fracScale);
     }
-    else if (pCpuInf->type == CPU_AMD)
+  }
+  return 0ULL;
+}
+
+static void _GetTopologyAndFrequency(S_CPUInformation* pCpuInf)
+{
+  uint32_t regs[4];
+  uint32_t msrLow;
+  uint32_t msrHigh;
+  uint32_t smtCount;
+  uint32_t logicalPerPkg;
+  uint32_t coresPerPkg;
+  uint32_t base;
+  uint64_t cofvid;
+
+  /* Default topology values */
+  pCpuInf->apicId     = pCpuInf->initialApicId;
+  pCpuInf->physicalId = 0U;
+  pCpuInf->coreId     = 0U;
+  pCpuInf->cpuCores   = 1U;
+  pCpuInf->siblings   = 1U;
+
+  /* Read microcode revision via MSR 0x8B after CPUID leaf 1 */
+  if (pCpuInf->type == CPU_INTEL)
+  {
+    /* Read microcode revision via MSR 0x8B after CPUID leaf 1 */
+    __asm__ __volatile__("wrmsr" : : "a"(0U), "d"(0U), "c"(MSR_IA32_BIOS_SIGN_ID));
+    _PerformCPUID(CPUID_GETFEATURES, 0, regs);
+    __asm__ __volatile__("rdmsr" : "=a"(msrLow), "=d"(msrHigh) : "c"(MSR_IA32_BIOS_SIGN_ID));
+    pCpuInf->microcode = msrHigh;
+  }
+
+  /* Topology enumeration */
+  if (pCpuInf->type == CPU_INTEL &&
+      _PerformCPUID(CPUID_GETTOPOLOGY_INTEL, 0, regs) == 1 &&
+      regs[EBX_REG] != 0U)
+  {
+    smtCount = regs[EBX_REG] & 0xFFFFU;
+    if (_PerformCPUID(CPUID_GETTOPOLOGY_INTEL, 1, regs) == 1 &&
+        regs[EBX_REG] != 0U)
     {
-      _GetAMDTLBInformation(pCpuInf);
+      logicalPerPkg       = regs[EBX_REG] & 0xFFFFU;
+      pCpuInf->apicId     = regs[EDX_REG];
+      pCpuInf->siblings   = logicalPerPkg;
+      pCpuInf->cpuCores   = (smtCount > 0U) ? (logicalPerPkg / smtCount) : logicalPerPkg;
+      pCpuInf->coreId     = (smtCount > 0U) ? ((pCpuInf->apicId / smtCount) % pCpuInf->cpuCores) : 0U;
+      pCpuInf->physicalId = (logicalPerPkg > 0U) ? (pCpuInf->apicId / logicalPerPkg) : 0U;
     }
-    #else
-    (void)pCpuInf;
-    #endif
+  }
+  else if (pCpuInf->type == CPU_AMD &&
+           _PerformCPUID(CPUID_GETTOPOLOGY_AMD, 0, regs) == 1)
+  {
+    pCpuInf->apicId     = regs[EAX_REG];
+    pCpuInf->coreId     = regs[EBX_REG] & 0xFFU;
+    smtCount            = ((regs[EBX_REG] >> 8) & 0xFFU) + 1U;
+    pCpuInf->physicalId = regs[ECX_REG] & 0xFFU;
+    if (_PerformCPUID(CPUID_GETCAPACITY_EXT_FLAGS, 0, regs) == 1)
+    {
+      logicalPerPkg     = (regs[ECX_REG] & 0xFFU) + 1U;
+      pCpuInf->siblings = logicalPerPkg;
+      pCpuInf->cpuCores = (smtCount > 0U) ? (logicalPerPkg / smtCount) : logicalPerPkg;
+    }
+  }
+  else if (_PerformCPUID(CPUID_GETFEATURES, 0, regs) == 1)
+  {
+    logicalPerPkg = (regs[EBX_REG] >> 16) & 0xFFU;
+    if (logicalPerPkg > 0U)
+    {
+      pCpuInf->siblings = logicalPerPkg;
+      coresPerPkg = logicalPerPkg;
+      if (pCpuInf->type == CPU_INTEL &&
+          _PerformCPUID(CPUID_GETCACHEINFO_INTEL, 0, regs) == 1)
+      {
+        coresPerPkg = ((regs[EAX_REG] >> 26) & 0x3FU) + 1U;
+      }
+      pCpuInf->cpuCores = (coresPerPkg > 0U) ? coresPerPkg : 1U;
+      pCpuInf->coreId   = pCpuInf->apicId % pCpuInf->cpuCores;
+    }
+  }
+
+  /* CPU frequency via Leaf 0x16 (MHz) or Leaf 0x15 (TSC ratio) */
+  pCpuInf->frequencyHz = 0ULL;
+
+  if (pCpuInf->flags.guest_status == true)
+  {
+    for (base = CPUID_HYPERVISOR_BASE;
+         base <= CPUID_HYPERVISOR_MAX && pCpuInf->frequencyHz == 0ULL;
+         base += 0x100U)
+    {
+      if (_PerformCPUID(base + 0x10U, 0, regs) == 1 && regs[EAX_REG] != 0U)
+      {
+        pCpuInf->frequencyHz = (uint64_t)regs[EAX_REG] * 1000ULL;
+      }
+    }
+  }
+
+  if (pCpuInf->frequencyHz == 0ULL &&
+      _PerformCPUID(CPUID_GETFREQ_INTEL, 0, regs) == 1 &&
+      (regs[EAX_REG] & 0xFFFFU) != 0U)
+  {
+    pCpuInf->frequencyHz = (uint64_t)(regs[EAX_REG] & 0xFFFFU) * 1000000ULL;
+  }
+  if (pCpuInf->frequencyHz == 0ULL &&
+      _PerformCPUID(CPUID_GETTSC_RATIO_INTEL, 0, regs) == 1 &&
+      regs[EAX_REG] != 0U && regs[EBX_REG] != 0U && regs[ECX_REG] != 0U)
+  {
+    pCpuInf->frequencyHz = ((uint64_t)regs[ECX_REG] * (uint64_t)regs[EBX_REG]) /
+                           (uint64_t)regs[EAX_REG];
+  }
+
+  /* Try bare-metal AMD Zen P0 Core Frequency MSR (0xC0010071) */
+  if (pCpuInf->frequencyHz == 0ULL &&
+      pCpuInf->flags.guest_status == false &&
+      pCpuInf->type == CPU_AMD)
+  {
+    if (pCpuInf->family == 0x17 || pCpuInf->family == 0x19)
+    {
+      __asm__ __volatile__("rdmsr" : "=a"(msrLow), "=d"(msrHigh) : "c"(MSR_AMD_COFVID_STATUS));
+      cofvid = ((uint64_t)msrHigh << 32) | (uint64_t)msrLow;
+      if ((cofvid & 0xFFULL) != 0ULL && ((cofvid >> 8) & 0x3FULL) != 0ULL)
+      {
+        pCpuInf->frequencyHz = (200000000ULL * (cofvid & 0xFFULL)) /
+                               ((cofvid >> 8) & 0x3FULL);
+      }
+    }
+    else if (pCpuInf->family == 0x1A)
+    {
+      __asm__ __volatile__("rdmsr" : "=a"(msrLow), "=d"(msrHigh) : "c"(MSR_AMD_COFVID_STATUS));
+      cofvid = ((uint64_t)msrHigh << 32) | (uint64_t)msrLow;
+      if ((cofvid & 0xFFFULL) != 0ULL)
+      {
+        pCpuInf->frequencyHz = 5000000ULL * (cofvid & 0xFFFULL);
+      }
+    }
+  }
+
+  /* Fallback: Parse frequency from CPUID brand string ("@ X.XXGHz") */
+  if (pCpuInf->frequencyHz == 0ULL)
+  {
+    pCpuInf->frequencyHz = _ParseBrandStringFrequencyHz(pCpuInf->pName);
+  }
+
+  pCpuInf->bogoMips = (uint32_t)((pCpuInf->frequencyHz / 1000000ULL) * 2ULL);
 }
 
 void CPUIDAnalyzeCPU(S_CPUInformation* pCpuInfo)
@@ -2457,15 +2949,8 @@ void CPUIDAnalyzeCPU(S_CPUInformation* pCpuInfo)
   /* Fill in direct information */
   pCpuInfo->fpu = pCpuInfo->flags.fpu;
 
-  /* TODO */
-  pCpuInfo->microcode = 0;
-  pCpuInfo->frequencyHz = 0;
-  pCpuInfo->physicalId = 0;
-  pCpuInfo->siblings = 0;
-  pCpuInfo->coreId = 0;
-  pCpuInfo->cpuCores = 0;
-  pCpuInfo->apicId = 0;
-  pCpuInfo->bogoMips = 0;
+  /* Fill in topology, microcode, frequency, and BogoMIPS */
+  _GetTopologyAndFrequency(pCpuInfo);
 
   spLastCPUInfo = pCpuInfo;
 }
@@ -2635,7 +3120,7 @@ size_t CPUIDGetFlagsString(char*                 pBuffer,
   PRINT_FLAG_INFO(kpInfo->wrmsrns, "wrmsrns");
   PRINT_FLAG_INFO(kpInfo->nmi_src, "nmi_src");
   PRINT_FLAG_INFO(kpInfo->amx_fp16, "amx_fp16");
-  PRINT_FLAG_INFO(kpInfo->hreset , "hreset ");
+  PRINT_FLAG_INFO(kpInfo->hreset, "hreset");
   PRINT_FLAG_INFO(kpInfo->avx_ifma, "avx_ifma");
   PRINT_FLAG_INFO(kpInfo->lam, "lam");
   PRINT_FLAG_INFO(kpInfo->rd_wr_msrlist, "rd_wr_msrlist");
@@ -2816,6 +3301,15 @@ void CPUID(const uint32_t kLeaf,
     {
       *pEdx = 0U;
     }
+  }
+}
+
+void CPUIDUpdateFrequency(const uint64_t kFreqHz)
+{
+  if (spLastCPUInfo != NULL && kFreqHz != 0ULL)
+  {
+    spLastCPUInfo->frequencyHz = kFreqHz;
+    spLastCPUInfo->bogoMips    = (uint32_t)((kFreqHz / 1000000ULL) * 2ULL);
   }
 }
 

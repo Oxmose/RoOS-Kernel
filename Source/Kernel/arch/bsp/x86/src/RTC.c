@@ -23,6 +23,7 @@
 
 /* Included headers */
 #include <Panic.h>
+#include <errno.h>
 #include <X64Cpu.h>
 #include <ProcFS.h>
 #include <stdint.h>
@@ -490,11 +491,17 @@ static E_Return _Attach(void)
   if (spDrvCtrl == NULL)
   {
     /* Init structures */
-    spDrvCtrl = KMalloc(sizeof(S_RTCController), KMALLOC_NO_FREE_POOL);
+    spDrvCtrl = KMallocNoFree(sizeof(S_RTCController));
+    RTC_ASSERT(spDrvCtrl != NULL,
+               "Failed to allocate RTC driver controller",
+               ERR_NO_MEMORY);
     memset(spDrvCtrl, 0, sizeof(S_RTCController));
     SPINLOCK_INIT(spDrvCtrl->lock);
 
-    pTimerDrv = KMalloc(sizeof(S_KernelTimer), KMALLOC_NO_FREE_POOL);
+    pTimerDrv = KMallocNoFree(sizeof(S_KernelTimer));
+    RTC_ASSERT(pTimerDrv != NULL,
+               "Failed to allocate RTC driver timer",
+               ERR_NO_MEMORY);
     memset(pTimerDrv, 0, sizeof(S_KernelTimer));
 
     pTimerDrv->pGetFrequency  = _GetFrequency;
@@ -515,12 +522,6 @@ static E_Return _Attach(void)
 
     /* Init system times */
     spDrvCtrl->disabledNesting = 1;
-
-    /* Setup the interrupt handler */
-    retCode = _SetHandler(spDrvCtrl, _DummyHandler);
-    RTC_ASSERT(retCode == NO_ERROR,
-               "Failed to register the RTC interrupt handler",
-               retCode);
 
     /* Enable RTC */
     prevOred = _CMOSRead(CMOS_REG_B);
@@ -905,12 +906,12 @@ static void* _ProcFSOpen(void*       pDriverData,
     }
     else
     {
-      pHandle = (void*)-1;
+      pHandle = (void*)-ENOMEM;
     }
   }
   else
   {
-    pHandle = (void*)-1;
+    pHandle = (void*)-EINVAL;
   }
 
   return pHandle;
@@ -922,14 +923,14 @@ static int32_t _ProcFSClose(void* pDriverData, void* pFileHandle)
 
   (void)pDriverData;
 
-  if (pFileHandle != (void*)-1 && pFileHandle != NULL)
+  if ((uintptr_t)pFileHandle > 0 && (uintptr_t)pFileHandle < (uintptr_t)-4095)
   {
     KFreeUser(pFileHandle, NULL);
     retCode = 0;
   }
   else
   {
-    retCode = -1;
+    retCode = -EINVAL;
   }
 
   return retCode;
@@ -954,7 +955,9 @@ static ssize_t _ProcFSRead(void*  pDriverData,
 
   (void)pDriverData;
 
-  if (pFileHandle != (void*)-1 && pFileHandle != NULL)
+  if ((uintptr_t)pFileHandle > 0 &&
+      (uintptr_t)pFileHandle < (uintptr_t)-4095 &&
+      pBuffer != NULL)
   {
     retCode = 0;
     pBufferOffset = (size_t*)pFileHandle;
@@ -1069,7 +1072,7 @@ static ssize_t _ProcFSRead(void*  pDriverData,
   }
   else
   {
-    retCode = -1;
+    retCode = -EINVAL;
   }
 
   return retCode;
@@ -1081,7 +1084,7 @@ static E_Return _CreateProcFSEntry(void)
 
   /* Create the entry */
   retCode = ProcFSCreateEntry(PROCFS_DIR_PATH,
-                              0,
+                              0444,
                               NULL,
                               &sProcFSOps,
                               NULL,

@@ -35,6 +35,7 @@
 #include <NetBuffer.h>
 #include <KernelError.h>
 #include <KernelOutput.h>
+#include <TimerManager.h>
 
 /* Configuration files */
 #include <config.h>
@@ -53,6 +54,9 @@
 
 /** @brief Maximum number of UDP endpoints. */
 #define UDP_MAX_ENDPOINTS 1024U
+static_assert((UDP_MAX_ENDPOINTS % 64U) == 0U,
+              "UDP_MAX_ENDPOINTS must be a multiple of 64");
+
 /** @brief Maximum total size of received UDP datagrams per endpoint. */
 #define UDP_MAX_RX_QUEUE_BYTES (128U * 1024U)
 /** @brief Number of hash buckets (must be a power of 2). */
@@ -177,7 +181,8 @@ static bool _IsPortUsed(const uint32_t         kLocalIPAddress,
  *
  * @details This function allocates an available ephemeral UDP port for the
  * given local IP address and network device. It ensures that the allocated port
- * is not already in use by another endpoint.
+ * is not already in use by another endpoint. On non-zero return, the caller
+ * holds sUdpBucketLocks[_HashPort(allocatedPort)].
  *
  * @param[in] kLocalIPAddress The local IP address for which to allocate a port.
  * @param[in] pDevice Pointer to the network device associated with the
@@ -412,8 +417,10 @@ static inline uint16_t _UDPPseudoHeaderPartialSum(const uint32_t kSrcIP,
 /************************** Static global variables ***************************/
 /** @brief Hash table of bound UDP endpoints indexed by localPort. */
 static S_UDPEndpoint* spUdpHashBuckets[UDP_HASH_BUCKET_COUNT] = {NULL};
-/** @brief Global spinlock protecting spUdpHashBuckets and port allocation. */
-static T_Spinlock sUdpTableLock = SPINLOCK_INIT_VALUE;
+/** @brief Per-bucket spinlocks protecting spUdpHashBuckets. */
+static T_Spinlock sUdpBucketLocks[UDP_HASH_BUCKET_COUNT];
+/** @brief Spinlock protecting ephemeral port allocation. */
+static T_Spinlock sEphemeralPortLock = SPINLOCK_INIT_VALUE;
 /** @brief Next candidate ephemeral port (host byte order). */
 static uint16_t sNextEphemeralPort = UDP_EPHEMERAL_PORT_START;
 /** @brief Pool of UDP endpoints. */
@@ -446,7 +453,7 @@ static bool _IsPortUsed(const uint32_t         kLocalIPAddress,
   while (pEndpoint != NULL)
   {
     if (pEndpoint->localPort == kLocalPort &&
-        (pEndpoint->pDevice == NULL || pEndpoint->pDevice == pDevice) &&
+        (pEndpoint->pDevice == NULL || pDevice == NULL || pEndpoint->pDevice == pDevice) &&
         (pEndpoint->localIPAddress == kLocalIPAddress ||
          pEndpoint->localIPAddress == IPV4_ADDR_ANY ||
          kLocalIPAddress == IPV4_ADDR_ANY))
@@ -465,13 +472,19 @@ static uint16_t _AllocateEphemeralPort(const uint32_t         kLocalIPAddress,
 {
   uint16_t allocatedPort;
   uint16_t startPort;
+  bool     inUse;
+  uint16_t hashIndex;
 
   startPort     = sNextEphemeralPort;
   allocatedPort = 0;
 
   do
   {
-    if (_IsPortUsed(kLocalIPAddress, sNextEphemeralPort, pDevice) == false)
+    hashIndex = _HashPort(sNextEphemeralPort);
+    SpinlockAcquire(&sUdpBucketLocks[hashIndex]);
+    inUse = _IsPortUsed(kLocalIPAddress, sNextEphemeralPort, pDevice);
+
+    if (inUse == false)
     {
       allocatedPort = sNextEphemeralPort;
       if (sNextEphemeralPort == UDP_EPHEMERAL_PORT_END)
@@ -484,6 +497,7 @@ static uint16_t _AllocateEphemeralPort(const uint32_t         kLocalIPAddress,
       }
       break;
     }
+    SpinlockRelease(&sUdpBucketLocks[hashIndex]);
 
     if (sNextEphemeralPort == UDP_EPHEMERAL_PORT_END)
     {
@@ -508,71 +522,39 @@ static int32_t _BindUDPEndPoint(S_UDPEndpoint*   pEndpoint,
   uint16_t selectedPort;
   int32_t  retVal;
 
-  SpinlockAcquire(&sUdpTableLock);
+  if (kLocalPort == 0U)
+  {
+    SpinlockAcquire(&sEphemeralPortLock);
+    selectedPort = _AllocateEphemeralPort(kLocalIPAddress, pDevice);
+    if (selectedPort == 0U)
+    {
+      SpinlockRelease(&sEphemeralPortLock);
+      KERNEL_DEBUG(UDP_DEBUG_ENABLED,
+                   MODULE_NAME,
+                   "Failed to allocate an ephemeral UDP port for binding: "
+                   "localIP=%u.%u.%u.%u",
+                   kLocalIPAddress & 0xFF,
+                   (kLocalIPAddress >> 8) & 0xFF,
+                   (kLocalIPAddress >> 16) & 0xFF,
+                   (kLocalIPAddress >> 24) & 0xFF);
+      return -EADDRNOTAVAIL;
+    }
+    hashIndex = _HashPort(selectedPort);
+    SpinlockRelease(&sEphemeralPortLock);
+  }
+  else
+  {
+    selectedPort = kLocalPort;
+    hashIndex    = _HashPort(selectedPort);
+    SpinlockAcquire(&sUdpBucketLocks[hashIndex]);
+  }
+
   SpinlockAcquire(&pEndpoint->lock);
 
   /* Re-check isBound atomically under both locks to prevent double-bind */
   if (pEndpoint->isBound == false && pEndpoint->closing == false)
   {
-    if (kLocalPort == 0)
-    {
-      /* Allocate an ephemeral port */
-      selectedPort = _AllocateEphemeralPort(kLocalIPAddress, pDevice);
-      if (selectedPort == 0)
-      {
-        KERNEL_DEBUG(UDP_DEBUG_ENABLED,
-                     MODULE_NAME,
-                     "Failed to allocate an ephemeral UDP port for binding: "
-                     "localIP=%u.%u.%u.%u",
-                     kLocalIPAddress & 0xFF,
-                     (kLocalIPAddress >> 8) & 0xFF,
-                     (kLocalIPAddress >> 16) & 0xFF,
-                     (kLocalIPAddress >> 24) & 0xFF);
-        retVal = -EADDRNOTAVAIL;
-      }
-      else
-      {
-        KERNEL_DEBUG(UDP_DEBUG_ENABLED,
-                     MODULE_NAME,
-                     "Allocated ephemeral UDP port for binding: "
-                     "localPort=%u, localIP=%u.%u.%u.%u",
-                     selectedPort,
-                     kLocalIPAddress & 0xFF,
-                     (kLocalIPAddress >> 8) & 0xFF,
-                     (kLocalIPAddress >> 16) & 0xFF,
-                     (kLocalIPAddress >> 24) & 0xFF);
-        retVal = 0;
-      }
-    }
-    else if (_IsPortUsed(kLocalIPAddress, kLocalPort, pDevice) == false)
-    {
-      KERNEL_DEBUG(UDP_DEBUG_ENABLED,
-                   MODULE_NAME,
-                   "Binding UDP endpoint to specified port: "
-                   "localPort=%u, localIP=%u.%u.%u.%u",
-                   kLocalPort,
-                   kLocalIPAddress & 0xFF,
-                   (kLocalIPAddress >> 8) & 0xFF,
-                   (kLocalIPAddress >> 16) & 0xFF,
-                   (kLocalIPAddress >> 24) & 0xFF);
-      retVal = 0;
-      selectedPort = kLocalPort;
-    }
-    else
-    {
-      KERNEL_DEBUG(UDP_DEBUG_ENABLED,
-                   MODULE_NAME,
-                   "Attempted to bind a UDP endpoint to an already used port: "
-                   "localPort=%u, localIP=%u.%u.%u.%u",
-                   kLocalPort,
-                   kLocalIPAddress & 0xFF,
-                   (kLocalIPAddress >> 8) & 0xFF,
-                   (kLocalIPAddress >> 16) & 0xFF,
-                   (kLocalIPAddress >> 24) & 0xFF);
-      retVal = -EADDRINUSE;
-    }
-
-    if (retVal == 0)
+    if (_IsPortUsed(kLocalIPAddress, selectedPort, pDevice) == false)
     {
       KERNEL_DEBUG(UDP_DEBUG_ENABLED,
                    MODULE_NAME,
@@ -589,7 +571,6 @@ static int32_t _BindUDPEndPoint(S_UDPEndpoint*   pEndpoint,
       pEndpoint->pDevice        = pDevice;
 
       /* Add the endpoint to the hash table */
-      hashIndex = _HashPort(selectedPort);
       pEndpoint->pNext = spUdpHashBuckets[hashIndex];
       pEndpoint->pPrev = NULL;
       if (spUdpHashBuckets[hashIndex] != NULL)
@@ -599,6 +580,20 @@ static int32_t _BindUDPEndPoint(S_UDPEndpoint*   pEndpoint,
       spUdpHashBuckets[hashIndex] = pEndpoint;
 
       pEndpoint->isBound = true;
+      retVal = 0;
+    }
+    else
+    {
+      KERNEL_DEBUG(UDP_DEBUG_ENABLED,
+                   MODULE_NAME,
+                   "Attempted to bind a UDP endpoint to an already used port: "
+                   "localPort=%u, localIP=%u.%u.%u.%u",
+                   selectedPort,
+                   kLocalIPAddress & 0xFF,
+                   (kLocalIPAddress >> 8) & 0xFF,
+                   (kLocalIPAddress >> 16) & 0xFF,
+                   (kLocalIPAddress >> 24) & 0xFF);
+      retVal = -EADDRINUSE;
     }
   }
   else
@@ -615,7 +610,7 @@ static int32_t _BindUDPEndPoint(S_UDPEndpoint*   pEndpoint,
     retVal = -EINVAL;
   }
   SpinlockRelease(&pEndpoint->lock);
-  SpinlockRelease(&sUdpTableLock);
+  SpinlockRelease(&sUdpBucketLocks[hashIndex]);
 
   return retVal;
 }
@@ -624,13 +619,15 @@ static void _UnbindUDPEndpoint(S_UDPEndpoint* pEndpoint)
 {
   uint16_t hashIndex;
 
-  SpinlockAcquire(&sUdpTableLock);
+  SpinlockAcquire(&pEndpoint->lock);
+  hashIndex = _HashPort(pEndpoint->localPort);
+  SpinlockRelease(&pEndpoint->lock);
+  SpinlockAcquire(&sUdpBucketLocks[hashIndex]);
   SpinlockAcquire(&pEndpoint->lock);
 
   if (pEndpoint->isBound == true)
   {
     /* Remove the endpoint from the hash table */
-    hashIndex = _HashPort(pEndpoint->localPort);
     if (pEndpoint->pPrev != NULL)
     {
       pEndpoint->pPrev->pNext = pEndpoint->pNext;
@@ -659,7 +656,7 @@ static void _UnbindUDPEndpoint(S_UDPEndpoint* pEndpoint)
 
   }
   SpinlockRelease(&pEndpoint->lock);
-  SpinlockRelease(&sUdpTableLock);
+  SpinlockRelease(&sUdpBucketLocks[hashIndex]);
 }
 
 static S_UDPEndpoint* _FindRXUDPEndpoint(const uint32_t         kSrcIPAddress,
@@ -713,7 +710,9 @@ static S_UDPEndpoint* _FindRXUDPEndpoint(const uint32_t         kSrcIPAddress,
     isMatch = isExactMatch || pEndpoint->localIPAddress == IPV4_ADDR_ANY;
 
     /* Check for remote match */
-    isConnectedMatch = pEndpoint->remotePort == kSrcPort &&
+    isConnectedMatch = pEndpoint->remoteIPAddress != IPV4_ADDR_ANY &&
+                       pEndpoint->remotePort != 0U &&
+                       pEndpoint->remotePort == kSrcPort &&
                        pEndpoint->remoteIPAddress == kSrcIPAddress;
     isMatch &= isConnectedMatch || pEndpoint->remoteIPAddress == IPV4_ADDR_ANY;
 
@@ -851,8 +850,11 @@ static ssize_t _UDPGetDatagram(S_UDPEndpoint* pEndpoint,
 
   if (retVal >= 0)
   {
-    /* Copy the data to the user buffer */
-    memcpy(pBuffer, pBufferToFree->pData, retVal);
+    if (retVal > 0)
+    {
+      /* Copy the data to the user buffer */
+      memcpy(pBuffer, pBufferToFree->pData, (size_t)retVal);
+    }
 
     /* Free the network buffer */
     NetBufferFree(pBufferToFree);
@@ -1187,9 +1189,22 @@ static ssize_t _TxOnePacket(S_UDPEndpoint*        pEndpoint,
         if (retVal == 0 && autoBind == true)
         {
           retVal = _BindUDPEndPoint(pEndpoint,
-                                    pTxDevice,
+                                    pDevice,
                                     IPV4_ADDR_ANY,
                                     0);
+          if (retVal == -EINVAL)
+          {
+            SpinlockAcquire(&pEndpoint->lock);
+            if (pEndpoint->isBound == true && pEndpoint->closing == false)
+            {
+              if (pDevice == NULL && pEndpoint->pDevice != NULL)
+              {
+                pTxDevice = pEndpoint->pDevice;
+              }
+              retVal = 0;
+            }
+            SpinlockRelease(&pEndpoint->lock);
+          }
           if (retVal == 0)
           {
             SpinlockAcquire(&pEndpoint->lock);
@@ -1235,13 +1250,16 @@ static ssize_t _TxOnePacket(S_UDPEndpoint*        pEndpoint,
           {
             /* Setup header */
             pUDPHeader = (S_UDPHeader*)pBuffer->pData;
-            pUDPHeader->srcPort = HTONS(srcPort);
-            pUDPHeader->dstPort = HTONS(dstPort);
-            pUDPHeader->length = HTONS((uint32_t)toSend);
+            pUDPHeader->srcPort  = HTONS(srcPort);
+            pUDPHeader->dstPort  = HTONS(dstPort);
+            pUDPHeader->length   = HTONS((uint16_t)toSend);
             pUDPHeader->checksum = 0;
 
             /* Copy the data */
-            memcpy(pBuffer->pData + sizeof(S_UDPHeader), kpData, kDataLength);
+            if (kDataLength > 0U)
+            {
+              memcpy(pBuffer->pData + sizeof(S_UDPHeader), kpData, kDataLength);
+            }
 
             /* Updated the length */
             pBuffer->length = (uint32_t)toSend;
@@ -1338,25 +1356,16 @@ static ssize_t _TxOnePacket(S_UDPEndpoint*        pEndpoint,
                           pEndpoint,
                           retVal);
               NetBufferFree(pBuffer);
-              if (retVal < 0)
+              if (retVal >= 0)
               {
                 KERNEL_DEBUG(UDP_DEBUG_ENABLED,
                             MODULE_NAME,
-                            "Error while sending UDP datagram: pEndpoint=%p, "
-                            "error=%d",
+                            "Unexpected short send for UDP datagram: "
+                            "pEndpoint=%p, sent=%zd, expected=%zu",
                             pEndpoint,
-                            retVal);
+                            retVal,
+                            toSend);
                 retVal = -EIO;
-              }
-              else
-              {
-                KERNEL_DEBUG(UDP_DEBUG_ENABLED,
-                            MODULE_NAME,
-                            "Unexpected error while sending UDP datagram: "
-                            "pEndpoint=%p, "
-                            "error=%d",
-                            pEndpoint,
-                            retVal);
               }
             }
             else
@@ -1412,7 +1421,6 @@ static ssize_t _TxOnePacket(S_UDPEndpoint*        pEndpoint,
                     pEndpoint->pendingError);
         retVal = pEndpoint->pendingError;
         pEndpoint->pendingError = 0;
-        (void)KernelSemaphoreTryWait(&pEndpoint->rxSemaphore, NULL);
         SpinlockRelease(&pEndpoint->lock);
       }
     }
@@ -1475,6 +1483,11 @@ void UDPInit(void)
   UDP_ASSERT(error == NO_ERROR, "Failed to allocate UDP endpoint pool", error);
   memset(sUDPEnpointPoolMap, 0xFFFFFFFF, sizeof(sUDPEnpointPoolMap));
 
+  for (i = 0; i < UDP_HASH_BUCKET_COUNT; ++i)
+  {
+    SPINLOCK_INIT(sUdpBucketLocks[i]);
+  }
+
   /* Initialize per-slot locks and generation counters once at boot */
   for (i = 0; i < UDP_MAX_ENDPOINTS; ++i)
   {
@@ -1494,6 +1507,7 @@ void UDPReceiveDatagram(S_NetBuffer*   pBuffer,
   S_UDPEndpoint*    pEndpoint;
   S_UDPDatagram*    pDatagram;
   E_Return          error;
+  uint16_t          hashIndex;
   bool              accepted;
   bool              shouldWake;
   ssize_t           retVal;
@@ -1533,7 +1547,8 @@ void UDPReceiveDatagram(S_NetBuffer*   pBuffer,
           /* Trim the packet */
           pBuffer->length = NTOHS(pUDPHeader->length);
 
-          SpinlockAcquire(&sUdpTableLock);
+          hashIndex = _HashPort(NTOHS(pUDPHeader->dstPort));
+          SpinlockAcquire(&sUdpBucketLocks[hashIndex]);
 
           /* Find the endpoint */
           pEndpoint = _FindRXUDPEndpoint(kSrcIPAddress,
@@ -1548,7 +1563,7 @@ void UDPReceiveDatagram(S_NetBuffer*   pBuffer,
             SpinlockAcquire(&pEndpoint->lock);
             if (pEndpoint->closing == false &&
                 pEndpoint->rxDatagramCount < UDP_MAX_RX_DATAGRAMS &&
-                pEndpoint->rxDatagramTotalLength + pBuffer->length <=
+                pEndpoint->rxDatagramTotalLength + (pBuffer->length - sizeof(S_UDPHeader)) <=
                 UDP_MAX_RX_QUEUE_BYTES)
             {
               /* Trim the packet to remove the UDP header */
@@ -1563,7 +1578,7 @@ void UDPReceiveDatagram(S_NetBuffer*   pBuffer,
               ++pEndpoint->rxDatagramCount;
               pEndpoint->rxDatagramTotalLength += pBuffer->length;
 
-              accepted = true;
+              accepted   = true;
               shouldWake = true;
               _UDPReferenceEndpoint(pEndpoint);
             }
@@ -1583,11 +1598,11 @@ void UDPReceiveDatagram(S_NetBuffer*   pBuffer,
 
             }
             SpinlockRelease(&pEndpoint->lock);
-            SpinlockRelease(&sUdpTableLock);
+            SpinlockRelease(&sUdpBucketLocks[hashIndex]);
           }
           else
           {
-            SpinlockRelease(&sUdpTableLock);
+            SpinlockRelease(&sUdpBucketLocks[hashIndex]);
 
             KERNEL_DEBUG(UDP_DEBUG_ENABLED,
                          MODULE_NAME,
@@ -1807,6 +1822,8 @@ int32_t UDPBind(const T_UDPHandle kHandle,
 {
   int32_t        retVal;
   S_UDPEndpoint* pEndpoint;
+  bool           alreadyBound;
+  uint32_t       devIP;
 
   pEndpoint = _UDPAcquireEndpoint(kHandle);
 
@@ -1814,10 +1831,15 @@ int32_t UDPBind(const T_UDPHandle kHandle,
   {
     if (pDevice != NULL || kLocalIPAddress == IPV4_ADDR_ANY)
     {
-      if (pEndpoint->isBound == false)
+      SpinlockAcquire(&pEndpoint->lock);
+      alreadyBound = pEndpoint->isBound;
+      SpinlockRelease(&pEndpoint->lock);
+
+      if (alreadyBound == false)
       {
-        if (kLocalIPAddress == IPV4_ADDR_ANY ||
-            kLocalIPAddress == pDevice->ipv4Address)
+        devIP = (pDevice != NULL) ? pDevice->ipv4Address : IPV4_ADDR_ANY;
+
+        if (kLocalIPAddress == IPV4_ADDR_ANY || kLocalIPAddress == devIP)
         {
           retVal = _BindUDPEndPoint(pEndpoint,
                                     pDevice,
@@ -1834,10 +1856,10 @@ int32_t UDPBind(const T_UDPHandle kHandle,
                       (kLocalIPAddress >> 8) & 0xFF,
                       (kLocalIPAddress >> 16) & 0xFF,
                       (kLocalIPAddress >> 24) & 0xFF,
-                      pDevice->ipv4Address & 0xFF,
-                      (pDevice->ipv4Address >> 8) & 0xFF,
-                      (pDevice->ipv4Address >> 16) & 0xFF,
-                      (pDevice->ipv4Address >> 24) & 0xFF);
+                      devIP & 0xFF,
+                      (devIP >> 8) & 0xFF,
+                      (devIP >> 16) & 0xFF,
+                      (devIP >> 24) & 0xFF);
           retVal = -EADDRNOTAVAIL;
         }
       }
@@ -1858,7 +1880,7 @@ int32_t UDPBind(const T_UDPHandle kHandle,
                   "Invalid parameters for UDPBind: pEndpoint=%p, "
                   "pDevice=%s",
                   pEndpoint,
-                  pDevice->pName);
+                  pDevice != NULL ? pDevice->pName : "NULL");
       retVal = -EINVAL;
     }
 
@@ -1880,8 +1902,11 @@ int32_t UDPConnect(const T_UDPHandle kHandle,
                    const uint32_t    kRemoteIPAddress,
                    const uint16_t    kRemotePort)
 {
-  int32_t        retVal;
-  S_UDPEndpoint* pEndpoint;
+  int32_t          retVal;
+  S_UDPEndpoint*   pEndpoint;
+  bool             isBound;
+  S_NetworkDevice* pBoundDev;
+  uint16_t         hashIndex;
 
   pEndpoint = _UDPAcquireEndpoint(kHandle);
   if (pEndpoint != NULL)
@@ -1893,15 +1918,36 @@ int32_t UDPConnect(const T_UDPHandle kHandle,
                    "Disolving UDP endpoint: pEndpoint=%p",
                    pEndpoint);
 
-      SpinlockAcquire(&sUdpTableLock);
-      SpinlockAcquire(&pEndpoint->lock);
+      while (true)
+      {
+        SpinlockAcquire(&pEndpoint->lock);
+        isBound   = pEndpoint->isBound;
+        hashIndex = _HashPort(pEndpoint->localPort);
+        if (isBound == false)
+        {
+          pEndpoint->remoteIPAddress = IPV4_ADDR_ANY;
+          pEndpoint->remotePort      = 0;
+          pEndpoint->pathMTU         = 0;
+          SpinlockRelease(&pEndpoint->lock);
+          break;
+        }
+        SpinlockRelease(&pEndpoint->lock);
 
-      pEndpoint->remoteIPAddress = IPV4_ADDR_ANY;
-      pEndpoint->remotePort = 0;
-      pEndpoint->pathMTU = 0;
-
-      SpinlockRelease(&pEndpoint->lock);
-      SpinlockRelease(&sUdpTableLock);
+        SpinlockAcquire(&sUdpBucketLocks[hashIndex]);
+        SpinlockAcquire(&pEndpoint->lock);
+        if (pEndpoint->isBound == false ||
+            _HashPort(pEndpoint->localPort) == hashIndex)
+        {
+          pEndpoint->remoteIPAddress = IPV4_ADDR_ANY;
+          pEndpoint->remotePort      = 0;
+          pEndpoint->pathMTU         = 0;
+          SpinlockRelease(&pEndpoint->lock);
+          SpinlockRelease(&sUdpBucketLocks[hashIndex]);
+          break;
+        }
+        SpinlockRelease(&pEndpoint->lock);
+        SpinlockRelease(&sUdpBucketLocks[hashIndex]);
+      }
 
       retVal = 0;
     }
@@ -1918,7 +1964,12 @@ int32_t UDPConnect(const T_UDPHandle kHandle,
                    (kRemoteIPAddress >> 24) & 0xFF,
                    kRemotePort);
 
-      if (pEndpoint->isBound == false)
+      SpinlockAcquire(&pEndpoint->lock);
+      isBound   = pEndpoint->isBound;
+      pBoundDev = pEndpoint->pDevice;
+      SpinlockRelease(&pEndpoint->lock);
+
+      if (isBound == false)
       {
         KERNEL_DEBUG(UDP_DEBUG_ENABLED,
                      MODULE_NAME,
@@ -1926,11 +1977,17 @@ int32_t UDPConnect(const T_UDPHandle kHandle,
                      "pEndpoint=%p",
                      pEndpoint);
         /* Auto bind to a local port */
-        retVal = _BindUDPEndPoint(pEndpoint,
-                                  pEndpoint->pDevice,
-                                  IPV4_ADDR_ANY,
-                                  0);
-      }
+        retVal = _BindUDPEndPoint(pEndpoint, pBoundDev, IPV4_ADDR_ANY, 0);
+        if (retVal == -EINVAL)
+        {
+          SpinlockAcquire(&pEndpoint->lock);
+          if (pEndpoint->isBound == true && pEndpoint->closing == false)
+          {
+            retVal = 0;
+          }
+          SpinlockRelease(&pEndpoint->lock);
+        }
+    }
       else
       {
         retVal = 0;
@@ -1938,14 +1995,44 @@ int32_t UDPConnect(const T_UDPHandle kHandle,
 
       if (retVal == 0)
       {
-        SpinlockAcquire(&sUdpTableLock);
-        SpinlockAcquire(&pEndpoint->lock);
+        while (true)
+        {
+          SpinlockAcquire(&pEndpoint->lock);
+          isBound   = pEndpoint->isBound;
+          hashIndex = _HashPort(pEndpoint->localPort);
+          if (isBound == false)
+          {
+            if (pEndpoint->remoteIPAddress != kRemoteIPAddress ||
+                pEndpoint->remotePort != kRemotePort)
+            {
+              pEndpoint->pathMTU = 0U;
+            }
+            pEndpoint->remoteIPAddress = kRemoteIPAddress;
+            pEndpoint->remotePort      = kRemotePort;
+            SpinlockRelease(&pEndpoint->lock);
+            break;
+          }
+          SpinlockRelease(&pEndpoint->lock);
 
-        pEndpoint->remoteIPAddress = kRemoteIPAddress;
-        pEndpoint->remotePort = kRemotePort;
-
-        SpinlockRelease(&pEndpoint->lock);
-        SpinlockRelease(&sUdpTableLock);
+          SpinlockAcquire(&sUdpBucketLocks[hashIndex]);
+          SpinlockAcquire(&pEndpoint->lock);
+          if (pEndpoint->isBound == false ||
+              _HashPort(pEndpoint->localPort) == hashIndex)
+          {
+            if (pEndpoint->remoteIPAddress != kRemoteIPAddress ||
+                pEndpoint->remotePort != kRemotePort)
+            {
+              pEndpoint->pathMTU = 0U;
+            }
+            pEndpoint->remoteIPAddress = kRemoteIPAddress;
+            pEndpoint->remotePort      = kRemotePort;
+            SpinlockRelease(&pEndpoint->lock);
+            SpinlockRelease(&sUdpBucketLocks[hashIndex]);
+            break;
+          }
+          SpinlockRelease(&pEndpoint->lock);
+          SpinlockRelease(&sUdpBucketLocks[hashIndex]);
+        }
 
         retVal = 0;
 
@@ -2065,10 +2152,6 @@ ssize_t UDPSendBatchTo(const T_UDPHandle kHandle,
         kpPackets[i].result = retVal;
         if (retVal < 0)
         {
-          if (totalSent != 0)
-          {
-            retVal = totalSent;
-          }
           KERNEL_DEBUG(UDP_DEBUG_ENABLED,
                        MODULE_NAME,
                        "Failed to send UDP datagram in batch: pEndpoint=%p, "
@@ -2076,6 +2159,10 @@ ssize_t UDPSendBatchTo(const T_UDPHandle kHandle,
                        pEndpoint,
                        i,
                        retVal);
+          if (totalSent != 0)
+          {
+            retVal = totalSent;
+          }
           break;
         }
         ++totalSent;
@@ -2092,8 +2179,8 @@ ssize_t UDPSendBatchTo(const T_UDPHandle kHandle,
     {
       KERNEL_DEBUG(UDP_DEBUG_ENABLED,
                    MODULE_NAME,
-                   "Invalid parameter for UDPSendBatchTo: pEndpoint=%x",
-                   kHandle);
+                   "Invalid parameter for UDPSendBatchTo: kHandle=0x%llx",
+                   (unsigned long long)kHandle);
       retVal = -EBADF;
     }
   }
@@ -2101,9 +2188,9 @@ ssize_t UDPSendBatchTo(const T_UDPHandle kHandle,
   {
     KERNEL_DEBUG(UDP_DEBUG_ENABLED,
                  MODULE_NAME,
-                 "Invalid parameters for UDPSendBatchTo: pEndpoint=%x, "
+                 "Invalid parameters for UDPSendBatchTo: kHandle=0x%llx, "
                  "kpPackets=%p, kPacketCount=%zu",
-                 kHandle,
+                 (unsigned long long)kHandle,
                  kpPackets,
                  kPacketCount);
     retVal = -EINVAL;
@@ -2123,67 +2210,33 @@ ssize_t UDPReceiveFrom(const T_UDPHandle kHandle,
   ssize_t        retVal;
   E_Return       error;
   S_UDPEndpoint* pEndpoint;
+  uint64_t       startTime;
+  uint64_t       timeoutNs;
+  uint64_t       elapsedNs;
+  uint64_t       waitNs;
 
   pEndpoint = _UDPAcquireEndpoint(kHandle);
   if (pEndpoint != NULL)
   {
     if (pBuffer != NULL || kBufferLength == 0)
     {
-      SpinlockAcquire(&pEndpoint->lock);
-      if (pEndpoint->closing == false)
+      while (true)
       {
-
-        /* Check for pending errors */
-        if (pEndpoint->rxDatagramCount != 0 || pEndpoint->pendingError == 0)
+        SpinlockAcquire(&pEndpoint->lock);
+        if (pEndpoint->closing == true)
         {
+          KERNEL_DEBUG(UDP_DEBUG_ENABLED,
+                      MODULE_NAME,
+                      "Attempted to receive from a closing UDP endpoint: "
+                      "pEndpoint=%p",
+                      pEndpoint);
           SpinlockRelease(&pEndpoint->lock);
-          if (kIsBlocking == false)
-          {
-            error = KernelSemaphoreTryWait(&pEndpoint->rxSemaphore, NULL);
-            if (error == NO_ERROR)
-            {
-              retVal = _UDPGetDatagram(pEndpoint,
-                                      pBuffer,
-                                      kBufferLength,
-                                      pSrcIPAddress,
-                                      pSrcPort);
-            }
-            else
-            {
-              KERNEL_DEBUG(UDP_DEBUG_ENABLED,
-                          MODULE_NAME,
-                          "Failed to try wait on semaphore for UDP receive: "
-                          "pEndpoint=%p, error=%d",
-                          pEndpoint,
-                          error);
-              retVal = -EAGAIN;
-            }
-          }
-          else
-          {
-            error = KernelSemaphoreWait(&pEndpoint->rxSemaphore,
-                                        kTimeoutMs * 1000000ULL);
-            if (error == NO_ERROR)
-            {
-              retVal = _UDPGetDatagram(pEndpoint,
-                                      pBuffer,
-                                      kBufferLength,
-                                      pSrcIPAddress,
-                                      pSrcPort);
-            }
-            else
-            {
-              KERNEL_DEBUG(UDP_DEBUG_ENABLED,
-                          MODULE_NAME,
-                          "Failed to wait on semaphore for UDP receive: "
-                          "pEndpoint=%p, error=%d",
-                          pEndpoint,
-                          error);
-              retVal = -EINTR;
-            }
-          }
+          retVal = -EINTR;
+          break;
         }
-        else
+
+        /* Deliver pending ICMP error immediately when RX queue is empty */
+        if (pEndpoint->rxDatagramCount == 0 && pEndpoint->pendingError != 0)
         {
           KERNEL_DEBUG(UDP_DEBUG_ENABLED,
                       MODULE_NAME,
@@ -2193,21 +2246,78 @@ ssize_t UDPReceiveFrom(const T_UDPHandle kHandle,
                       pEndpoint->pendingError);
           retVal = pEndpoint->pendingError;
           pEndpoint->pendingError = 0;
-          SpinlockRelease(&pEndpoint->lock);
 
           (void)KernelSemaphoreTryWait(&pEndpoint->rxSemaphore, NULL);
+          SpinlockRelease(&pEndpoint->lock);
+          break;
         }
-
-      }
-      else
-      {
-        KERNEL_DEBUG(UDP_DEBUG_ENABLED,
-                    MODULE_NAME,
-                    "Attempted to receive from a closing UDP endpoint: "
-                    "pEndpoint=%p",
-                    pEndpoint);
         SpinlockRelease(&pEndpoint->lock);
-        retVal = -EINTR;
+        if (kIsBlocking == false)
+        {
+          error = KernelSemaphoreTryWait(&pEndpoint->rxSemaphore, NULL);
+          if (error == NO_ERROR)
+          {
+            retVal = _UDPGetDatagram(pEndpoint,
+                                     pBuffer,
+                                     kBufferLength,
+                                     pSrcIPAddress,
+                                     pSrcPort);
+          }
+          else
+          {
+            retVal = -EAGAIN;
+          }
+          break;
+        }
+        else
+        {
+          startTime = TimeGetUptime();
+          timeoutNs = (kTimeoutMs == 0U) ?
+                       INFINITE_TIME_VALUE :
+                       (kTimeoutMs * 1000000ULL);
+          retVal = -ETIMEDOUT;
+          while (true)
+          {
+
+            waitNs = INFINITE_TIME_VALUE;
+            if (timeoutNs != INFINITE_TIME_VALUE)
+            {
+              elapsedNs = TimeGetUptime() - startTime;
+              if (elapsedNs >= timeoutNs)
+              {
+                retVal = -ETIMEDOUT;
+                break;
+              }
+              waitNs = timeoutNs - elapsedNs;
+            }
+
+            error = KernelSemaphoreWait(&pEndpoint->rxSemaphore, waitNs);
+            if (error == NO_ERROR)
+            {
+              retVal = _UDPGetDatagram(pEndpoint,
+                                      pBuffer,
+                                      kBufferLength,
+                                      pSrcIPAddress,
+                                      pSrcPort);
+              if (retVal != -EAGAIN)
+              {
+                break;
+              }
+            }
+            else
+            {
+              KERNEL_DEBUG(UDP_DEBUG_ENABLED,
+                          MODULE_NAME,
+                          "Failed to wait on semaphore for UDP receive: "
+                          "pEndpoint=%p, error=%d",
+                          pEndpoint,
+                          error);
+              retVal = -ETIMEDOUT;
+              break;
+            }
+          }
+          break;
+        }
       }
     }
     else
@@ -2239,6 +2349,8 @@ ssize_t UDPReceiveFrom(const T_UDPHandle kHandle,
 int32_t UDPClose(const T_UDPHandle kHandle)
 {
   int32_t        retVal;
+  S_NetBuffer*   pDropListHead;
+  S_NetBuffer*   pDropListTail;
   S_NetBuffer*   pBufferToFree;
   uint32_t       error;
   S_UDPEndpoint* pEndpoint;
@@ -2248,17 +2360,29 @@ int32_t UDPClose(const T_UDPHandle kHandle)
   {
     _UnbindUDPEndpoint(pEndpoint);
 
+    pDropListHead = NULL;
+    pDropListTail = NULL;
+
     SpinlockAcquire(&pEndpoint->lock);
 
     pEndpoint->closing = true;
 
-    /* Signal the semaphore to unblock any waiting threads */
+    /* Detach queued RX buffers under lock and free them after unlock */
     while (pEndpoint->rxDatagramCount > 0)
     {
       pBufferToFree = pEndpoint->rxDatagrams[pEndpoint->rxDatagramHeadIndex].pBuffer;
       if (pBufferToFree != NULL)
       {
-        NetBufferFree(pBufferToFree);
+        pBufferToFree->pNext = NULL;
+        if (pDropListTail == NULL)
+        {
+          pDropListHead = pBufferToFree;
+        }
+        else
+        {
+          pDropListTail->pNext = pBufferToFree;
+        }
+        pDropListTail = pBufferToFree;
       }
       pEndpoint->rxDatagramHeadIndex = (pEndpoint->rxDatagramHeadIndex + 1) %
                                        UDP_MAX_RX_DATAGRAMS;
@@ -2266,6 +2390,14 @@ int32_t UDPClose(const T_UDPHandle kHandle)
     }
     pEndpoint->rxDatagramTotalLength = 0;
     SpinlockRelease(&pEndpoint->lock);
+
+    while (pDropListHead != NULL)
+    {
+      pBufferToFree = pDropListHead;
+      pDropListHead = pDropListHead->pNext;
+      pBufferToFree->pNext = NULL;
+      NetBufferFree(pBufferToFree);
+    }
 
     error = KernelSemaphorePostAll(&pEndpoint->rxSemaphore);
     UDP_ASSERT(error == NO_ERROR,
@@ -2301,6 +2433,7 @@ void UDPHandleICMPError(const S_ICMPErrorInfo* kpErrorInfo)
   uint16_t       origSrcPort;
   uint16_t       origDstPort;
   int32_t        mappedErr;
+  uint16_t       hashIndex;
   bool           shouldWake;
   E_Return       error;
 
@@ -2312,10 +2445,11 @@ void UDPHandleICMPError(const S_ICMPErrorInfo* kpErrorInfo)
     pTarget     = NULL;
     shouldWake  = false;
 
-    /* Find the matching local UDP endpoint under sUdpTableLock */
-    SpinlockAcquire(&sUdpTableLock);
+    /* Find the matching local UDP endpoint under its per-bucket lock */
+    hashIndex = _HashPort(origSrcPort);
+    SpinlockAcquire(&sUdpBucketLocks[hashIndex]);
 
-    pCurr = spUdpHashBuckets[_HashPort(origSrcPort)];
+    pCurr = spUdpHashBuckets[hashIndex];
     while (pCurr != NULL)
     {
       if (pCurr->localPort == origSrcPort &&
@@ -2335,7 +2469,7 @@ void UDPHandleICMPError(const S_ICMPErrorInfo* kpErrorInfo)
       pCurr = pCurr->pNext;
     }
 
-    SpinlockRelease(&sUdpTableLock);
+    SpinlockRelease(&sUdpBucketLocks[hashIndex]);
 
     /* Record pending error & Path MTU under pTarget->lock */
     if (pTarget != NULL)
@@ -2349,14 +2483,19 @@ void UDPHandleICMPError(const S_ICMPErrorInfo* kpErrorInfo)
         if (kpErrorInfo->icmpType == ICMP_TYPE_DEST_UNREACHABLE &&
             kpErrorInfo->icmpCode == ICMP_CODE_FRAG_NEEDED &&
             kpErrorInfo->nextHopMtu >= (IPV4_HEADER_MIN_LEN +
-                                        sizeof(S_UDPHeader)))
+                                        sizeof(S_UDPHeader)) &&
+            (pTarget->pathMTU == 0U ||
+             kpErrorInfo->nextHopMtu < pTarget->pathMTU))
         {
           pTarget->pathMTU = kpErrorInfo->nextHopMtu;
         }
 
+        if (pTarget->pendingError == 0)
+        {
+          shouldWake = true;
+          _UDPReferenceEndpoint(pTarget);
+        }
         pTarget->pendingError = mappedErr;
-        shouldWake            = true;
-        _UDPReferenceEndpoint(pTarget);
 
         KERNEL_DEBUG(UDP_DEBUG_ENABLED,
                      MODULE_NAME,

@@ -22,7 +22,10 @@
  ******************************************************************************/
 /* Included headers */
 #include <Panic.h>
+#include <errno.h>
 #include <stdint.h>
+#include <string.h>
+#include <Critical.h>
 #include <VirtualFS.h>
 #include <KernelHeap.h>
 #include <KernelError.h>
@@ -58,7 +61,7 @@ typedef enum
 } E_ProcFSEntryType;
 
 /** @brief Defines a procfs entry */
-typedef struct
+typedef struct S_ProcFSEntry
 {
   /** @brief Type of the entry */
   E_ProcFSEntryType type;
@@ -75,6 +78,12 @@ typedef struct
   void* pExtraData;
   /** @brief File specific data passed to internal VFS functions. */
   void* pFileData;
+  /** @brief Backing entry in the ProcFS hierarchy. */
+  struct S_ProcFSEntry* pBackingEntry;
+  /** @brief Number of open handles referencing this backing entry. */
+  uint32_t openRefCount;
+  /** @brief True once removed from the ProcFS hierarchy. */
+  bool isRemoved;
 } S_ProcFSEntry;
 
 /*******************************************************************************
@@ -263,6 +272,9 @@ static S_ProcFSEntry sProcFsRootEntry =
   .pExtraData  = NULL,
   .pFileData   = NULL,
   .type        = PROCFS_ENTRY_DIR,
+  .pBackingEntry = &sProcFsRootEntry,
+  .openRefCount  = 0,
+  .isRemoved     = false,
   .offset      = 0,
   .openFlags   = O_RDONLY,
   .entryData   =
@@ -276,6 +288,9 @@ static S_ProcFSEntry sProcFsRootEntry =
     .pData   = &sProcFsRootEntry
   }
 };
+
+/** @brief Spinlock protecting the ProcFS hierarchy */
+static T_Spinlock sProcFsLock = SPINLOCK_INIT_VALUE;
 
 /*******************************************************************************
  * FUNCTIONS
@@ -299,6 +314,7 @@ static E_Return _CopyEntryHandle(S_ProcFSEntry*       pDstEntry,
 
     /* Update the offset */
     pDstEntry->offset = 0;
+    pDstEntry->pBackingEntry = (S_ProcFSEntry*)kpSrcEntry;
     returnVal = NO_ERROR;
   }
   else
@@ -315,17 +331,23 @@ static S_ProcFSEntry* _GetEntry(S_ProcFSEntry* pEntryLevel,
 {
   S_ProcFSEntry* pNextEntry;
   size_t         length;
+  ssize_t        tokenPos;
+
+  if (kpPath == NULL || pNextTokenIdx == NULL)
+  {
+    return NULL;
+  }
 
 
   if (kpPath[0] != '/' && pEntryLevel != &sProcFsRootEntry)
   {
     /* Get the next token */
     length = strnlen(kpPath, VFS_PATH_MAX_LENGTH);
-    *pNextTokenIdx = VFSGetNextPathTokenPosition(kpPath, length);
+    tokenPos = VFSGetNextPathTokenPosition(kpPath, length);
 
-    if (*pNextTokenIdx > 0)
+    if (tokenPos > 0)
     {
-      length = *pNextTokenIdx - 1;
+      length = (size_t)tokenPos - 1;
     }
 
     /* Check if the token is valid */
@@ -348,12 +370,14 @@ static S_ProcFSEntry* _GetEntry(S_ProcFSEntry* pEntryLevel,
             {
               pNextEntry = (S_ProcFSEntry*)
                             pEntryLevel->entryData.pSubDir->pData;
+              *pNextTokenIdx += tokenPos;
               pNextEntry = _GetEntry(pNextEntry,
-                                      kpPath + *pNextTokenIdx,
+                                      kpPath + tokenPos,
                                       pNextTokenIdx);
             }
             else
             {
+              *pNextTokenIdx += (ssize_t)strnlen(kpPath, VFS_PATH_MAX_LENGTH);
               pNextEntry = NULL;
             }
           }
@@ -364,7 +388,15 @@ static S_ProcFSEntry* _GetEntry(S_ProcFSEntry* pEntryLevel,
         }
         else
         {
-          pNextEntry = pEntryLevel;
+          if (*(kpPath + length) == 0 || *(kpPath + length + 1) == 0)
+          {
+            *pNextTokenIdx += (ssize_t)strnlen(kpPath, VFS_PATH_MAX_LENGTH);
+            pNextEntry = pEntryLevel;
+          }
+          else
+          {
+            pNextEntry = NULL;
+          }
         }
       }
       else
@@ -389,11 +421,16 @@ static S_ProcFSEntry* _GetEntry(S_ProcFSEntry* pEntryLevel,
   }
   else
   {
-    if (sProcFsRootEntry.entryData.pSubDir != NULL)
+    if (kpPath[0] == '/' && kpPath[1] == 0)
+    {
+      pNextEntry = &sProcFsRootEntry;
+    }
+    else if (sProcFsRootEntry.entryData.pSubDir != NULL)
     {
       pNextEntry = (S_ProcFSEntry*)sProcFsRootEntry.entryData.pSubDir->pData;
       if (kpPath[0] == '/')
       {
+        *pNextTokenIdx += 1;
         pNextEntry = _GetEntry(pNextEntry, kpPath + 1, pNextTokenIdx);
       }
       else
@@ -419,6 +456,9 @@ static void* _ProcFSVFSOpen(void*       pDrvCtrl,
   ssize_t              nextTokenIdx;
   E_Return             returnVal;
   void*                pFileHandle;
+  bool                 hasPerm;
+  T_VFSOpen            pOpenFn;
+  void*                pExtra;
 
   (void)pDrvCtrl;
 
@@ -431,6 +471,7 @@ static void* _ProcFSVFSOpen(void*       pDrvCtrl,
     {
       /* Get the entry */
       nextTokenIdx = 0;
+      SpinlockAcquire(&sProcFsLock);
 
       /* Nothing to find */
       if (sProcFsRootEntry.entryData.pSubDir != NULL)
@@ -438,10 +479,6 @@ static void* _ProcFSVFSOpen(void*       pDrvCtrl,
         kpSourceEntry = _GetEntry(sProcFsRootEntry.entryData.pSubDir->pData,
                                   kpPath,
                                   &nextTokenIdx);
-        if (nextTokenIdx < 0)
-        {
-          nextTokenIdx = strnlen(kpPath, VFS_PATH_MAX_LENGTH) + 1;
-        }
       }
       else
       {
@@ -455,76 +492,103 @@ static void* _ProcFSVFSOpen(void*       pDrvCtrl,
          */
         if (kpSourceEntry->type == PROCFS_ENTRY_FILE)
         {
+          hasPerm = true;
+          if ((flags & O_RDONLY) != 0 && (kpSourceEntry->entryData.mode & 0444) == 0)
+          {
+            hasPerm = false;
+          }
+          if ((flags & O_WRONLY) != 0 && (kpSourceEntry->entryData.mode & 0222) == 0)
+          {
+            hasPerm = false;
+          }
+
           /* Open the entry */
-          if ((kpSourceEntry->entryData.mode & mode) == mode &&
+          if (hasPerm == true &&
               kpSourceEntry->entryData.fops->pOpen != NULL)
           {
-            /* Open using the underlying driver */
-            pFileHandle = kpSourceEntry->entryData.fops->pOpen(
-              kpSourceEntry->pExtraData,
-              kpPath + nextTokenIdx - 1,
-              flags,
-              mode);
+            pOpenFn  = kpSourceEntry->entryData.fops->pOpen;
+            pExtra   = kpSourceEntry->pExtraData;
 
-            if (pFileHandle != (void*)-1)
+            returnVal = _CopyEntryHandle(pEntry, kpSourceEntry);
+            if (returnVal == NO_ERROR)
             {
-              /* Copy the data */
-              returnVal = _CopyEntryHandle(pEntry, kpSourceEntry);
+              ((S_ProcFSEntry*)kpSourceEntry)->openRefCount++;
+            }
+            SpinlockRelease(&sProcFsLock);
 
-              if (returnVal != NO_ERROR)
-              {
-                if (kpSourceEntry->entryData.fops->pClose != NULL)
-                {
-                  kpSourceEntry->entryData.fops->pClose(
-                    kpSourceEntry->pExtraData,
-                    pFileHandle);
-                }
+            if (returnVal != NO_ERROR)
+            {
+              KFreeUser(pEntry, NULL);
+              return (void*)-ENOMEM;
+            }
 
-                KFreeUser(pEntry, NULL);
-                pEntry = (void*)-1;
-              }
-              else
-              {
-                /* Update the file data */
-                pEntry->entryData.mode = mode;
-                pEntry->openFlags      = flags;
-                pEntry->pFileData = pFileHandle;
-              }
+            /* Open using the underlying driver */
+            pFileHandle = pOpenFn(pExtra,
+                                  kpPath + nextTokenIdx,
+                                  flags,
+                                  mode);
+
+            if ((uintptr_t)pFileHandle < (uintptr_t)-4095)
+            {
+              /* Update the file data */
+              pEntry->openFlags = flags;
+              pEntry->pFileData = pFileHandle;
             }
             else
             {
+              SpinlockAcquire(&sProcFsLock);
+              S_ProcFSEntry* pBacking = pEntry->pBackingEntry;
+              if (pBacking != NULL && pBacking->openRefCount > 0)
+              {
+                --pBacking->openRefCount;
+                if (pBacking->isRemoved == true && pBacking->openRefCount == 0)
+                {
+                  KFree(pBacking->entryData.name);
+                  KFree(pBacking);
+                }
+              }
+              SpinlockRelease(&sProcFsLock);
+              KFreeUser(pEntry->entryData.name, NULL);
               KFreeUser(pEntry, NULL);
               pEntry = pFileHandle;
             }
           }
           else
           {
+            SpinlockRelease(&sProcFsLock);
             KFreeUser(pEntry, NULL);
-            pEntry = (void*)-1;
+            pEntry = (void*)-EACCES;
           }
         }
         else if (flags == O_RDONLY)
         {
           /* Copy the entry */
           returnVal = _CopyEntryHandle(pEntry, kpSourceEntry);
+          if (returnVal == NO_ERROR)
+          {
+            ((S_ProcFSEntry*)kpSourceEntry)->openRefCount++;
+          }
+          SpinlockRelease(&sProcFsLock);
 
           /* Check return value */
           if (returnVal != NO_ERROR)
           {
             KFreeUser(pEntry, NULL);
-            pEntry = (void*)-1;
+            pEntry = (void*)-ENOMEM;
           }
         }
         else
         {
+          SpinlockRelease(&sProcFsLock);
           KFreeUser(pEntry, NULL);
-          pEntry = (void*)-1;
+          pEntry = (void*)-EACCES;
         }
       }
       else
       {
+        SpinlockRelease(&sProcFsLock);
         KFreeUser(pEntry, NULL);
-        pEntry = (void*)-1;
+        pEntry = (void*)-ENOENT;
       }
     }
     else
@@ -532,25 +596,31 @@ static void* _ProcFSVFSOpen(void*       pDrvCtrl,
       if (flags == O_RDONLY)
       {
         /* This is the root directory */
+        SpinlockAcquire(&sProcFsLock);
         returnVal = _CopyEntryHandle(pEntry, &sProcFsRootEntry);
+        if (returnVal == NO_ERROR)
+        {
+          ++sProcFsRootEntry.openRefCount;
+        }
+        SpinlockRelease(&sProcFsLock);
 
         /* Check return value */
         if (returnVal != NO_ERROR)
         {
           KFreeUser(pEntry, NULL);
-          pEntry = (void*)-1;
+          pEntry = (void*)-ENOMEM;
         }
       }
       else
       {
         KFreeUser(pEntry, NULL);
-        pEntry = (void*)-1;
+        pEntry = (void*)-EACCES;
       }
     }
   }
   else
   {
-    pEntry = (void*)-1;
+    pEntry = (void*)-ENOMEM;
   }
 
   return pEntry;
@@ -563,7 +633,7 @@ static int32_t _ProcFSVFSClose(void* pDrvCtrl, void* pHandle)
 
   (void)pDrvCtrl;
 
-  if (pHandle != NULL && pHandle != (void*)-1)
+  if ((uintptr_t)pHandle > 0 && (uintptr_t)pHandle < (uintptr_t)-4095)
   {
     pEntry = (S_ProcFSEntry*)pHandle;
 
@@ -584,18 +654,29 @@ static int32_t _ProcFSVFSClose(void* pDrvCtrl, void* pHandle)
     {
       retVal = 0;
     }
-  }
-  else
-  {
-    retVal = -1;
-  }
 
-  if (retVal == 0)
-  {
+    SpinlockAcquire(&sProcFsLock);
+    if (pEntry->pBackingEntry != NULL && pEntry->pBackingEntry->openRefCount > 0)
+    {
+      --pEntry->pBackingEntry->openRefCount;
+      if (pEntry->pBackingEntry != &sProcFsRootEntry &&
+          pEntry->pBackingEntry->isRemoved == true &&
+          pEntry->pBackingEntry->openRefCount == 0)
+      {
+        KFree(pEntry->pBackingEntry->entryData.name);
+        KFree(pEntry->pBackingEntry);
+      }
+    }
+    SpinlockRelease(&sProcFsLock);
+
     /* Release name memory */
     KFreeUser(pEntry->entryData.name, NULL);
     /* Release the handle */
     KFreeUser(pHandle, NULL);
+  }
+  else
+  {
+    retVal = -1;
   }
 
   return retVal;
@@ -608,16 +689,25 @@ static ssize_t _ProcFSVFSWrite(void*       pDrvCtrl,
 {
   S_ProcFSEntry* pEntry;
   ssize_t        retVal;
+  bool           isRemoved;
 
   (void)pDrvCtrl;
 
-  if (pHandle != NULL && kpBuffer != NULL && pHandle != (void*)-1)
+  if (kpBuffer != NULL &&
+      (uintptr_t)pHandle > 0 &&
+      (uintptr_t)pHandle < (uintptr_t)-4095)
   {
     pEntry = (S_ProcFSEntry*)pHandle;
 
+    SpinlockAcquire(&sProcFsLock);
+    isRemoved = (pEntry->pBackingEntry == NULL ||
+                 pEntry->pBackingEntry->isRemoved == true);
+    SpinlockRelease(&sProcFsLock);
+
     /* Check the write capability */
-    if (pEntry->entryData.fops->pWrite != NULL &&
-        (pEntry->openFlags & O_RDWR) == O_RDWR)
+    if (isRemoved == false &&
+        pEntry->entryData.fops->pWrite != NULL &&
+        (pEntry->openFlags & O_WRONLY) != 0)
     {
       retVal = pEntry->entryData.fops->pWrite(pEntry->pExtraData,
                                               pEntry->pFileData,
@@ -644,15 +734,24 @@ static ssize_t _ProcFSVFSRead(void*  pDrvCtrl,
 {
   S_ProcFSEntry* pEntry;
   ssize_t        retVal;
+  bool           isRemoved;
 
   (void)pDrvCtrl;
 
-  if (pHandle != NULL && pBuffer != NULL && pHandle != (void*)-1)
+  if (pBuffer != NULL &&
+      (uintptr_t)pHandle > 0 &&
+      (uintptr_t)pHandle < (uintptr_t)-4095)
   {
     pEntry = (S_ProcFSEntry*)pHandle;
 
+    SpinlockAcquire(&sProcFsLock);
+    isRemoved = (pEntry->pBackingEntry == NULL ||
+                 pEntry->pBackingEntry->isRemoved == true);
+    SpinlockRelease(&sProcFsLock);
+
     /* Check the read capability */
-    if (pEntry->entryData.fops->pRead != NULL &&
+    if (isRemoved == false &&
+        pEntry->entryData.fops->pRead != NULL &&
         (pEntry->openFlags & O_RDONLY) == O_RDONLY)
     {
       retVal = pEntry->entryData.fops->pRead(pEntry->pExtraData,
@@ -682,16 +781,30 @@ static int32_t _ProcFSVFSReadDir(void*             pDriverData,
   S_ProcFSEntry*    pEntry;
   S_ProcFSDirEntry* pNextDirEntry;
   int32_t           retVal;
+  bool              isRemoved;
 
   (void)pDriverData;
 
-  if (pHandle != NULL && pDirEntry != NULL && pHandle != (void*)-1)
+  if (pDirEntry != NULL &&
+      (uintptr_t)pHandle > 0 &&
+      (uintptr_t)pHandle < (uintptr_t)-4095)
   {
     pEntry = (S_ProcFSEntry*)pHandle;
 
     /* Check the read capability */
     if (pEntry->type == PROCFS_ENTRY_DIR)
     {
+
+      SpinlockAcquire(&sProcFsLock);
+      isRemoved = (pEntry->pBackingEntry == NULL ||
+                   pEntry->pBackingEntry->isRemoved == true);
+      SpinlockRelease(&sProcFsLock);
+
+      if (isRemoved == true)
+      {
+        return 0;
+      }
+
       pDirEntry->type = VFS_FILE_TYPE_DIR;
 
       if (pEntry->offset == 0)
@@ -699,6 +812,7 @@ static int32_t _ProcFSVFSReadDir(void*             pDriverData,
         /* Return current */
         pDirEntry->pName[0] = '.';
         pDirEntry->pName[1] = 0;
+        pDirEntry->filenameLength = 1;
         pDirEntry->type = VFS_FILE_TYPE_DIR;
         ++pEntry->offset;
         retVal = 1;
@@ -709,20 +823,18 @@ static int32_t _ProcFSVFSReadDir(void*             pDriverData,
         pDirEntry->pName[0] = '.';
         pDirEntry->pName[1] = '.';
         pDirEntry->pName[2] = 0;
-
+        pDirEntry->filenameLength = 2;
         ++pEntry->offset;
-        if (pEntry->entryData.pSubDir == NULL)
-        {
-          retVal = 0;
-        }
-        else
-        {
-          retVal = 1;
-        }
+
+        retVal = 1;
       }
       else
       {
-        pNextDirEntry = pEntry->entryData.pSubDir;
+        SpinlockAcquire(&sProcFsLock);
+        pNextDirEntry = (pEntry->pBackingEntry != NULL &&
+                         pEntry->pBackingEntry->isRemoved == false)
+                          ? pEntry->pBackingEntry->entryData.pSubDir
+                          : NULL;
         for (i = 2; i < pEntry->offset && pNextDirEntry != NULL; ++i)
         {
           pNextDirEntry = pNextDirEntry->pNext;
@@ -737,20 +849,17 @@ static int32_t _ProcFSVFSReadDir(void*             pDriverData,
                  pNextDirEntry->name,
                  MIN(sizeof(pDirEntry->pName) - 1, nameLen));
           pDirEntry->pName[MIN(sizeof(pDirEntry->pName) - 1, nameLen)] = 0;
-
-          if (pNextDirEntry->pNext == NULL)
-          {
-            retVal = 0;
-          }
-          else
-          {
-            retVal = 1;
-          }
+          pDirEntry->filenameLength = (uint16_t)MIN(sizeof(pDirEntry->pName) - 1, nameLen);
+          pDirEntry->type = (((S_ProcFSEntry*)pNextDirEntry->pData)->type == PROCFS_ENTRY_DIR)
+                            ? VFS_FILE_TYPE_DIR
+                            : VFS_FILE_TYPE_FILE;
+          retVal = 1;
         }
         else
         {
-          retVal = -1;
+          retVal = 0;
         }
+        SpinlockRelease(&sProcFsLock);
       }
     }
     else if (pEntry->entryData.fops->pReadDir != NULL)
@@ -779,16 +888,23 @@ static ssize_t _ProcFSVFSIOCTL(void*    pDriverData,
 {
   S_ProcFSEntry* pEntry;
   ssize_t        retVal;
+  bool           isRemoved;
 
   (void)pDriverData;
 
-  if (pHandle != NULL && pHandle != (void*)-1)
+  if ((uintptr_t)pHandle > 0 && (uintptr_t)pHandle < (uintptr_t)-4095)
   {
     pEntry = (S_ProcFSEntry*)pHandle;
 
+    SpinlockAcquire(&sProcFsLock);
+    isRemoved = (pEntry->pBackingEntry == NULL ||
+                 pEntry->pBackingEntry->isRemoved == true);
+    SpinlockRelease(&sProcFsLock);
+
     /* Check the write capability */
-    if (pEntry->entryData.fops->pIOCTL != NULL &&
-        (pEntry->openFlags & O_RDWR) == O_RDWR)
+    if (isRemoved == false &&
+        pEntry->entryData.fops->pIOCTL != NULL &&
+        (pEntry->openFlags & (O_RDONLY | O_WRONLY)) != 0)
     {
       retVal = pEntry->entryData.fops->pIOCTL(pEntry->pExtraData,
                                               pEntry->pFileData,
@@ -839,15 +955,27 @@ E_Return ProcFSCreateDir(const char*        kpName,
   ssize_t            nextTokenIdx;
   size_t             nameLen;
   int32_t            cmpRet;
-  E_Return           returnVal;
 
   if (ppDirectory != NULL && kpName != NULL && kpName[0] != 0)
   {
     *ppDirectory = NULL;
 
-    /* Search for parent */
-    if (kpParentPath != NULL)
+    /* Prepare the path */
+    for (nameLen = 0; kpName[nameLen] != 0; ++nameLen)
     {
+      if (kpName[nameLen] == VFS_PATH_DELIMITER ||
+          nameLen >= VFS_FILENAME_MAX_LENGTH - 1)
+      {
+        return ERR_INVALID_PARAMETER;
+      }
+    }
+
+    SpinlockAcquire(&sProcFsLock);
+
+    /* Search for parent */
+    if (kpParentPath != NULL && kpParentPath[0] != 0)
+    {
+      nextTokenIdx = 0;
       pParent = _GetEntry(&sProcFsRootEntry, kpParentPath, &nextTokenIdx);
     }
     else
@@ -857,95 +985,93 @@ E_Return ProcFSCreateDir(const char*        kpName,
 
     if (pParent != NULL)
     {
-      returnVal = NO_ERROR;
-
       if (pParent->type != PROCFS_ENTRY_DIR)
       {
-        returnVal = ERR_UNAUTHORIZED_ACTION;
+        SpinlockRelease(&sProcFsLock);
+        return ERR_UNAUTHORIZED_ACTION;
       }
 
-      /* Prepare the path */
-      for (nameLen = 0; returnVal == NO_ERROR && kpName[nameLen] != 0;
-           ++nameLen)
+      /* Search in parent if entry exists */
+      pDirEntry        = pParent->entryData.pSubDir;
+      pEmplaceDirEntry = &pParent->entryData.pSubDir;
+      while (pDirEntry != NULL)
       {
-        /* Check there is no delimiter in the path */
-        if (kpName[nameLen] == VFS_PATH_DELIMITER)
+        cmpRet = strncmp(pDirEntry->name, kpName, nameLen);
+
+        /* If exists, return error */
+          if (cmpRet == 0 &&
+              strnlen(pDirEntry->name, VFS_FILENAME_MAX_LENGTH) == nameLen)
         {
-          returnVal = ERR_INVALID_PARAMETER;
+          SpinlockRelease(&sProcFsLock);
+          return ERR_UNAUTHORIZED_ACTION;
+        }
+        else if (cmpRet < 0)
+        {
+          /* Get the last entry that is lexicographicaly less */
+          pEmplaceDirEntry = &pDirEntry->pNext;
+        }
+        else
+        {
           break;
         }
+
+        pDirEntry = pDirEntry->pNext;
       }
 
-      if (returnVal == NO_ERROR)
+      /* Create the entry */
+      pNewDirectory = KMalloc(sizeof(S_ProcFSEntry));
+      if (pNewDirectory == NULL)
       {
-        /* Search in parent if entry exists */
-        pDirEntry        = pParent->entryData.pSubDir;
-        pEmplaceDirEntry = &pParent->entryData.pSubDir;
-        while (pDirEntry != NULL)
-        {
-          cmpRet = strncmp(pDirEntry->name, kpName, nameLen);
+        SpinlockRelease(&sProcFsLock);
+        return ERR_NO_MEMORY;
 
-          /* If exists, return error */
-            if (cmpRet == 0 &&
-                strnlen(pDirEntry->name, VFS_FILENAME_MAX_LENGTH) == nameLen)
-          {
-            returnVal = ERR_UNAUTHORIZED_ACTION;
-          }
-          else if (cmpRet < 0)
-          {
-            /* Get the last entry that is lexicographicaly less */
-            pEmplaceDirEntry = &pDirEntry->pNext;
-          }
-          else
-          {
-            break;
-          }
-
-          pDirEntry = pDirEntry->pNext;
-        }
-
-        if (returnVal == NO_ERROR)
-        {
-          /* Create the entry */
-          pNewDirectory = KMalloc(sizeof(S_ProcFSEntry), KMALLOC_FREE_POOL);
-          pNewDirectory->entryData.name = KMalloc(nameLen + 1,
-                                                  KMALLOC_FREE_POOL);
-
-          /* Populate entry data */
-          memcpy(pNewDirectory->entryData.name, kpName, nameLen);
-          pNewDirectory->entryData.name[nameLen] = 0;
-          pNewDirectory->type            = PROCFS_ENTRY_DIR;
-          pNewDirectory->openFlags       = O_RDONLY;
-          pNewDirectory->offset          = 0;
-          pNewDirectory->pExtraData      = NULL;
-          pNewDirectory->pFileData       = NULL;
-          pNewDirectory->entryData.fops  = &sProcFsFops;
-          pNewDirectory->entryData.mode  = 0444;
-          pNewDirectory->entryData.pData = pNewDirectory;
-
-          /* Apply link */
-          pNewDirectory->entryData.pNext = *pEmplaceDirEntry;
-          *pEmplaceDirEntry = &pNewDirectory->entryData;
-
-          pNewDirectory->entryData.pParent = &pParent->entryData;
-          pNewDirectory->entryData.pSubDir = NULL;
-
-          /* Create copy to send to user */
-          *ppDirectory = &pNewDirectory->entryData;
-        }
       }
+      pNewDirectory->entryData.name = KMalloc(nameLen + 1);
+      if (pNewDirectory->entryData.name == NULL)
+      {
+        KFree(pNewDirectory);
+        SpinlockRelease(&sProcFsLock);
+        return ERR_NO_MEMORY;
+      }
+
+      /* Populate entry data */
+      memcpy(pNewDirectory->entryData.name, kpName, nameLen);
+      pNewDirectory->entryData.name[nameLen] = 0;
+      pNewDirectory->type            = PROCFS_ENTRY_DIR;
+      pNewDirectory->openFlags       = O_RDONLY;
+      pNewDirectory->offset          = 0;
+      pNewDirectory->pExtraData      = NULL;
+      pNewDirectory->pFileData       = NULL;
+      pNewDirectory->entryData.fops  = &sProcFsFops;
+      pNewDirectory->entryData.mode  = 0444;
+      pNewDirectory->entryData.pData = pNewDirectory;
+      pNewDirectory->pBackingEntry   = pNewDirectory;
+      pNewDirectory->openRefCount    = 0;
+      pNewDirectory->isRemoved       = false;
+
+      /* Apply link */
+      pNewDirectory->entryData.pNext = *pEmplaceDirEntry;
+      *pEmplaceDirEntry = &pNewDirectory->entryData;
+
+      pNewDirectory->entryData.pParent = &pParent->entryData;
+      pNewDirectory->entryData.pSubDir = NULL;
+
+      /* Create copy to send to user */
+      *ppDirectory = &pNewDirectory->entryData;
+      SpinlockRelease(&sProcFsLock);
     }
     else
     {
-      returnVal = ERR_NOT_FOUND;
+      SpinlockRelease(&sProcFsLock);
+      return ERR_NOT_FOUND;
     }
   }
   else
   {
-    returnVal = ERR_INVALID_PARAMETER;
+    return ERR_INVALID_PARAMETER;
   }
 
-  return returnVal;
+  return NO_ERROR;
 }
 
 E_Return ProcFSRemoveDir(S_ProcFSDirEntry** ppDirectory)
@@ -955,14 +1081,17 @@ E_Return ProcFSRemoveDir(S_ProcFSDirEntry** ppDirectory)
   S_ProcFSDirEntry*  pPrevious;
   S_ProcFSDirEntry** ppRemovePlace;
   E_Return           returnVal;
+  S_ProcFSEntry*     pBacking;
 
   if (ppDirectory != NULL && *ppDirectory != NULL)
   {
     pEntry = *ppDirectory;
+    SpinlockAcquire(&sProcFsLock);
 
     /* Check if directory and empty */
     if (((S_ProcFSEntry*)pEntry->pData)->type == PROCFS_ENTRY_DIR &&
-        pEntry->pSubDir == NULL)
+        pEntry->pSubDir == NULL &&
+        pEntry->pParent != NULL)
     {
       pParent = pEntry->pParent;
       ppRemovePlace = &pParent->pSubDir;
@@ -973,7 +1102,7 @@ E_Return ProcFSRemoveDir(S_ProcFSDirEntry** ppDirectory)
       {
         if (pPrevious == pEntry)
         {
-            break;
+          break;
         }
         ppRemovePlace = &pPrevious->pNext;
         pPrevious = pPrevious->pNext;
@@ -984,9 +1113,14 @@ E_Return ProcFSRemoveDir(S_ProcFSDirEntry** ppDirectory)
         /* Unlink */
         *ppRemovePlace = pEntry->pNext;
 
-        /* Clean the entry */
-        KFree(pEntry->name);
-        KFree(pEntry->pData);
+        pBacking = (S_ProcFSEntry*)pEntry->pData;
+        pBacking->isRemoved = true;
+        if (pBacking->openRefCount == 0)
+        {
+          /* Clean the entry */
+          KFree(pEntry->name);
+          KFree(pBacking);
+        }
 
         *ppDirectory = NULL;
 
@@ -1001,6 +1135,8 @@ E_Return ProcFSRemoveDir(S_ProcFSDirEntry** ppDirectory)
     {
       returnVal = ERR_UNAUTHORIZED_ACTION;
     }
+
+    SpinlockRelease(&sProcFsLock);
   }
   else
   {
@@ -1025,7 +1161,11 @@ E_Return ProcFSCreateEntry(const char*             kpName,
   E_Return           returnVal;
 
   /* Check the inputs */
-  if (kpName != NULL && pEntry != NULL && pFops != NULL && kpName[0] != 0)
+  if (kpName != NULL &&
+      pEntry != NULL &&
+      pFops != NULL &&
+      kpName[0] != 0 &&
+      (kMode & 0666) != 0)
   {
     returnVal = NO_ERROR;
 
@@ -1033,7 +1173,8 @@ E_Return ProcFSCreateEntry(const char*             kpName,
     for (nameLen = 0; kpName[nameLen] != 0; ++nameLen)
     {
       /* Check there is no delimiter in the path */
-      if (kpName[nameLen] == VFS_PATH_DELIMITER)
+      if (kpName[nameLen] == VFS_PATH_DELIMITER ||
+          nameLen >= VFS_FILENAME_MAX_LENGTH - 1)
       {
         returnVal = ERR_INVALID_PARAMETER;
         break;
@@ -1042,6 +1183,8 @@ E_Return ProcFSCreateEntry(const char*             kpName,
 
     if (returnVal == NO_ERROR)
     {
+      SpinlockAcquire(&sProcFsLock);
+
       /* Get root if needed */
       if (pParent == NULL)
       {
@@ -1083,8 +1226,19 @@ E_Return ProcFSCreateEntry(const char*             kpName,
       if (returnVal == NO_ERROR)
       {
         /* Create the entry */
-        pNewEntry = KMalloc(sizeof(S_ProcFSEntry), KMALLOC_FREE_POOL);
-        pNewEntry->entryData.name = KMalloc(nameLen + 1, KMALLOC_FREE_POOL);
+        pNewEntry = KMalloc(sizeof(S_ProcFSEntry));
+        if (pNewEntry == NULL)
+        {
+          SpinlockRelease(&sProcFsLock);
+          return ERR_NO_MEMORY;
+        }
+        pNewEntry->entryData.name = KMalloc(nameLen + 1);
+        if (pNewEntry->entryData.name == NULL)
+        {
+          KFree(pNewEntry);
+          SpinlockRelease(&sProcFsLock);
+          return ERR_NO_MEMORY;
+        }
 
         /* Populate entry data */
         memcpy(pNewEntry->entryData.name, kpName, nameLen);
@@ -1097,6 +1251,9 @@ E_Return ProcFSCreateEntry(const char*             kpName,
         pNewEntry->entryData.fops  = pFops;
         pNewEntry->entryData.mode  = kMode;
         pNewEntry->entryData.pData = pNewEntry;
+        pNewEntry->pBackingEntry   = pNewEntry;
+        pNewEntry->openRefCount    = 0;
+        pNewEntry->isRemoved       = false;
 
         /* Apply link */
         pNewEntry->entryData.pNext = *ppEmplace;
@@ -1108,6 +1265,8 @@ E_Return ProcFSCreateEntry(const char*             kpName,
         /* Create copy to send to user */
         *pEntry = &pNewEntry->entryData;
       }
+
+      SpinlockRelease(&sProcFsLock);
     }
   }
   else
@@ -1126,6 +1285,7 @@ E_Return ProcFSRemoveEntry(const char*       kpName,
   S_ProcFSDirEntry*  pCursor;
   S_ProcFSDirEntry** ppRemove;
   E_Return           returnVal;
+  S_ProcFSEntry*     pBacking;
 
   /* Check the inputs */
   if (kpName != NULL && kpName[0] != 0)
@@ -1141,7 +1301,8 @@ E_Return ProcFSRemoveEntry(const char*       kpName,
     for (nameLen = 0; kpName[nameLen] != 0; ++nameLen)
     {
       /* Check there is no delimiter in the path */
-      if (kpName[nameLen] == VFS_PATH_DELIMITER)
+      if (kpName[nameLen] == VFS_PATH_DELIMITER ||
+          nameLen >= VFS_FILENAME_MAX_LENGTH - 1)
       {
         returnVal = ERR_INVALID_PARAMETER;
         break;
@@ -1150,6 +1311,8 @@ E_Return ProcFSRemoveEntry(const char*       kpName,
 
     if (returnVal == NO_ERROR)
     {
+      SpinlockAcquire(&sProcFsLock);
+
       pCursor = pParent->pSubDir;
       ppRemove = &pParent->pSubDir;
       while (pCursor != NULL)
@@ -1176,9 +1339,14 @@ E_Return ProcFSRemoveEntry(const char*       kpName,
           /* Remove link */
           *ppRemove = pCursor->pNext;
 
-          /* Free memory */
-          KFree(pCursor->name);
-          KFree(pCursor->pData);
+          pBacking = (S_ProcFSEntry*)pCursor->pData;
+          pBacking->isRemoved = true;
+          if (pBacking->openRefCount == 0)
+          {
+            /* Free memory */
+            KFree(pCursor->name);
+            KFree(pBacking);
+          }
         }
         else
         {
@@ -1189,6 +1357,8 @@ E_Return ProcFSRemoveEntry(const char*       kpName,
       {
         returnVal = ERR_NOT_FOUND;
       }
+
+      SpinlockRelease(&sProcFsLock);
     }
   }
   else

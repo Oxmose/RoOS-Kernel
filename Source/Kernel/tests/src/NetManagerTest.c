@@ -1,4 +1,5 @@
-#ifdef _TESTING_FRAMEWORK_ENABLED
+#include <TestList.h>
+#if defined(_TESTING_FRAMEWORK_ENABLED) && TEST_NETMANAGER_ENABLED
 
 #include <CPU.h>
 #include <CPUSet.h>
@@ -19,6 +20,7 @@
 #define NETMANAGER_TEST_ITERATIONS 128U
 #define NETMANAGER_TEST_SAME_CORE_THREADS 8U
 #define NETMANAGER_TEST_SAME_CORE_ITERATIONS 64U
+#define NETMANAGER_TEST_ASYNC_TIMEOUT_NS 1000000000ULL
 #define NETMANAGER_SEND_MODE_NORMAL 0U
 #define NETMANAGER_SEND_MODE_EAGAIN 1U
 #define NETMANAGER_SEND_MODE_ERROR 2U
@@ -111,9 +113,11 @@ static ssize_t _NetManagerTestSend(S_NetworkDevice* pDevice,
   return NetworkTestSend(pDevice, pBuffer, kIsLastOfBurst, kIsBlocking);
 }
 
-static void _NetManagerTestInterrupt(void* pDriverData)
+static void _NetManagerTestInterrupt(void* pDriverData,
+                                    const uint32_t kQueueIdx)
 {
   (void)pDriverData;
+  (void)kQueueIdx;
   AtomicIncrement32(&sNetManagerInterruptCalls);
   if (spNetManagerInterruptSemaphore != NULL)
   {
@@ -726,7 +730,8 @@ static void* _NetManagerTestRoutine(void* pArg)
   {
     spNetManagerInterruptSemaphore = &interruptSemaphore;
     NetManagerSubmitTask(&device);
-    error = KernelSemaphoreWait(&interruptSemaphore, INFINITE_TIME_VALUE);
+    error = KernelSemaphoreWait(&interruptSemaphore,
+                                NETMANAGER_TEST_ASYNC_TIMEOUT_NS);
     SleepNs(1000000U, NULL);
     spNetManagerInterruptSemaphore = NULL;
     TEST_POINT_ASSERT_RCODE(TEST_NETMANAGER_INTERRUPT_WAKE_ID,
@@ -765,20 +770,50 @@ static void* _NetManagerTestRoutine(void* pArg)
          sizeof(invalidSuffix));
   fileDescriptor = VFSOpen(interfacePath, O_RDONLY, 0);
   TEST_POINT_ASSERT_INT(TEST_NETMANAGER_VFS_OPEN_READ_ONLY_ID,
-                        fileDescriptor < 0,
-                        -1,
+                        fileDescriptor >= 0,
+                        1,
                         fileDescriptor,
                         TEST_NETMANAGER_ENABLED);
+  if (fileDescriptor >= 0)
+  {
+    retVal = VFSWrite(fileDescriptor, vfsWriteData, sizeof(vfsWriteData));
+    TEST_POINT_ASSERT_INT(TEST_NETMANAGER_VFS_READ_ONLY_WRITE_ID,
+                          retVal == -EACCES,
+                          -EACCES,
+                          retVal,
+                          TEST_NETMANAGER_ENABLED);
+    retVal = VFSClose(fileDescriptor);
+    TEST_POINT_ASSERT_INT(TEST_NETMANAGER_VFS_READ_ONLY_CLOSE_ID,
+                          retVal == 0,
+                          0,
+                          retVal,
+                          TEST_NETMANAGER_ENABLED);
+  }
   fileDescriptor = VFSOpen(interfacePath, O_WRONLY, 0);
   TEST_POINT_ASSERT_INT(TEST_NETMANAGER_VFS_OPEN_WRITE_ONLY_ID,
-                        fileDescriptor < 0,
-                        -1,
+                        fileDescriptor >= 0,
+                        1,
                         fileDescriptor,
                         TEST_NETMANAGER_ENABLED);
+  if (fileDescriptor >= 0)
+  {
+    retVal = VFSRead(fileDescriptor, vfsWriteData, sizeof(vfsWriteData));
+    TEST_POINT_ASSERT_INT(TEST_NETMANAGER_VFS_WRITE_ONLY_READ_ID,
+                          retVal == -EACCES,
+                          -EACCES,
+                          retVal,
+                          TEST_NETMANAGER_ENABLED);
+    retVal = VFSClose(fileDescriptor);
+    TEST_POINT_ASSERT_INT(TEST_NETMANAGER_VFS_WRITE_ONLY_CLOSE_ID,
+                          retVal == 0,
+                          0,
+                          retVal,
+                          TEST_NETMANAGER_ENABLED);
+  }
   fileDescriptor = VFSOpen(invalidInterfacePath, O_RDWR, 0);
   TEST_POINT_ASSERT_INT(TEST_NETMANAGER_VFS_OPEN_INVALID_PATH_ID,
                         fileDescriptor < 0,
-                        -1,
+                        -EIO,
                         fileDescriptor,
                         TEST_NETMANAGER_ENABLED);
   fileDescriptor = VFSOpen(interfacePath, O_RDWR, 0);
@@ -791,14 +826,14 @@ static void* _NetManagerTestRoutine(void* pArg)
   {
     retVal = VFSRead(fileDescriptor, NULL, 0);
     TEST_POINT_ASSERT_INT(TEST_NETMANAGER_VFS_READ_NULL_ID,
-                          retVal == -1,
-                          -1,
+                          retVal == -ENOSYS,
+                          -ENOSYS,
                           retVal,
                           TEST_NETMANAGER_ENABLED);
     retVal = VFSWrite(fileDescriptor, vfsWriteData, sizeof(vfsWriteData));
     TEST_POINT_ASSERT_INT(TEST_NETMANAGER_VFS_WRITE_ID,
-                          retVal == (ssize_t)sizeof(vfsWriteData),
-                          sizeof(vfsWriteData),
+                          retVal == -ENOSYS,
+                          -ENOSYS,
                           retVal,
                           TEST_NETMANAGER_ENABLED);
     retVal = VFSIOCTL(fileDescriptor, VFS_IOCTL_NET_IFACE_UP, NULL);
@@ -816,15 +851,15 @@ static void* _NetManagerTestRoutine(void* pArg)
     sNetManagerUplinkResult = ERR_UNAUTHORIZED_ACTION;
     retVal = VFSIOCTL(fileDescriptor, VFS_IOCTL_NET_IFACE_UP, NULL);
     TEST_POINT_ASSERT_INT(TEST_NETMANAGER_VFS_INTERFACE_UP_ERROR_ID,
-                          retVal == -1,
-                          -1,
+                          retVal == -EINVAL,
+                          -EINVAL,
                           retVal,
                           TEST_NETMANAGER_ENABLED);
     sNetManagerDownlinkResult = ERR_UNAUTHORIZED_ACTION;
     retVal = VFSIOCTL(fileDescriptor, VFS_IOCTL_NET_IFACE_DOWN, NULL);
     TEST_POINT_ASSERT_INT(TEST_NETMANAGER_VFS_INTERFACE_DOWN_ERROR_ID,
-                          retVal == -1,
-                          -1,
+                          retVal == -EINVAL,
+                          -EINVAL,
                           retVal,
                           TEST_NETMANAGER_ENABLED);
     retVal = VFSIOCTL(fileDescriptor, 0xABCDU, &controlArgument);
@@ -855,26 +890,26 @@ static void* _NetManagerTestRoutine(void* pArg)
                           TEST_NETMANAGER_ENABLED);
     retVal = VFSWrite(fileDescriptor, vfsWriteData, sizeof(vfsWriteData));
     TEST_POINT_ASSERT_INT(TEST_NETMANAGER_VFS_WRITE_CLOSED_ID,
-                          retVal == -1,
-                          -1,
+                          retVal == -EBADF,
+                          -EBADF,
                           retVal,
                           TEST_NETMANAGER_ENABLED);
     retVal = VFSClose(fileDescriptor);
     TEST_POINT_ASSERT_INT(TEST_NETMANAGER_VFS_CLOSE_CLOSED_ID,
-                          retVal == -1,
-                          -1,
+                          retVal == -EBADF,
+                          -EBADF,
                           retVal,
                           TEST_NETMANAGER_ENABLED);
     retVal = VFSIOCTL(fileDescriptor, VFS_IOCTL_NET_IFACE_UP, NULL);
     TEST_POINT_ASSERT_INT(TEST_NETMANAGER_VFS_IOCTL_CLOSED_ID,
-                          retVal == -1,
-                          -1,
+                          retVal == -EBADF,
+                          -EBADF,
                           retVal,
                           TEST_NETMANAGER_ENABLED);
     retVal = VFSRead(fileDescriptor, vfsWriteData, sizeof(vfsWriteData));
     TEST_POINT_ASSERT_INT(TEST_NETMANAGER_VFS_READ_CLOSED_ID,
-                          retVal == -1,
-                          -1,
+                          retVal == -EBADF,
+                          -EBADF,
                           retVal,
                           TEST_NETMANAGER_ENABLED);
   }

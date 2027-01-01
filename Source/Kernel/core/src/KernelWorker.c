@@ -45,11 +45,11 @@
 /** @brief Module name for the kernel worker. */
 #define MODULE_NAME "KWORKER"
 /** @brief Priority for the kernel worker threads. */
-#define KWORKER_THREAD_PRIORITY 1
+#define KWORKER_THREAD_PRIORITY 1U
 /** @brief Stack size for the kernel worker threads. */
-#define KWORKER_THREAD_STACK_SIZE 4096
+#define KWORKER_THREAD_STACK_SIZE 4096U
 /** @brief Size of the task queue for the kernel worker. */
-#define KWORKER_TASK_QUEUE_SIZE 511
+#define KWORKER_TASK_QUEUE_SIZE 511U
 
 /*******************************************************************************
  * STRUCTURES AND TYPES
@@ -130,6 +130,7 @@ static void* _KernelWorkerThreadRoutine(void* pArgs)
   E_Return           retCode;
   S_KernelWorkerTask task;
   bool               taskAvailable;
+  uint32_t           intState;
 
   (void)pArgs;
 
@@ -143,9 +144,11 @@ static void* _KernelWorkerThreadRoutine(void* pArgs)
                    false);
 
     /* Get the task */
-    SpinlockAcquire(&sTaskQueueLock);
+    KERNEL_ENTER_CRITICAL_LOCAL(intState);
+    SpinlockAcquireISR(&sTaskQueueLock);
     taskAvailable = FQueuePop(spTaskQueue, &task);
-    SpinlockRelease(&sTaskQueueLock);
+    SpinlockReleaseISR(&sTaskQueueLock);
+    KERNEL_EXIT_CRITICAL_LOCAL(intState);
     KWORKER_ASSERT(taskAvailable == true,
                    "Failed to dequeue task from the task queue.",
                    ERR_INVALID_VALUE,
@@ -184,6 +187,23 @@ void KWorkerInit(void)
   char            name[THREAD_NAME_MAX_LENGTH];
   S_CPUMask       cpuMask;
 
+  /* Initialize the task queue */
+  spTaskQueue = FQueueCreate(KWORKER_TASK_QUEUE_SIZE,
+                             sizeof(S_KernelWorkerTask));
+  KWORKER_ASSERT(spTaskQueue != NULL,
+                 "Failed to create task queue.",
+                 ERR_NO_MEMORY,
+                 false);
+
+  /* Initialize the task semaphore */
+  retCode = KernelSemaphoreInit(&sTaskSemaphore,
+                                KSEMAPHORE_FLAG_QUEUING_FIFO,
+                                0);
+  KWORKER_ASSERT(retCode == NO_ERROR,
+                 "Failed to initialize task semaphore.",
+                 retCode,
+                 false);
+
   /* Spawn kernel worker threads */
   cpuCount = CPUGetCount();
   for (i = 0; i < cpuCount; ++i)
@@ -206,19 +226,6 @@ void KWorkerInit(void)
                    retCode,
                    false);
   }
-
-  /* Initialize the task queue */
-  spTaskQueue = FQueueCreate(KWORKER_TASK_QUEUE_SIZE,
-                             sizeof(S_KernelWorkerTask));
-
-  /* Initialize the task semaphore */
-  retCode = KernelSemaphoreInit(&sTaskSemaphore,
-                                KSEMAPHORE_FLAG_QUEUING_FIFO,
-                                0);
-  KWORKER_ASSERT(retCode == NO_ERROR,
-                 "Failed to initialize task semaphore.",
-                 retCode,
-                 false);
 }
 
 void KWorkerSubmitTask(T_KernelWorkerTask task,
@@ -230,8 +237,8 @@ void KWorkerSubmitTask(T_KernelWorkerTask task,
   uint32_t           intState;
 
   /* Create the task structure */
-  newTask.pTask = task;
-  newTask.pArg = pArg;
+  newTask.pTask                = task;
+  newTask.pArg                 = pArg;
   newTask.pCompletionSemaphore = pCompletionSemaphore;
 
   /* Enqueue the task */

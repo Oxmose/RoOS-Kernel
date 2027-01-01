@@ -15,8 +15,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __LIB_UNISTD_H_
-#define __LIB_UNISTD_H_
+#ifndef LIB_UNISTD_H_
+#define LIB_UNISTD_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -122,6 +122,6 @@ ssize_t read(int fd, void* buf, size_t count);
  */
 int close(int fd);
 
-#endif /* #ifndef __LIB_UNISTD_H_ */
+#endif /* #ifndef LIB_UNISTD_H_ */
 
 /************************************ EOF *************************************/

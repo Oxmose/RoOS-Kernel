@@ -3,7 +3,8 @@
  *
  * @brief Kernel worker integration tests.
  ******************************************************************************/
-#ifdef _TESTING_FRAMEWORK_ENABLED
+#include <TestList.h>
+#if defined(_TESTING_FRAMEWORK_ENABLED) && TEST_KWORKER_ENABLED
 
 #include <stdint.h>
 #include <Critical.h>

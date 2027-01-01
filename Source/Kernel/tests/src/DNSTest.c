@@ -1,4 +1,5 @@
-#ifdef _TESTING_FRAMEWORK_ENABLED
+#include <TestList.h>
+#if defined(_TESTING_FRAMEWORK_ENABLED) && TEST_DNS_ENABLED
 
 #include <CPU.h>
 #include <CPUSet.h>
@@ -679,24 +680,24 @@ static void* _DNSTestRoutine(void* pArg)
   context.mode = DNS_TEST_MODE_BAD_ID;
   result = DNSResolve("badid.test", &resolvedIPv4);
   TEST_POINT_ASSERT_INT(TEST_DNS_TRANSACTION_ID_MISMATCH_ID,
-                        result == -EINVAL,
-                        -EINVAL,
+                        result == -EAGAIN,
+                        -EAGAIN,
                         result,
                         TEST_DNS_ENABLED);
   DNSFlushCache();
   context.mode = DNS_TEST_MODE_BAD_SOURCE;
   result = DNSResolve("badsource.test", &resolvedIPv4);
   TEST_POINT_ASSERT_INT(TEST_DNS_SOURCE_MISMATCH_ID,
-                        result == -EINVAL,
-                        -EINVAL,
+                        result == -EAGAIN,
+                        -EAGAIN,
                         result,
                         TEST_DNS_ENABLED);
   DNSFlushCache();
   context.mode = DNS_TEST_MODE_SHORT_RESPONSE;
   result = DNSResolve("short.test", &resolvedIPv4);
   TEST_POINT_ASSERT_INT(TEST_DNS_SHORT_RESPONSE_ID,
-                        result == -EINVAL,
-                        -EINVAL,
+                        result == -EAGAIN,
+                        -EAGAIN,
                         result,
                         TEST_DNS_ENABLED);
   DNSFlushCache();
@@ -719,8 +720,8 @@ static void* _DNSTestRoutine(void* pArg)
   context.mode = DNS_TEST_MODE_BAD_PORT;
   result = DNSResolve("badport.test", &resolvedIPv4);
   TEST_POINT_ASSERT_INT(TEST_DNS_SOURCE_PORT_MISMATCH_ID,
-                        result == -EINVAL,
-                        -EINVAL,
+                        result == -EAGAIN,
+                        -EAGAIN,
                         result,
                         TEST_DNS_ENABLED);
   DNSFlushCache();

@@ -19,8 +19,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __NET_NETMANAGER_H_
-#define __NET_NETMANAGER_H_
+#ifndef NET_NETMANAGER_H_
+#define NET_NETMANAGER_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -36,9 +36,14 @@
  * CONSTANTS
  ******************************************************************************/
 /** @brief Maximum length of a network interface name. */
-#define NET_MGR_IFACE_NAME_MAX_LENGTH 32
+#define NET_MGR_IFACE_NAME_MAX_LENGTH 32U
 /** @brief Maximum length of a network interface path. */
-#define NET_MGR_MAX_FRAGMENT_COUNT 16
+#define NET_MGR_MAX_FRAGMENT_COUNT 16U
+/** @brief Maximum number of queues for a network device. */
+#define NET_MGR_MAX_QUEUES 8U
+
+/** @brief Invalid task handle. */
+#define NET_MGR_TASK_HANDLE_INVALID ((T_NetManagerTaskHandle)NULL)
 
 /*******************************************************************************
  * STRUCTURES AND TYPES
@@ -127,8 +132,9 @@ typedef ssize_t (*T_NetControl)(struct S_NetworkDevice* pDevice,
  * of the received data.
  *
  * @param[in, out] pDriverData The driver data used when registering the device.
+ * @param[in] kQueueIdx The index of the queue that triggered the interrupt.
  */
-typedef void (*T_NetInterrupt)(void* pDriverData);
+typedef void (*T_NetInterrupt)(void* pDriverData, const uint32_t kQueueIdx);
 
 /** @brief A network packet buffer for internal driver use. */
 typedef struct
@@ -191,6 +197,11 @@ typedef struct S_NetworkDevice
   /** @brief The network device operations. */
   S_NetworkOperations operations;
 
+  /** @brief The network device queues. */
+  struct S_DevQueueNode* pQueueNodes[NET_MGR_MAX_QUEUES];
+  /** @brief The number of queues for the network device. */
+  uint32_t numQueues;
+
   /** @brief The memory pool allocated for the network device. */
   void* pMemoryPool;
   /** @brief The size of the memory pool. */
@@ -220,6 +231,8 @@ typedef struct S_NetworkDevice
   S_KernelQueue* pTxWaitingQueue;
   /** @brief The spinlock for the transmission queue. */
   T_Spinlock txLock;
+  /** @brief The spinlock for the free RX buffer queue. */
+  T_Spinlock freeBufferQueueLock;
 
   /** @brief The VFS driver for the network device. */
   T_VFSDriver fsDriver;
@@ -503,6 +516,17 @@ void NetManagerFreeFragmentList(S_NetworkFragmentList* pFragmentList,
                                 S_NetworkDevice*       pDevice);
 
 /**
+ * @brief Pop a free RX packet buffer from a network device's free queue.
+ *
+ * @param[in, out] pDevice The network device to pop a free buffer from.
+ * @param[out] pBuffer Pointer receiving the popped packet buffer.
+ *
+ * @return true if a buffer was popped, false if the queue is empty.
+ */
+bool NetManagerPopFreeBuffer(S_NetworkDevice*       pDevice,
+                             S_NetworkPacketBuffer* pBuffer);
+
+/**
  * @brief Submits a task to the kernel network worker manager.
  *
  * @details Submits a task to the kernel worker manager. The task will be
@@ -603,6 +627,33 @@ uint32_t* NetManagerGetAvailableDNS(uint32_t* pCount);
  */
 void NetManagerReleaseDNS(uint32_t* pDnsIps);
 
-#endif /* #ifndef __NET_NETMANAGER_H_ */
+/**
+ * @brief Register a device queue with the network manager.
+ *
+ * @param[in, out] pDevice The network device to register the queue for.
+ * @param[in] kQueueIdx The index of the queue to register.
+ * @param[in] kAllocatedCore The core that will handle the interrupts for this
+ * queue.
+ *
+ * @return The result of the operation.
+ */
+E_Return NetManagerRegisterDeviceQueue(S_NetworkDevice* pDevice,
+                                       const uint32_t   kQueueIdx,
+                                       const uint32_t   kAllocatedCore);
+
+/**
+ * @brief Submit a task to the network manager for a specific device queue.
+ *
+ * @details This function submits a task to the network manager for a specific
+ * device queue. The task will be executed in the context of the network
+ * manager's worker thread associated with the specified queue.
+ *
+ * @param[in, out] pDevice The network device associated with the queue.
+ * @param[in] kQueueIdx The index of the queue that triggered the interrupt.
+ */
+void NetManagerSubmitQueueTask(S_NetworkDevice* pDevice,
+                               const uint32_t   kQueueIdx);
+
+#endif /* #ifndef NET_NETMANAGER_H_ */
 
 /************************************ EOF *************************************/

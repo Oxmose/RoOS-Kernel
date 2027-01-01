@@ -24,14 +24,14 @@
         reservedacpi: acpimem@1 {
             reg = <0x0 0xffe1000 0x0 0x2000>;
         };
-        reservedramdisk: res-ramdisk@4A5000 {
-            reg = <0x0 0x04A5000 0x0 0x80000>;
+        reservedramdisk: res-ramdisk@3A6000 {
+            reg = <0x0 0x03A6000 0x0 0x80000>;
         };
     };
 
-    ramdisk@4A5000 {
+    ramdisk@3A6000 {
         compatible = "roOs,roOs-ramdisk";
-        reg = <0x0 0x004A5000 0x0 0x80000>;
+        reg = <0x0 0x003A6000 0x0 0x80000>;
         device = "/dev/storage/ramdisk0";
     };
 };

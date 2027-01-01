@@ -27,6 +27,7 @@
 #include <CPU.h>
 #include <MMIO.h>
 #include <ACPI.h>
+#include <errno.h>
 #include <LAPIC.h>
 #include <Panic.h>
 #include <X64Cpu.h>
@@ -478,7 +479,11 @@ static E_Return _Attach(void)
   kpIOAPICNode = ACPIGetIOAPICList();
   while (kpIOAPICNode != NULL)
   {
-    pNewDrvCtrl = KMalloc(sizeof(S_IOAPICController), KMALLOC_NO_FREE_POOL);
+    pNewDrvCtrl = KMallocNoFree(sizeof(S_IOAPICController));
+    IOAPIC_ASSERT(pNewDrvCtrl != NULL,
+                  "Failed to allocate memory for IO-APIC driver",
+                  ERR_NO_MEMORY);
+
     memset(pNewDrvCtrl, 0, sizeof(S_IOAPICController));
     /* Link IO APIC controller */
     pNewDrvCtrl->pNext = spDrvCtrl;
@@ -593,12 +598,12 @@ static void* _ProcFSOpen(void*       pDriverData,
     }
     else
     {
-      pEntryOffset = (void*)-1;
+      pEntryOffset = (void*)-ENOMEM;
     }
   }
   else
   {
-    pEntryOffset = (void*)-1;
+    pEntryOffset = (void*)-EINVAL;
   }
 
   return pEntryOffset;
@@ -610,14 +615,14 @@ static int32_t _ProcFSClose(void* pDriverData, void* pFileHandle)
 
   (void)pDriverData;
 
-  if (pFileHandle != (void*)-1 && pFileHandle != NULL)
+  if ((uintptr_t)pFileHandle > 0 && (uintptr_t)pFileHandle < (uintptr_t)-4095)
   {
     KFreeUser(pFileHandle, NULL);
     retCode = 0;
   }
   else
   {
-    retCode = -1;
+    retCode = -EINVAL;
   }
 
   return retCode;
@@ -633,7 +638,9 @@ static ssize_t _ProcFSRead(void*  pDriverData,
 
   (void)pDriverData;
 
-  if (pFileHandle != (void*)-1 && pFileHandle != NULL && pBuffer != NULL)
+  if ((uintptr_t)pFileHandle > 0 &&
+      (uintptr_t)pFileHandle < (uintptr_t)-4095 &&
+      pBuffer != NULL)
   {
     pEntryOffset = (size_t*)pFileHandle;
 
@@ -650,7 +657,7 @@ static ssize_t _ProcFSRead(void*  pDriverData,
   }
   else
   {
-    retCode = -1;
+    retCode = -EINVAL;
   }
 
   return retCode;
@@ -664,7 +671,7 @@ static E_Return _CreateProcFSEntry(void)
   size_t                    remaining;
 
   retCode = ProcFSCreateEntry(PROCFS_DIR_PATH,
-                              0,
+                              0444,
                               NULL,
                               &sProcFSOps,
                               NULL,

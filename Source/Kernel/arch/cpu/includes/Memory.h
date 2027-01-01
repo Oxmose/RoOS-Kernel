@@ -17,8 +17,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __CPU_MEMORY_H_
-#define __CPU_MEMORY_H_
+#ifndef CPU_MEMORY_H_
+#define CPU_MEMORY_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -95,7 +95,7 @@ typedef struct
   /** @brief The memory list lock */
   T_Spinlock lock;
   /** @brief The memory pool used for list allocation */
-  S_ProcessHeap* pAllocPool;
+  S_KernelHeap* pAllocPool;
 } S_MemoryList;
 
  /**
@@ -142,6 +142,16 @@ typedef struct
  * memory organization.
  */
 void MemoryInit(void);
+
+/**
+ * @brief Initializes the memory management for the application processors.
+ *
+ * @details Initializes the memory management for the application processors.
+ * This function is called by the application processors during their
+ * initialization. It will setup the memory management
+ * structures for the application processors.
+ */
+void MemoryAPInit(void);
 
 /**
  * @brief Maps a physical region (memory or hardware) in the kernel address
@@ -575,6 +585,6 @@ void* SyscallMemoryUnmap(void* pParam0,
                          void* pParam3,
                          void* pParam4);
 
-#endif /* #ifndef __CPU_MEMORY_H_ */
+#endif /* #ifndef CPU_MEMORY_H_ */
 
 /************************************ EOF *************************************/

@@ -44,8 +44,30 @@ SECTIONS
         _USER_END_RO_DATA_ADDR = .;
     }
 
-    /* Contains the user data */
+    /* Contains read-only-after-relocation (RELRO) user data */
     . = ALIGN(4K);
+
+    . = ALIGN(4K);
+    .init_array ALIGN(8) : AT(ADDR(.init_array))
+    {
+        PROVIDE_HIDDEN(__init_array_start = .);
+        KEEP(*(SORT_BY_INIT_PRIORITY(.init_array.*) SORT_BY_INIT_PRIORITY(.ctors.*)))
+        KEEP(*(.init_array .ctors))
+        PROVIDE_HIDDEN(__init_array_end = .);
+    }
+    .fini_array ALIGN(8) : AT(ADDR(.fini_array))
+    {
+        PROVIDE_HIDDEN(__fini_array_start = .);
+        KEEP(*(SORT_BY_INIT_PRIORITY(.fini_array.*) SORT_BY_INIT_PRIORITY(.dtors.*)))
+        KEEP(*(.fini_array .dtors))
+        PROVIDE_HIDDEN(__fini_array_end = .);
+    }
+    .data.rel.ro ALIGN(8) : AT(ADDR(.data.rel.ro)) { *(.data.rel.ro .data.rel.ro.*) }
+    .got ALIGN(8) : AT(ADDR(.got)) { *(.got .got.*) }
+
+    /* Align mutable .data onto a fresh 4K page so RELRO pages are strictly RO */
+    . = ALIGN(4K);
+
     .data ALIGN(4K) : AT(ADDR(.data))
     {
         _USER_START_RW_DATA_ADDR = .;

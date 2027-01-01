@@ -16,7 +16,8 @@
  *
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
-#ifdef _TESTING_FRAMEWORK_ENABLED
+#include <TestList.h>
+#if defined(_TESTING_FRAMEWORK_ENABLED) && TEST_OS_KSEMAPHORE_ENABLED
 
 /*******************************************************************************
  * INCLUDES
@@ -77,6 +78,7 @@ static void* _TestMutualExclusionRoutine(void* args);
 static void* _TestPrioSemaphoreRoutine(void* args);
 static void* _TestFIFOSemaphoreRoutine(void* args);
 static void* _TestTryWaitSemaphoreRoutine(void* args);
+static void* _TestTimeoutPostRoutine(void* args);
 
 static void _TestMutualExclusion(void);
 static void _TestTimeout(void);
@@ -593,11 +595,30 @@ static void _TestMultiplePostSemaphore(void)
                           TEST_OS_KSEMAPHORE_ENABLED);
 }
 
+static void* _TestTimeoutPostRoutine(void* args)
+{
+  E_Return error;
+
+  SleepNs(100000000, NULL);
+  error = KernelSemaphorePost((S_KernelSemaphore*)args);
+  TEST_POINT_ASSERT_RCODE(TEST_KSEMAPHORE_TIMEOUT_TEST(8),
+                          error == NO_ERROR,
+                          NO_ERROR,
+                          error,
+                          TEST_OS_KSEMAPHORE_ENABLED);
+
+  return NULL;
+}
+
 static void _TestTimeout(void)
 {
   E_Return          error;
   S_KernelSemaphore semTimeout;
   uint64_t          startTime;
+  S_KernelThread*   pPostThread;
+  S_CPUMask         cpuMask;
+  void*             retVal;
+  char              name[32] = "SEMAPHORE_TIMEOUT_TEST";
 
   error = KernelSemaphoreInit(&semTimeout, KSEMAPHORE_FLAG_QUEUING_FIFO, 0);
   TEST_POINT_ASSERT_RCODE(TEST_KSEMAPHORE_TIMEOUT_TEST(0),
@@ -631,6 +652,46 @@ static void _TestTimeout(void)
                            100000000ULL,
                            TimeGetUptime() - startTime,
                            TEST_OS_KSEMAPHORE_ENABLED);
+
+  error = KernelSemaphoreWait(&semTimeout, 0);
+  TEST_POINT_ASSERT_RCODE(TEST_KSEMAPHORE_TIMEOUT_TEST(6),
+                          error == ERR_TIMEOUT,
+                          ERR_TIMEOUT,
+                          error,
+                          TEST_OS_KSEMAPHORE_ENABLED);
+
+  CPU_MASK_RESET(cpuMask);
+  CPU_MASK_SET(cpuMask, 0);
+  error = CreateThread(&pPostThread,
+                       true,
+                       0,
+                       name,
+                       0x1000,
+                       cpuMask,
+                       _TestTimeoutPostRoutine,
+                       &semTimeout,
+                       NULL);
+  TEST_POINT_ASSERT_RCODE(TEST_KSEMAPHORE_TIMEOUT_TEST(7),
+                          error == NO_ERROR,
+                          NO_ERROR,
+                          error,
+                          TEST_OS_KSEMAPHORE_ENABLED);
+  if (error == NO_ERROR)
+  {
+    error = KernelSemaphoreWait(&semTimeout, 2000000000ULL);
+    TEST_POINT_ASSERT_RCODE(TEST_KSEMAPHORE_TIMEOUT_TEST(9),
+                            error == NO_ERROR,
+                            NO_ERROR,
+                            error,
+                            TEST_OS_KSEMAPHORE_ENABLED);
+
+    error = JoinThread(pPostThread, &retVal);
+    TEST_POINT_ASSERT_RCODE(TEST_KSEMAPHORE_TIMEOUT_TEST(10),
+                            error == NO_ERROR,
+                            NO_ERROR,
+                            error,
+                            TEST_OS_KSEMAPHORE_ENABLED);
+  }
 
   error = KernelSemaphoreDestroy(&semTimeout);
   TEST_POINT_ASSERT_RCODE(TEST_KSEMAPHORE_TIMEOUT_TEST(5),
@@ -713,6 +774,6 @@ void KernelSemaphoreTest(void)
   }
 }
 
-#endif /* #ifdef _TESTING_FRAMEWORK_ENABLED */
+#endif /* TEST_OS_KSEMAPHORE_ENABLED */
 
 /************************************ EOF *************************************/

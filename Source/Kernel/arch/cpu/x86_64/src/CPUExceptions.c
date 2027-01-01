@@ -22,8 +22,7 @@
 /* Included headers */
 #include <CPU.h>
 #include <Panic.h>
-#include <X64Cpu.h>
-#include <stdbool.h>
+#include <stdint.h>
 #include <Signals.h>
 #include <CtrlBlock.h>
 #include <Scheduler.h>
@@ -46,7 +45,15 @@
 /*******************************************************************************
  * STRUCTURES AND TYPES
  ******************************************************************************/
-/* None */
+
+ /** @brief Defines a CPU exception handler structure. */
+typedef struct
+{
+  /** @brief The exception line number. */
+  uint32_t line;
+  /** @brief The exception handler function pointer. */
+  bool     (*handler)(void);
+} S_ExcHandler;
 
 /*******************************************************************************
  * MACROS
@@ -68,6 +75,34 @@
   }                                               \
 }
 
+/**
+ * @brief Helper macro to handle exceptions that can occur in either user mode
+ * (delivered as a signal) or kernel mode (immediate kernel panic).
+ *
+ * @details This macro checks if the current thread is returning to user mode.
+ * If it is, it signals the thread with the specified signal number. If not, it
+ * triggers a kernel panic with the provided message.
+ *
+ * @param[in] EXC_LINE The line number of the exception.
+ * @param[in] SIG_NUM The signal number to send to the thread if in user mode.
+ * @param[in] PANIC_MSG The message to use for the kernel panic if not in user
+ * mode.
+ */
+#define HANDLE_USER_OR_KERNEL_EXC(EXC_LINE, SIG_NUM, PANIC_MSG) do {      \
+  pCurrThread = (CPUGetLocalStorage() != NULL) ?                          \
+                 GetCurrentThread() : NULL;                               \
+  if (pCurrThread == NULL || pCurrThread->pVCpu == NULL ||                \
+      !CPUIsReturningToUser(pCurrThread))                                 \
+  {                                                                       \
+    PANIC(ERR_UNAUTHORIZED_ACTION, MODULE_NAME, PANIC_MSG, true, false);  \
+  }                                                                       \
+  pCurrThread->errorTable.exceptionId = (EXC_LINE);                       \
+  pCurrThread->errorTable.instAddr    = CPUGetContextIP(pCurrThread);     \
+  pCurrThread->errorTable.pExecVCpu   = pCurrThread->pVCpu;               \
+  SignalThread(pCurrThread, (SIG_NUM));                                   \
+  return true;                                                            \
+} while (0)
+
 /*******************************************************************************
  * STATIC FUNCTIONS DECLARATIONS
  ******************************************************************************/
@@ -80,7 +115,17 @@
  *
  * @return Returns if the scheduler must be called on return.
  */
-static bool _FPExceptionHandler(void);
+static bool _DivisionByZeroHandler(void);
+
+/**
+ * @brief Handles an x87 floating point exception.
+ *
+ * @details Handles an x87 floating point exception raised by the cpu. The
+ * thread will be signaled.
+ *
+ * @return Returns if the scheduler must be called on return.
+ */
+static bool _X87FPExceptionHandler(void);
 
 /**
  * @brief Handles an invalid instruction exception.
@@ -275,115 +320,98 @@ static bool _SecurityExceptionHandler(void);
 /* None */
 
 /************************** Static global variables ***************************/
-/* None */
+/** @brief CPU exception handlers table. */
+static const S_ExcHandler skExcHandlers[] =
+{
+  { DIVISION_BY_ZERO_EXC_LINE,         _DivisionByZeroHandler                },
+  { DEBUG_EXC_LINE,                    _DebugExceptionHandler                },
+  { BREAKPOINT_EXC_LINE,               _BreakpointExceptionHandler           },
+  { OVERFLOW_EXC_LINE,                 _OverflowExceptionHandler             },
+  { BOUND_RANGE_EXCEEDED_EXC_LINE,     _BoundRangeExceptionHandler           },
+  { INVALID_INSTRUCTION_EXC_LINE,      _InvalidInstructionHandler            },
+  { DEVICE_NOT_AVAILABLE_EXC_LINE,     _DeviceNotAvailableExceptionHandler   },
+  { DOUBLE_FAULT_EXC_LINE,             _DoubleFaultHandler                   },
+  { COPROC_SEGMENT_OVERRUN_EXC_LINE,   _CoprocSegmentOverrunExceptionHandler },
+  { INVALID_TSS_EXC_LINE,              _InvalidTSSExceptionHandler           },
+  { SEGMENT_NOT_PRESENT_EXC_LINE,      _SegmentNotPresentExceptionHandler    },
+  { STACK_SEGMENT_FAULT_EXC_LINE,      _StackSegmentFaultExceptionHandler    },
+  { GENERAL_PROTECTION_FAULT_EXC_LINE, _GeneralProtectionExceptionHandler    },
+  { X87_FLOATING_POINT_EXC_LINE,       _X87FPExceptionHandler                },
+  { ALIGNEMENT_CHECK_EXC_LINE,         _AlignementCheckExceptionHandler      },
+  { MACHINE_CHECK_EXC_LINE,            _MachineCheckExceptionHandler         },
+  { SIMD_FLOATING_POINT_EXC_LINE,      _SIMDFPExceptionHandler               },
+  { VIRTUALIZATION_EXC_LINE,           _VirtualizationExceptionHandler       },
+  { CONTROL_PROTECTION_EXC_LINE,       _ControlProtectionExceptionHandler    },
+  { HYPERVISOR_INJECTION_EXC_LINE,     _HypervisorInjectionExceptionHandler  },
+  { VMM_COMMUNICATION_EXC_LINE,        _VMMCommunicationExceptionHandler     },
+  { SECURITY_EXC_LINE,                 _SecurityExceptionHandler             }
+};
 
 /*******************************************************************************
  * FUNCTIONS
  ******************************************************************************/
-
-static bool _FPExceptionHandler(void)
+static bool _DivisionByZeroHandler(void)
 {
   S_KernelThread* pCurrThread;
+  HANDLE_USER_OR_KERNEL_EXC(DIVISION_BY_ZERO_EXC_LINE,
+                            THREAD_SIGFPE,
+                            "Kernel division by zero exception");
+}
 
-  /* Fill the thread error table */
-  pCurrThread = GetCurrentThread();
-  pCurrThread->errorTable.exceptionId = DIVISION_BY_ZERO_EXC_LINE;
-  pCurrThread->errorTable.instAddr    = CPUGetContextIP(pCurrThread);
-  pCurrThread->errorTable.pExecVCpu   = pCurrThread->pVCpu;
-
-  SignalThread(pCurrThread, THREAD_SIGFPE);
-
-  return false;
+static bool _X87FPExceptionHandler(void)
+{
+  S_KernelThread* pCurrThread;
+  HANDLE_USER_OR_KERNEL_EXC(X87_FLOATING_POINT_EXC_LINE,
+                            THREAD_SIGFPE,
+                            "Kernel x87 floating-point exception");
 }
 
 static bool _InvalidInstructionHandler(void)
 {
   S_KernelThread* pCurrThread;
-
-  /* Fill the thread error table */
-  pCurrThread = GetCurrentThread();
-  pCurrThread->errorTable.exceptionId = INVALID_INSTRUCTION_EXC_LINE;
-  pCurrThread->errorTable.instAddr    = CPUGetContextIP(pCurrThread);
-  pCurrThread->errorTable.pExecVCpu   = pCurrThread->pVCpu;
-
-  SignalThread(pCurrThread, THREAD_SIGILL);
-
-  return false;
+  HANDLE_USER_OR_KERNEL_EXC(INVALID_INSTRUCTION_EXC_LINE,
+                            THREAD_SIGILL,
+                            "Kernel invalid instruction exception");
 }
 
 static bool _DebugExceptionHandler(void)
 {
   S_KernelThread* pCurrThread;
-
-  /* Fill the thread error table */
-  pCurrThread = GetCurrentThread();
-  pCurrThread->errorTable.exceptionId = DEBUG_EXC_LINE;
-  pCurrThread->errorTable.instAddr    = CPUGetContextIP(pCurrThread);
-  pCurrThread->errorTable.pExecVCpu   = pCurrThread->pVCpu;
-
-  SignalThread(pCurrThread, THREAD_SIGTRAP);
-
-  return false;
+  HANDLE_USER_OR_KERNEL_EXC(DEBUG_EXC_LINE,
+                            THREAD_SIGTRAP,
+                            "Kernel debug exception");
 }
 
 static bool _BreakpointExceptionHandler(void)
 {
   S_KernelThread* pCurrThread;
-
-  /* Fill the thread error table */
-  pCurrThread = GetCurrentThread();
-  pCurrThread->errorTable.exceptionId = BREAKPOINT_EXC_LINE;
-  pCurrThread->errorTable.instAddr    = CPUGetContextIP(pCurrThread);
-  pCurrThread->errorTable.pExecVCpu   = pCurrThread->pVCpu;
-
-  SignalThread(pCurrThread, THREAD_SIGTRAP);
-
-  return false;
+  HANDLE_USER_OR_KERNEL_EXC(BREAKPOINT_EXC_LINE,
+                            THREAD_SIGTRAP,
+                            "Kernel breakpoint exception");
 }
 
 static bool _OverflowExceptionHandler(void)
 {
   S_KernelThread* pCurrThread;
-
-  /* Fill the thread error table */
-  pCurrThread = GetCurrentThread();
-  pCurrThread->errorTable.exceptionId = OVERFLOW_EXC_LINE;
-  pCurrThread->errorTable.instAddr    = CPUGetContextIP(pCurrThread);
-  pCurrThread->errorTable.pExecVCpu   = pCurrThread->pVCpu;
-
-  SignalThread(pCurrThread, THREAD_SIGSEGV);
-
-  return false;
+  HANDLE_USER_OR_KERNEL_EXC(OVERFLOW_EXC_LINE,
+                            THREAD_SIGSEGV,
+                            "Kernel overflow exception");
 }
 
 static bool _BoundRangeExceptionHandler(void)
 {
   S_KernelThread* pCurrThread;
-
-  /* Fill the thread error table */
-  pCurrThread = GetCurrentThread();
-  pCurrThread->errorTable.exceptionId = BOUND_RANGE_EXCEEDED_EXC_LINE;
-  pCurrThread->errorTable.instAddr    = CPUGetContextIP(pCurrThread);
-  pCurrThread->errorTable.pExecVCpu   = pCurrThread->pVCpu;
-
-  SignalThread(pCurrThread, THREAD_SIGSEGV);
-
-  return false;
+  HANDLE_USER_OR_KERNEL_EXC(BOUND_RANGE_EXCEEDED_EXC_LINE,
+                            THREAD_SIGSEGV,
+                            "Kernel bound range exceeded exception");
 }
 
 static bool _DeviceNotAvailableExceptionHandler(void)
 {
   S_KernelThread* pCurrThread;
-
-  /* Fill the thread error table */
-  pCurrThread = GetCurrentThread();
-  pCurrThread->errorTable.exceptionId = DEVICE_NOT_AVAILABLE_EXC_LINE;
-  pCurrThread->errorTable.instAddr    = CPUGetContextIP(pCurrThread);
-  pCurrThread->errorTable.pExecVCpu   = pCurrThread->pVCpu;
-
-  SignalThread(pCurrThread, THREAD_SIGFPE);
-
-  return false;
+  HANDLE_USER_OR_KERNEL_EXC(DEVICE_NOT_AVAILABLE_EXC_LINE,
+                            THREAD_SIGFPE,
+                            "Kernel device not available exception");
 }
 
 static bool _DoubleFaultHandler(void)
@@ -423,74 +451,43 @@ static bool _InvalidTSSExceptionHandler(void)
 static bool _SegmentNotPresentExceptionHandler(void)
 {
   S_KernelThread* pCurrThread;
-
-  /* Fill the thread error table */
-  pCurrThread = GetCurrentThread();
-  pCurrThread->errorTable.exceptionId = SEGMENT_NOT_PRESENT_EXC_LINE;
-  pCurrThread->errorTable.instAddr    = CPUGetContextIP(pCurrThread);
-  pCurrThread->errorTable.pExecVCpu   = pCurrThread->pVCpu;
-
-  SignalThread(pCurrThread, THREAD_SIGBUS);
-
-  return true;
+  HANDLE_USER_OR_KERNEL_EXC(SEGMENT_NOT_PRESENT_EXC_LINE,
+                            THREAD_SIGBUS,
+                           "Kernel segment not present exception");
 }
 
 static bool _StackSegmentFaultExceptionHandler(void)
 {
   S_KernelThread* pCurrThread;
-
-  /* Fill the thread error table */
-  pCurrThread = GetCurrentThread();
-  pCurrThread->errorTable.exceptionId = STACK_SEGMENT_FAULT_EXC_LINE;
-  pCurrThread->errorTable.instAddr    = CPUGetContextIP(pCurrThread);
-  pCurrThread->errorTable.pExecVCpu   = pCurrThread->pVCpu;
-
-  SignalThread(pCurrThread, THREAD_SIGSEGV);
-
-  return true;
+  HANDLE_USER_OR_KERNEL_EXC(STACK_SEGMENT_FAULT_EXC_LINE,
+                            THREAD_SIGSEGV,
+                            "Kernel stack segment fault exception");
 }
 
 static bool _GeneralProtectionExceptionHandler(void)
 {
   S_KernelThread* pCurrThread;
-
-  /* Fill the thread error table */
-  pCurrThread = GetCurrentThread();
-  pCurrThread->errorTable.exceptionId = GENERAL_PROTECTION_FAULT_EXC_LINE;
-  pCurrThread->errorTable.instAddr    = CPUGetContextIP(pCurrThread);
-  pCurrThread->errorTable.pExecVCpu   = pCurrThread->pVCpu;
-
-  SignalThread(pCurrThread, THREAD_SIGSEGV);
-
-  return true;
+  HANDLE_USER_OR_KERNEL_EXC(GENERAL_PROTECTION_FAULT_EXC_LINE,
+                            THREAD_SIGSEGV,
+                            "Kernel general protection fault exception");
 }
 
 static bool _AlignementCheckExceptionHandler(void)
 {
   S_KernelThread* pCurrThread;
-
-  /* Fill the thread error table */
-  pCurrThread = GetCurrentThread();
-  pCurrThread->errorTable.exceptionId = ALIGNEMENT_CHECK_EXC_LINE;
-  pCurrThread->errorTable.instAddr    = CPUGetContextIP(pCurrThread);
-  pCurrThread->errorTable.pExecVCpu   = pCurrThread->pVCpu;
-
-  SignalThread(pCurrThread, THREAD_SIGBUS);
-
-  return true;
+  HANDLE_USER_OR_KERNEL_EXC(ALIGNEMENT_CHECK_EXC_LINE,
+                            THREAD_SIGBUS,
+                            "Kernel alignment check exception");
 }
 
 static bool _MachineCheckExceptionHandler(void)
 {
-  S_KernelThread* pCurrThread;
-
-  /* Fill the thread error table */
-  pCurrThread = GetCurrentThread();
-  pCurrThread->errorTable.exceptionId = MACHINE_CHECK_EXC_LINE;
-  pCurrThread->errorTable.instAddr    = CPUGetContextIP(pCurrThread);
-  pCurrThread->errorTable.pExecVCpu   = pCurrThread->pVCpu;
-
-  SignalThread(pCurrThread, THREAD_SIGBUS);
+  /* Hardware machine check exceptions are unrecoverable */
+  PANIC(ERR_UNAUTHORIZED_ACTION,
+        MODULE_NAME,
+        "Machine check exception detected",
+        true,
+        false);
 
   return true;
 }
@@ -498,16 +495,9 @@ static bool _MachineCheckExceptionHandler(void)
 static bool _SIMDFPExceptionHandler(void)
 {
   S_KernelThread* pCurrThread;
-
-  /* Fill the thread error table */
-  pCurrThread = GetCurrentThread();
-  pCurrThread->errorTable.exceptionId = SIMD_FLOATING_POINT_EXC_LINE;
-  pCurrThread->errorTable.instAddr    = CPUGetContextIP(pCurrThread);
-  pCurrThread->errorTable.pExecVCpu   = pCurrThread->pVCpu;
-
-  SignalThread(pCurrThread, THREAD_SIGFPE);
-
-  return true;
+  HANDLE_USER_OR_KERNEL_EXC(SIMD_FLOATING_POINT_EXC_LINE,
+                            THREAD_SIGFPE,
+                            "Kernel SIMD floating-point exception");
 }
 
 static bool _VirtualizationExceptionHandler(void)
@@ -567,54 +557,14 @@ static bool _SecurityExceptionHandler(void)
 
 void CPURegisterExceptions(void)
 {
+  uint32_t i;
   E_Return error;
 
-  error = InterruptRegister(DIVISION_BY_ZERO_EXC_LINE,
-                            _FPExceptionHandler);
-  error |= InterruptRegister(DEBUG_EXC_LINE,
-                             _DebugExceptionHandler);
-  error |= InterruptRegister(BREAKPOINT_EXC_LINE,
-                             _BreakpointExceptionHandler);
-  error |= InterruptRegister(OVERFLOW_EXC_LINE,
-                             _OverflowExceptionHandler);
-  error |= InterruptRegister(BOUND_RANGE_EXCEEDED_EXC_LINE,
-                             _BoundRangeExceptionHandler);
-  error |= InterruptRegister(INVALID_INSTRUCTION_EXC_LINE,
-                             _InvalidInstructionHandler);
-  error |= InterruptRegister(DEVICE_NOT_AVAILABLE_EXC_LINE,
-                             _DeviceNotAvailableExceptionHandler);
-  error |= InterruptRegister(DOUBLE_FAULT_EXC_LINE,
-                             _DoubleFaultHandler);
-  error |= InterruptRegister(COPROC_SEGMENT_OVERRUN_EXC_LINE,
-                             _CoprocSegmentOverrunExceptionHandler);
-  error |= InterruptRegister(INVALID_TSS_EXC_LINE,
-                             _InvalidTSSExceptionHandler);
-  error |= InterruptRegister(SEGMENT_NOT_PRESENT_EXC_LINE,
-                             _SegmentNotPresentExceptionHandler);
-  error |= InterruptRegister(STACK_SEGMENT_FAULT_EXC_LINE,
-                             _StackSegmentFaultExceptionHandler);
-  error |= InterruptRegister(GENERAL_PROTECTION_FAULT_EXC_LINE,
-                             _GeneralProtectionExceptionHandler);
-  error |= InterruptRegister(X87_FLOATING_POINT_EXC_LINE,
-                             _FPExceptionHandler);
-  error |= InterruptRegister(ALIGNEMENT_CHECK_EXC_LINE,
-                             _AlignementCheckExceptionHandler);
-  error |= InterruptRegister(MACHINE_CHECK_EXC_LINE,
-                             _MachineCheckExceptionHandler);
-  error |= InterruptRegister(SIMD_FLOATING_POINT_EXC_LINE,
-                             _SIMDFPExceptionHandler);
-  error |= InterruptRegister(VIRTUALIZATION_EXC_LINE,
-                             _VirtualizationExceptionHandler);
-  error |= InterruptRegister(CONTROL_PROTECTION_EXC_LINE,
-                             _ControlProtectionExceptionHandler);
-  error |= InterruptRegister(HYPERVISOR_INJECTION_EXC_LINE,
-                             _HypervisorInjectionExceptionHandler);
-  error |= InterruptRegister(VMM_COMMUNICATION_EXC_LINE,
-                             _VMMCommunicationExceptionHandler);
-  error |= InterruptRegister(SECURITY_EXC_LINE,
-                             _SecurityExceptionHandler);
-
-  CPU_ASSERT(error == NO_ERROR, "Failed to register CPU exceptions.", error);
+  for (i = 0; i < (sizeof(skExcHandlers) / sizeof(skExcHandlers[0])); ++i)
+  {
+    error = InterruptRegister(skExcHandlers[i].line, skExcHandlers[i].handler);
+    CPU_ASSERT(error == NO_ERROR, "Failed to register CPU exceptions.", error);
+  }
 }
 
 /************************************ EOF *************************************/

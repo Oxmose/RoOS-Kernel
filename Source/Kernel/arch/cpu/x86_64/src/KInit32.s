@@ -66,6 +66,8 @@ global __kInitLow
 ; EXPORTED DATA
 ;-------------------------------------------------------------------------------
 global _fcw
+global _multibootMagic
+global _multibootInfoPtr
 
 ;-------------------------------------------------------------------------------
 ; CODE
@@ -106,6 +108,10 @@ align 4
 __kInit:
   ; Make sure interrupts are disabled
   cli
+
+  ; Preserve Multiboot2 magic (EAX) and info struct physical pointer (EBX)
+  mov [_multibootMagic], eax
+  mov [_multibootInfoPtr], ebx
 
   ; Check for 64 bits compatibility
   jmp __kInitCheckLMAvailable
@@ -189,14 +195,21 @@ __kInitInitPGdir:
   add eax, (_kernelPGDir - KERNEL_MEM_OFFSET)
   mov [eax], ebx
 
-  ; Enable Base read / write, XSAVE, FXSAVE, SIMD PAE and PGE
+  ; Enable OSXSAVE, OSXMMEXCPT, OSFXSR, PGE, and PAE
   mov eax, cr4
-  or  eax, 0x506A0
+  or  eax, 0x406A0
   mov cr4, eax
 
-  ; Configure XCR0 for x87, SSE and AVX
+  ; Configure XCR0 for x87 + SSE (0x3), plus AVX (0x4) if supported by CPU
+  mov eax, 1
+  xor ecx, ecx
+  cpuid
+  mov  eax, 0x3
+  test ecx, (1 << 28)
+  jz   __kInitSetXCR0
+  or   eax, 0x4
+__kInitSetXCR0:
   mov ecx, 0
-  mov eax, 0x7
   mov edx, 0
   xsetbv
 
@@ -224,6 +237,15 @@ __kInitInitPGdir:
 [bits 64]
 
 __kInit64bEntry:
+  ; Load 64-bit data segment selectors before jumping to higher half
+  mov ax, (_gdtTmp.data_64 - _gdtTmp)
+  mov ds, ax
+  mov es, ax
+  mov ss, ax
+  xor ax, ax
+  mov fs, ax
+  mov gs, ax
+
   mov rax, __kInitx86_64
   jmp rax
 
@@ -283,11 +305,24 @@ __kInitCheckLMAvailable:
   cmp edx, 0
   je __kInitLMUnAvailable
 
+  ; 4. Verify required XSAVE feature (CPUID.01H:ECX[bit 26])
+  mov eax, 1
+  xor ecx, ecx
+  cpuid
+  test ecx, (1 << 26)
+  jz  __kInitNoXSAVE
+
   jmp __kInitLMAvailable
 
+__kInitNoXSAVE:
+  xor eax, eax
+  xor ebx, ebx
+  mov ecx, _noXSAVEMessage
+  jmp __kInitKernelError
+
 __kInitLMUnAvailable:
-  mov eax, 0
-  mov ebx, 0
+  xor eax, eax
+  xor ebx, ebx
   mov ecx, _noLMMessage
   jmp __kInitKernelError
 
@@ -307,7 +342,7 @@ __kInitKernelErrorLoop:      ; Display loop
   mov cl, [ebx]            ; Load character into cx
   cmp cl, 0                 ; Compare for NULL end
   je __kInitKernelErrorEnd ; If NULL exit
-  mov ch, 0x0007
+  mov ch, 0x07
   mov [eax], cx             ; Printf current character
   add eax, 2                ; Move cursor
 
@@ -326,6 +361,16 @@ __kInitKernelErrorEnd:
 _noLMMessage:
   db "System is not 64 Bits compatible."
   db 0
+
+_noXSAVEMessage:
+  db "CPU does not support required XSAVE feature."
+  db 0
+
+align 4
+_multibootMagic:
+  dd 0x00000000
+_multibootInfoPtr:
+  dd 0x00000000
 
 ;-------------------------------------------------------------------------------
 ; Boot temporary GDT

@@ -18,8 +18,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __NET_NETBUFFER_H_
-#define __NET_NETBUFFER_H_
+#ifndef NET_NETBUFFER_H_
+#define NET_NETBUFFER_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -273,6 +273,6 @@ uint16_t NetPseudoHeaderChecksum(const uint32_t kSrcIP,
                                  const uint16_t kPayloadLen,
                                  const void*    kpPayload);
 
-#endif /* #ifndef __NET_NETBUFFER_H_ */
+#endif /* #ifndef NET_NETBUFFER_H_ */
 
 /************************************ EOF *************************************/

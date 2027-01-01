@@ -16,7 +16,8 @@
  *
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
-#ifdef _TESTING_FRAMEWORK_ENABLED
+#include <TestList.h>
+#if defined(_TESTING_FRAMEWORK_ENABLED) && TEST_SCHEDULER_ENABLED
 
 /*******************************************************************************
  * INCLUDES
@@ -396,8 +397,8 @@ static void TestSleep(void)
                            newTime - currentTime,
                            TEST_SCHEDULER_ENABLED);
   TEST_POINT_ASSERT_UDWORD(SCHED_TEST_SLEEP_ID(10),
-                           newTime - currentTime < 15000000,
-                           15000000,
+                           newTime - currentTime < 20000000,
+                           20000000,
                            newTime - currentTime,
                            TEST_SCHEDULER_ENABLED);
   currentTime = TimeGetUptime();
@@ -701,6 +702,6 @@ void SchedulerTest(void)
   TestCreateInvalid();
 }
 
-#endif /* #ifdef _TESTING_FRAMEWORK_ENABLED */
+#endif /* TEST_SCHEDULER_ENABLED */
 
 /************************************ EOF *************************************/

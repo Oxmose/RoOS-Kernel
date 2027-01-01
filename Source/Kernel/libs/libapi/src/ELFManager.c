@@ -56,154 +56,158 @@
 
 #if defined(ARCH_X86_64)
 /** @brief Set the ELF machine support to AMD64 */
-#define ELF_MACHINE_SUPPORT 0x3E
+#define ELF_MACHINE_SUPPORT 0x3EU
 #elif defined(ARCH_I386)
 /** @brief Set the ELF machine support to x86 */
-#define ELF_MACHINE_SUPPORT 0x03
+#define ELF_MACHINE_SUPPORT 0x03U
 #else
 #error "Invalid ELF architecture machine support"
 #endif
 
 /** @brief ELF file class: 32 bits */
-#define ELF_CLASS_32 1
+#define ELF_CLASS_32 1U
 /** @brief ELF file class: 64 bits */
-#define ELF_CLASS_64 2
+#define ELF_CLASS_64 2U
 /** @brief ELF endianess: Little Endian */
-#define ELF_ENDIANESS_LITTLE 1
+#define ELF_ENDIANESS_LITTLE 1U
 /** @brief ELF endianess: Big Endian */
-#define ELF_ENDIANESS_BIG 2
+#define ELF_ENDIANESS_BIG 2U
 /** @brief ELF current version */
-#define ELF_VERSION_CURRENT 1
+#define ELF_VERSION_CURRENT 1U
 
 /** @brief ELF object type: unknown */
-#define ELF_TYPE_NONE 0x0000
+#define ELF_TYPE_NONE 0x0000U
 /** @brief ELF object type: relocatable file */
-#define ELF_TYPE_RELOC 0x0001
+#define ELF_TYPE_RELOC 0x0001U
 /** @brief ELF object type: executable file */
-#define ELF_TYPE_EXEC 0x0002
+#define ELF_TYPE_EXEC 0x0002U
 /** @brief ELF object type: shared object */
-#define ELF_TYPE_DYN 0x0003
+#define ELF_TYPE_DYN 0x0003U
 /** @brief ELF object type: code file */
-#define ELF_TYPE_CORE 0x0004
+#define ELF_TYPE_CORE 0x0004U
 /** @brief ELF object type: low OS */
-#define ELF_TYPE_LOOS 0xFE00
+#define ELF_TYPE_LOOS 0xFE00U
 /** @brief ELF object type: high OS */
-#define ELF_TYPE_HIOS 0xFEFF
+#define ELF_TYPE_HIOS 0xFEFFU
 /** @brief ELF object type: low processor */
-#define ELF_TYPE_LOPROC 0xFF00
+#define ELF_TYPE_LOPROC 0xFF00U
 /** @brief ELF object type: high processor */
-#define ELF_TYPE_HIPROC 0xFFFF
+#define ELF_TYPE_HIPROC 0xFFFFU
 
 /** @brief ELF segment type: unused */
-#define ELF_SEG_TYPE_NULL 0x00000000
+#define ELF_SEG_TYPE_NULL 0x00000000U
 /** @brief ELF segment type: loadable */
-#define ELF_SEG_TYPE_LOAD 0x00000001
+#define ELF_SEG_TYPE_LOAD 0x00000001U
 /** @brief ELF segment type: dynamic linking */
-#define ELF_SEG_TYPE_DYNAMIC 0x00000002
+#define ELF_SEG_TYPE_DYNAMIC 0x00000002U
 /** @brief ELF segment type: interpreter info */
-#define ELF_SEG_TYPE_INTERP 0x00000003
+#define ELF_SEG_TYPE_INTERP 0x00000003U
 /** @brief ELF segment type: note info */
-#define ELF_SEG_TYPE_NOTE 0x00000004
+#define ELF_SEG_TYPE_NOTE 0x00000004U
 /** @brief ELF segment type: shared library */
-#define ELF_SEG_TYPE_SHLIB 0x00000005
+#define ELF_SEG_TYPE_SHLIB 0x00000005U
 /** @brief ELF segment type: contains the program header itself */
-#define ELF_SEG_TYPE_PHDR 0x00000006
+#define ELF_SEG_TYPE_PHDR 0x00000006U
 /** @brief ELF segment type: thread local storage template */
-#define ELF_SEG_TYPE_TLS 0x00000007
+#define ELF_SEG_TYPE_TLS 0x00000007U
 /** @brief ELF segment type: low OS */
-#define ELF_SEG_TYPE_LOOS 0x60000000
+#define ELF_SEG_TYPE_LOOS 0x60000000U
 /** @brief ELF segment type: high OS */
-#define ELF_SEG_TYPE_HIOS 0x6FFFFFFF
+#define ELF_SEG_TYPE_HIOS 0x6FFFFFFFU
 /** @brief ELF segment type: low processor */
-#define ELF_SEG_TYPE_LOPROC 0x70000000
+#define ELF_SEG_TYPE_LOPROC 0x70000000U
 /** @brief ELF segment type: high processor */
-#define ELF_SEG_TYPE_HIPROC 0x7FFFFFFF
+#define ELF_SEG_TYPE_HIPROC 0x7FFFFFFFU
+/** @brief ELF segment type: GNU read-only after relocation */
+#define ELF_SEG_TYPE_GNU_RELRO 0x6474E552U
 
 /** @brief ELF segment flag: executable */
-#define ELF_SEG_FLAG_X 0x1
+#define ELF_SEG_FLAG_X 0x1U
 /** @brief ELF segment flag: writeable */
-#define ELF_SEG_FLAG_W 0x2
+#define ELF_SEG_FLAG_W 0x2U
 /** @brief ELF segment flag: readeable */
-#define ELF_SEG_FLAG_R 0x4
+#define ELF_SEG_FLAG_R 0x4U
 
 /** @brief ELF section type: unused */
-#define ELF_SECTION_TYPE_NULL 0x00000000
+#define ELF_SECTION_TYPE_NULL 0x00000000U
 /** @brief ELF section type: program data */
-#define ELF_SECTION_TYPE_PROGBITS 0x00000001
+#define ELF_SECTION_TYPE_PROGBITS 0x00000001U
 /** @brief ELF section type: symbol table */
-#define ELF_SECTION_TYPE_SYSTAB 0x00000002
+#define ELF_SECTION_TYPE_SYSTAB 0x00000002U
 /** @brief ELF section type: string table */
-#define ELF_SECTION_TYPE_STRTAB 0x00000003
+#define ELF_SECTION_TYPE_STRTAB 0x00000003U
 /** @brief ELF section type: relocation entries */
-#define ELF_SECTION_TYPE_RELA 0x00000004
+#define ELF_SECTION_TYPE_RELA 0x00000004U
 /** @brief ELF section type: symbols hash table */
-#define ELF_SECTION_TYPE_HASH 0x00000005
+#define ELF_SECTION_TYPE_HASH 0x00000005U
 /** @brief ELF section type: dynamic linking */
-#define ELF_SECTION_TYPE_DYNAMIC 0x00000006
+#define ELF_SECTION_TYPE_DYNAMIC 0x00000006U
 /** @brief ELF section type: note info */
-#define ELF_SECTION_TYPE_NOTE 0x00000007
+#define ELF_SECTION_TYPE_NOTE 0x00000007U
 /** @brief ELF section type: program space with no data */
-#define ELF_SECTION_TYPE_NOBITS 0x00000008
+#define ELF_SECTION_TYPE_NOBITS 0x00000008U
 /** @brief ELF section type: relocation entries */
-#define ELF_SECTION_TYPE_REL 0x00000009
+#define ELF_SECTION_TYPE_REL 0x00000009U
 /** @brief ELF section type: shared library */
-#define ELF_SECTION_TYPE_SHLIB 0x0000000A
+#define ELF_SECTION_TYPE_SHLIB 0x0000000AU
 /** @brief ELF section type: dynamic linker symbol table */
-#define ELF_SECTION_TYPE_DYNSYM 0x0000000B
+#define ELF_SECTION_TYPE_DYNSYM 0x0000000BU
 /** @brief ELF section type: constructors array */
-#define ELF_SECTION_TYPE_INIT_ARRAY 0x0000000E
+#define ELF_SECTION_TYPE_INIT_ARRAY 0x0000000EU
 /** @brief ELF section type: destructors array */
-#define ELF_SECTION_TYPE_FINI_ARRAY 0x0000000F
+#define ELF_SECTION_TYPE_FINI_ARRAY 0x0000000FU
 /** @brief ELF section type: pre-contructors array */
-#define ELF_SECTION_TYPE_PREINIT_ARRAY 0x00000010
+#define ELF_SECTION_TYPE_PREINIT_ARRAY 0x00000010U
 /** @brief ELF section type: section group */
-#define ELF_SECTION_TYPE_GROUP 0x00000011
+#define ELF_SECTION_TYPE_GROUP 0x00000011U
 /** @brief ELF section type: extended section indicies */
-#define ELF_SECTION_TYPE_SYMTAB_SHNDX 0x00000012
+#define ELF_SECTION_TYPE_SYMTAB_SHNDX 0x00000012U
 /** @brief ELF section type: number of defined types */
-#define ELF_SECTION_TYPE_NUM 0x00000013
+#define ELF_SECTION_TYPE_NUM 0x00000013U
 /** @brief ELF section type: low OS */
-#define ELF_SECTION_TYPE_LOOS 0x60000000
+#define ELF_SECTION_TYPE_LOOS 0x60000000U
 /** @brief ELF section type: high OS */
-#define ELF_SECTION_TYPE_HIOS 0x6FFFFFFF
+#define ELF_SECTION_TYPE_HIOS 0x6FFFFFFFU
 /** @brief ELF section type: low processor */
-#define ELF_SECTION_TYPE_LOPROC 0x70000000
+#define ELF_SECTION_TYPE_LOPROC 0x70000000U
 /** @brief ELF section type: high processor */
-#define ELF_SECTION_TYPE_HIPROC 0x7FFFFFFF
+#define ELF_SECTION_TYPE_HIPROC 0x7FFFFFFFU
 
 /** @brief ELF section flag: writeable */
-#define ELF_SECTION_FLAG_WRITE 0x00000001
+#define ELF_SECTION_FLAG_WRITE 0x00000001U
 /** @brief ELF section flag: occupies memory during execution */
-#define ELF_SECTION_FLAG_ALLOC 0x00000002
+#define ELF_SECTION_FLAG_ALLOC 0x00000002U
 /** @brief ELF section flag: executable */
-#define ELF_SECTION_FLAG_EXECINSTR 0x00000004
+#define ELF_SECTION_FLAG_EXECINSTR 0x00000004U
 /** @brief ELF section flag: can be merged */
-#define ELF_SECTION_FLAG_MERGE 0x00000010
+#define ELF_SECTION_FLAG_MERGE 0x00000010U
 /** @brief ELF section flag: contains null terminated strings */
-#define ELF_SECTION_FLAG_STRINGS 0x00000020
+#define ELF_SECTION_FLAG_STRINGS 0x00000020U
 /** @brief ELF section flag: shInfo contains SHT index */
-#define ELF_SECTION_FLAG_INFO_LINK 0x00000040
+#define ELF_SECTION_FLAG_INFO_LINK 0x00000040U
 /** @brief ELF section flag: preserve order after combining */
-#define ELF_SECTION_FLAG_LINK_ORDER 0x00000080
+#define ELF_SECTION_FLAG_LINK_ORDER 0x00000080U
 /** @brief ELF section flag: OS specific handling */
-#define ELF_SECTION_FLAG_OS_NONCONFORMING 0x00000100
+#define ELF_SECTION_FLAG_OS_NONCONFORMING 0x00000100U
 /** @brief ELF section flag: section is member of a group */
-#define ELF_SECTION_FLAG_GROUP 0x00000200
+#define ELF_SECTION_FLAG_GROUP 0x00000200U
 /** @brief ELF section flag: section holds thread local data */
-#define ELF_SECTION_FLAG_TLS 0x00000400
+#define ELF_SECTION_FLAG_TLS 0x00000400U
 /** @brief ELF section flag: OS specific */
-#define ELF_SECTION_FLAG_MASKOS 0x0FF00000
+#define ELF_SECTION_FLAG_MASKOS 0x0FF00000U
 /** @brief ELF section flag: processor specific */
-#define ELF_SECTION_FLAG_MASKPROC 0xF0000000
+#define ELF_SECTION_FLAG_MASKPROC 0xF0000000U
 /** @brief ELF section flag: special ordering requirements */
-#define ELF_SECTION_FLAG_ORDERED 0x40000000
+#define ELF_SECTION_FLAG_ORDERED 0x40000000U
 /** @brief ELF section flag: exclude unless referenced or allocated */
-#define ELF_SECTION_FLAG_EXCLUDE 0x80000000
+#define ELF_SECTION_FLAG_EXCLUDE 0x80000000U
 
 /** @brief System V ABI identifier */
-#define ELF_SYSTEMV_ABI 0
+#define ELF_SYSTEMV_ABI 0U
 /** @brief System V ABI version */
-#define ELF_ABI_VERSION 0
+#define ELF_ABI_VERSION 0U
+/** @brief Maximum supported program header count */
+#define ELF_MAX_PHNUM 1024U
 
 /*******************************************************************************
  * STRUCTURES AND TYPES
@@ -428,6 +432,31 @@ static E_Return _LoadELFExec(const int32_t      kFileFd,
                              const S_ELFHeader* kpHeader,
                              S_KernelProcess*   pProcess);
 
+/**
+ * @brief Unmaps a range of user-space pages and releases their physical frames.
+ *
+ * @param[in] kVirtAddr The page-aligned starting virtual address.
+ * @param[in] kSize The page-aligned size in bytes to unmap.
+ * @param[in] pProcess The process owning the virtual address space.
+ *
+ * @return The function returns the success or error status.
+ */
+static E_Return _UnmapSegmentRange(const uintptr_t  kVirtAddr,
+                                   const size_t     kSize,
+                                   S_KernelProcess* pProcess);
+
+/**
+ * @brief Downgrades mapped PT_GNU_RELRO pages to read-only permissions.
+ *
+ * @param[in] kpHeader The ELF header.
+ * @param[in] kpProgHeader The validated program header table.
+ * @param[in] pProcess The process owning the virtual address space.
+ *
+ * @return The function returns the success or error status.
+ */
+static E_Return _ApplyRelroSegments(const S_ELFHeader*        kpHeader,
+                                    const S_ELFProgramHeader* kpProgHeader,
+                                    S_KernelProcess*          pProcess);
 /*******************************************************************************
  * GLOBAL VARIABLES
  ******************************************************************************/
@@ -519,8 +548,11 @@ static E_Return _CheckFile(const S_ELFHeader* kpHeader)
   if (error == NO_ERROR)
   {
     /* Check the integrity */
-    if (kpHeader->eShEntSize != sizeof(S_ELFSectionHeader) ||
-       kpHeader->ePhEntSize != sizeof(S_ELFProgramHeader))
+    if (kpHeader->ePhNum == 0 ||
+        kpHeader->ePhNum > ELF_MAX_PHNUM ||
+        kpHeader->ePhEntSize != sizeof(S_ELFProgramHeader) ||
+        (kpHeader->eShOff != 0 &&
+         kpHeader->eShEntSize != sizeof(S_ELFSectionHeader)))
     {
       error = ERR_INVALID_VALUE;
     }
@@ -537,7 +569,32 @@ static E_Return _GetTLSData(const int32_t             kFileFd,
   ssize_t              opResult;
   S_SeekIOCTLArguments seekArgs;
 
-  pProcess->mainTlsMappingFlags = MEMMGR_MAP_USER | MEMMGR_MAP_RW;
+  /* Reject duplicate PT_TLS segments */
+  if (pProcess->pMainTlsData != NULL || pProcess->mainTlsSize != 0)
+  {
+    return ERR_INVALID_VALUE;
+  }
+
+  /* Validate TLS segment sizes */
+  if (kpHeader->pFileSz > kpHeader->pMemSz)
+  {
+    return ERR_INVALID_VALUE;
+  }
+
+  /* Validate TLS alignment is 0 or a power of two */
+  if (kpHeader->pAlign != 0U &&
+      (kpHeader->pAlign & (kpHeader->pAlign - 1U)) != 0U)
+  {
+    return ERR_INVALID_VALUE;
+  }
+
+  /* Reject TLS alignments exceeding page size */
+  if (kpHeader->pAlign > KERNEL_PAGE_SIZE)
+  {
+    return ERR_NOT_SUPPORTED;
+  }
+
+  pProcess->mainTlsMappingFlags = MEMMGR_MAP_USER;
   if ((kpHeader->pFlags & ELF_SEG_FLAG_R) == ELF_SEG_FLAG_R)
   {
     if ((kpHeader->pFlags & ELF_SEG_FLAG_W) == ELF_SEG_FLAG_W)
@@ -549,35 +606,65 @@ static E_Return _GetTLSData(const int32_t             kFileFd,
       pProcess->mainTlsMappingFlags |= MEMMGR_MAP_RO;
     }
   }
+  else
+  {
+    pProcess->mainTlsMappingFlags |= MEMMGR_MAP_RO;
+  }
   if ((kpHeader->pFlags & ELF_SEG_FLAG_X) == ELF_SEG_FLAG_X)
   {
     pProcess->mainTlsMappingFlags |= MEMMGR_MAP_EXEC;
   }
 
+  pProcess->mainTlsSize         = kpHeader->pMemSz;
+  pProcess->mainTlsInitDataSize = kpHeader->pFileSz;
+  pProcess->mainTlsAlign        = kpHeader->pAlign;
+
   /* Allocate the master TLS data and copy from ELF */
-  if (kpHeader->pFileSz > 0)
+  if (kpHeader->pMemSz > 0)
   {
     pProcess->pMainTlsData = KMallocUser(kpHeader->pMemSz, pProcess->pHeap);
     if (pProcess->pMainTlsData != NULL)
     {
-      /* Set file position */
-      seekArgs.direction = SEEK_SET;
-      seekArgs.offset    = kpHeader->pOffset;
-      opResult = VFSIOCTL(kFileFd, VFS_IOCTL_FILE_SEEK, &seekArgs);
-      if (opResult == (ssize_t)kpHeader->pOffset)
-      {
-        /* Copy the initial data from the ELF file */
-        opResult = VFSRead(kFileFd, pProcess->pMainTlsData, kpHeader->pFileSz);
-        pProcess->mainTlsSize         = kpHeader->pMemSz;
-        pProcess->mainTlsInitDataSize = kpHeader->pFileSz;
-        pProcess->mainTlsAlign        = kpHeader->pAlign;
+      error = NO_ERROR;
 
-        error = NO_ERROR;
+      if (kpHeader->pFileSz > 0)
+      {
+        /* Set file position */
+        seekArgs.direction = SEEK_SET;
+        seekArgs.offset    = kpHeader->pOffset;
+        opResult = VFSIOCTL(kFileFd, VFS_IOCTL_FILE_SEEK, &seekArgs);
+        if (opResult == (ssize_t)kpHeader->pOffset)
+        {
+          /* Copy the initial data from the ELF file */
+          opResult = VFSRead(kFileFd, pProcess->pMainTlsData, kpHeader->pFileSz);
+          if (opResult != (ssize_t)kpHeader->pFileSz)
+          {
+            error = ERR_INVALID_VALUE;
+          }
+        }
+        else
+        {
+          error = ERR_INVALID_VALUE;
+        }
+      }
+
+      if (error == NO_ERROR)
+      {
+        /* Zero-initialize trailing .tbss bytes */
+        if (kpHeader->pMemSz > kpHeader->pFileSz)
+        {
+          memset((uint8_t*)pProcess->pMainTlsData + kpHeader->pFileSz,
+                 0,
+                 kpHeader->pMemSz - kpHeader->pFileSz);
+        }
       }
       else
       {
         KFreeUser(pProcess->pMainTlsData, pProcess->pHeap);
-        error = ERR_INVALID_VALUE;
+        pProcess->pMainTlsData        = NULL;
+        pProcess->mainTlsSize         = 0;
+        pProcess->mainTlsInitDataSize = 0;
+        pProcess->mainTlsAlign        = 0;
       }
     }
     else
@@ -587,6 +674,7 @@ static E_Return _GetTLSData(const int32_t             kFileFd,
   }
   else
   {
+    pProcess->pMainTlsData = NULL;
     error = NO_ERROR;
   }
 
@@ -606,9 +694,15 @@ static E_Return _ValidateProgramHeaders(const S_ELFHeader*  kpHeader,
                                         S_ELFProgramHeader* pProgHeader)
 {
   uint32_t  i;
+  uint32_t  j;
   uintptr_t userStartVirtAddr;
   uintptr_t userEndVirtAddr;
   E_Return  error;
+  uintptr_t segStartI;
+  uintptr_t segEndI;
+  uintptr_t segStartJ;
+  uintptr_t segEndJ;
+  bool      entryValid;
 
   /* Get the user memory bounds */
   userStartVirtAddr = MemoryGetUserStartAddr();
@@ -616,10 +710,12 @@ static E_Return _ValidateProgramHeaders(const S_ELFHeader*  kpHeader,
 
   /* Validate all segments */
   error = NO_ERROR;
+  entryValid = false;
   for (i = 0; i < kpHeader->ePhNum; ++i)
   {
     /* Only check the loadable segments */
-    if (pProgHeader[i].pType != ELF_SEG_TYPE_LOAD)
+    if (pProgHeader[i].pType != ELF_SEG_TYPE_LOAD &&
+        pProgHeader[i].pType != ELF_SEG_TYPE_GNU_RELRO)
     {
       continue;
     }
@@ -628,14 +724,22 @@ static E_Return _ValidateProgramHeaders(const S_ELFHeader*  kpHeader,
     if (pProgHeader[i].pFileSz > pProgHeader[i].pMemSz)
     {
       error = ERR_INVALID_VALUE;
+      break;
     }
 
     /* Check that everything can be mapped */
     if (pProgHeader[i].pVAddr < userStartVirtAddr ||
         pProgHeader[i].pVAddr >= userEndVirtAddr  ||
-        pProgHeader[i].pVAddr + pProgHeader[i].pMemSz > userEndVirtAddr)
+        pProgHeader[i].pMemSz > userEndVirtAddr - pProgHeader[i].pVAddr)
     {
       error = ERR_EXCEEDED_LIMIT;
+      break;
+    }
+
+    /* Only PT_LOAD segments require page-alignment and overlap checks */
+    if (pProgHeader[i].pType != ELF_SEG_TYPE_LOAD)
+    {
+      continue;
     }
 
     /* Check alignement */
@@ -646,7 +750,53 @@ static E_Return _ValidateProgramHeaders(const S_ELFHeader*  kpHeader,
        * alignements
        */
       error = ERR_NOT_SUPPORTED;
+      break;
     }
+
+    /* Check for overlapping PT_LOAD segments (at page granularity) */
+    if (pProgHeader[i].pMemSz > 0)
+    {
+      segStartI = ALIGN_DOWN(pProgHeader[i].pVAddr, KERNEL_PAGE_SIZE);
+      segEndI   = ALIGN_UP(pProgHeader[i].pVAddr + pProgHeader[i].pMemSz,
+                           KERNEL_PAGE_SIZE);
+
+      for (j = 0; j < i; ++j)
+      {
+        if (pProgHeader[j].pType != ELF_SEG_TYPE_LOAD ||
+            pProgHeader[j].pMemSz == 0)
+        {
+          continue;
+        }
+
+        segStartJ = ALIGN_DOWN(pProgHeader[j].pVAddr, KERNEL_PAGE_SIZE);
+        segEndJ   = ALIGN_UP(pProgHeader[j].pVAddr + pProgHeader[j].pMemSz,
+                             KERNEL_PAGE_SIZE);
+
+        if (segStartI < segEndJ && segStartJ < segEndI)
+        {
+          error = ERR_INVALID_VALUE;
+          break;
+        }
+      }
+
+      if (error != NO_ERROR)
+      {
+        break;
+      }
+
+      /* Check if entry point falls within this executable PT_LOAD segment */
+      if ((pProgHeader[i].pFlags & ELF_SEG_FLAG_X) == ELF_SEG_FLAG_X &&
+          kpHeader->eEntry >= pProgHeader[i].pVAddr &&
+          kpHeader->eEntry < pProgHeader[i].pVAddr + pProgHeader[i].pMemSz)
+      {
+        entryValid = true;
+      }
+    }
+  }
+
+  if (error == NO_ERROR && entryValid == false)
+  {
+    error = ERR_INVALID_VALUE;
   }
 
   return error;
@@ -658,18 +808,17 @@ static E_Return _LoadProgramHeader(const int32_t        kFileFd,
 {
   S_SeekIOCTLArguments seekArgs;
   E_Return             error;
-  int32_t              opResult;
+  ssize_t              opResult;
   ssize_t              readSize;
 
   /* Set file position */
   seekArgs.direction = SEEK_SET;
   seekArgs.offset    = kpHeader->ePhOff;
   opResult = VFSIOCTL(kFileFd, VFS_IOCTL_FILE_SEEK, &seekArgs);
-  if (opResult == (int32_t)kpHeader->ePhOff)
+  if (opResult == (ssize_t)kpHeader->ePhOff)
   {
     /* Load all segments headers */
-    *ppProgHeader = KMalloc(sizeof(S_ELFProgramHeader) * kpHeader->ePhNum,
-                          KMALLOC_FREE_POOL);
+    *ppProgHeader = KMalloc(sizeof(S_ELFProgramHeader) * kpHeader->ePhNum);
     if (*ppProgHeader != NULL)
     {
       readSize = VFSRead(kFileFd,
@@ -678,6 +827,7 @@ static E_Return _LoadProgramHeader(const int32_t        kFileFd,
       if (readSize != (ssize_t)sizeof(S_ELFProgramHeader) * kpHeader->ePhNum)
       {
         KFree(*ppProgHeader);
+        *ppProgHeader = NULL;
         error = ERR_INVALID_VALUE;
       }
       else
@@ -706,22 +856,29 @@ static E_Return _LoadELFExec(const int32_t      kFileFd,
   S_ELFProgramHeader*  pProgHeader;
   S_SeekIOCTLArguments seekArgs;
   E_Return             error;
-  int32_t              opResult;
+  ssize_t              opResult;
   ssize_t              readSize;
   uint32_t             mappingFlags;
+  uintptr_t            segVirtBase;
+  size_t               pageOffset;
+  size_t               copyOffset;
+  size_t               pageSpace;
   size_t               toMap;
   size_t               toCopy;
   size_t               copied;
   size_t               mapped;
-  size_t               toUnmap;
   uintptr_t            newFrame;
   uint8_t*             tmpAddr;
   uint8_t*             pDataBuffer;
+  E_Return             unmapErr;
 
   pProgHeader = NULL;
   pDataBuffer = NULL;
 
   pProcess->pMainTlsData = NULL;
+  pProcess->mainTlsSize = 0;
+  pProcess->mainTlsInitDataSize = 0;
+  pProcess->mainTlsAlign = 0;
 
   error = _LoadProgramHeader(kFileFd, kpHeader, &pProgHeader);
   if (error == NO_ERROR)
@@ -730,7 +887,7 @@ static E_Return _LoadELFExec(const int32_t      kFileFd,
     if (error == NO_ERROR)
     {
       /* Allocate the buffer memory */
-      pDataBuffer = KMalloc(KERNEL_PAGE_SIZE, KMALLOC_FREE_POOL);
+      pDataBuffer = KMalloc(KERNEL_PAGE_SIZE);
       if (pDataBuffer != NULL)
       {
         /* Load all segments */
@@ -751,6 +908,11 @@ static E_Return _LoadELFExec(const int32_t      kFileFd,
             continue;
           }
 
+          if (pProgHeader[i].pMemSz == 0)
+          {
+            continue;
+          }
+
           /* Get the mapping flags */
           mappingFlags = MEMMGR_MAP_USER;
           if ((pProgHeader[i].pFlags & ELF_SEG_FLAG_R) == ELF_SEG_FLAG_R)
@@ -761,26 +923,34 @@ static E_Return _LoadELFExec(const int32_t      kFileFd,
             }
             else
             {
-            mappingFlags |= MEMMGR_MAP_RO;
+              mappingFlags |= MEMMGR_MAP_RO;
             }
           }
+          else
+          {
+            mappingFlags |= MEMMGR_MAP_RO;
+          }
+
           if ((pProgHeader[i].pFlags & ELF_SEG_FLAG_X) == ELF_SEG_FLAG_X)
           {
             mappingFlags |= MEMMGR_MAP_EXEC;
           }
 
+          /* Page-align base virtual address and total mapped size */
+          segVirtBase = ALIGN_DOWN(pProgHeader[i].pVAddr, KERNEL_PAGE_SIZE);
+          pageOffset  = pProgHeader[i].pVAddr - segVirtBase;
+          toMap       = ALIGN_UP(pProgHeader[i].pMemSz + pageOffset,
+                                 KERNEL_PAGE_SIZE);
+
           /* Set file position */
           seekArgs.direction = SEEK_SET;
           seekArgs.offset    = pProgHeader[i].pOffset;
           opResult = VFSIOCTL(kFileFd, VFS_IOCTL_FILE_SEEK, &seekArgs);
-          if (opResult != (int32_t)pProgHeader[i].pOffset)
+          if (opResult != (ssize_t)pProgHeader[i].pOffset)
           {
+            error = ERR_INVALID_VALUE;
             break;
           }
-
-          /* Align mapping */
-          toMap = (pProgHeader[i].pMemSz + (KERNEL_PAGE_SIZE - 1)) &
-                  ~(KERNEL_PAGE_SIZE - 1);
 
           /*
             * Map the temporary memory and copy, at the same time, map to the
@@ -789,8 +959,11 @@ static E_Return _LoadELFExec(const int32_t      kFileFd,
           copied = 0;
           for (mapped = 0; mapped < toMap; mapped += KERNEL_PAGE_SIZE)
           {
+            copyOffset = (mapped == 0) ? pageOffset : 0;
+            pageSpace  = KERNEL_PAGE_SIZE - copyOffset;
+
             /* Read the data */
-            toCopy = MIN(KERNEL_PAGE_SIZE, pProgHeader[i].pFileSz - copied);
+            toCopy = MIN(pageSpace, pProgHeader[i].pFileSz - copied);
             if (toCopy > 0)
             {
               readSize = VFSRead(kFileFd, pDataBuffer, toCopy);
@@ -819,17 +992,25 @@ static E_Return _LoadELFExec(const int32_t      kFileFd,
               break;
             }
 
-              /* Copy the data */
+            /* Zeroize leading intra-page offset if present */
+            if (copyOffset > 0)
+            {
+              memset(tmpAddr, 0, copyOffset);
+            }
+
+            /* Copy the data */
             if (toCopy > 0)
             {
-              memcpy(tmpAddr, pDataBuffer, toCopy);
+              memcpy(tmpAddr + copyOffset, pDataBuffer, toCopy);
               copied += toCopy;
             }
 
-            /* Zeorize the rest */
-            if (toCopy < KERNEL_PAGE_SIZE)
+            /* Zeroize the rest */
+            if (copyOffset + toCopy < KERNEL_PAGE_SIZE)
             {
-              memset(tmpAddr + toCopy, 0, KERNEL_PAGE_SIZE - toCopy);
+              memset(tmpAddr + copyOffset + toCopy,
+                     0,
+                     KERNEL_PAGE_SIZE - (copyOffset + toCopy));
             }
 
             /* Unmap the temporary frame */
@@ -840,7 +1021,7 @@ static E_Return _LoadELFExec(const int32_t      kFileFd,
 
             /* Map the frame to the user space */
             error = MemoryUserMapDirect((void*)newFrame,
-                                        (void*)(pProgHeader[i].pVAddr + mapped),
+                                        (void*)(segVirtBase + mapped),
                                         KERNEL_PAGE_SIZE,
                                         mappingFlags,
                                         true,
@@ -855,62 +1036,46 @@ static E_Return _LoadELFExec(const int32_t      kFileFd,
           /* On error release memory */
           if (error != NO_ERROR)
           {
-            /* Unmap all already mapped data and release the frames */
-            for (toUnmap = 0; toUnmap < mapped; toUnmap += KERNEL_PAGE_SIZE)
-            {
-              newFrame = MemoryMgrGetPhysAddr(pProgHeader[i].pVAddr +
-                                              toUnmap,
-                                              pProcess,
-                                              NULL);
-              MemoryReleaseFrame(newFrame, 1);
-            }
-            MemoryUserUnmap((void*)pProgHeader[i].pVAddr,
-                            mapped,
-                            true,
-                            pProcess);
-            ELFMGR_ASSERT(error == NO_ERROR,
+            unmapErr = _UnmapSegmentRange(segVirtBase, mapped, pProcess);
+            ELFMGR_ASSERT(unmapErr == NO_ERROR,
                           "Failed to unmap mapped memory",
-                          error);
-
+                          unmapErr);
             break;
           }
         }
-        /* On error release memory */
-        if (i < kpHeader->ePhNum && i > 0)
+
+        /* Downgrade PT_GNU_RELRO pages to read-only after loading */
+        if (error == NO_ERROR)
         {
-          do
+          error = _ApplyRelroSegments(kpHeader, pProgHeader, pProcess);
+        }
+
+        /* On error release all previously loaded segments */
+        if (error != NO_ERROR)
+        {
+          while (i > 0)
           {
-            /* Only check the loadable segments */
-            if (pProgHeader[i].pType != ELF_SEG_TYPE_LOAD)
-            {
-              /* Align mapping */
-              mapped = (pProgHeader[i].pMemSz + (KERNEL_PAGE_SIZE - 1)) &
-                      ~(KERNEL_PAGE_SIZE - 1);
-
-              /* Unmap all already mapped data and release the frames */
-              for (toUnmap = 0; toUnmap < mapped; toUnmap += KERNEL_PAGE_SIZE)
-              {
-                newFrame = MemoryMgrGetPhysAddr(pProgHeader[i].pVAddr +
-                                                toUnmap,
-                                                pProcess,
-                                                NULL);
-                MemoryReleaseFrame(newFrame, 1);
-              }
-              error = MemoryUserUnmap((void*)pProgHeader[i].pVAddr,
-                                      mapped,
-                                      true,
-                                      pProcess);
-              ELFMGR_ASSERT(error == NO_ERROR,
-                            "Failed to unmap mapped memory",
-                            error);
-            }
-
             --i;
-          } while (i != 0);
+            /* Only check the loadable segments */
+            if (pProgHeader[i].pType == ELF_SEG_TYPE_LOAD &&
+                pProgHeader[i].pMemSz > 0)
+            {
+              segVirtBase = ALIGN_DOWN(pProgHeader[i].pVAddr, KERNEL_PAGE_SIZE);
+              pageOffset  = pProgHeader[i].pVAddr - segVirtBase;
+              mapped      = ALIGN_UP(pProgHeader[i].pMemSz + pageOffset,
+                                     KERNEL_PAGE_SIZE);
+
+              unmapErr = _UnmapSegmentRange(segVirtBase, mapped, pProcess);
+              ELFMGR_ASSERT(unmapErr == NO_ERROR,
+                            "Failed to unmap mapped memory",
+                            unmapErr);
+            }
+          }
 
           if (pProcess->pMainTlsData != NULL)
           {
             /* Free thread local storage data */
+            KFreeUser(pProcess->pMainTlsData, pProcess->pHeap);
             pProcess->mainTlsAlign        = 0;
             pProcess->mainTlsInitDataSize = 0;
             pProcess->mainTlsSize         = 0;
@@ -925,10 +1090,6 @@ static E_Return _LoadELFExec(const int32_t      kFileFd,
     }
   }
 
-  if (pProcess->pMainTlsData != NULL)
-  {
-    KFreeUser(pProcess->pMainTlsData, pProcess->pHeap);
-  }
   if (pProgHeader != NULL)
   {
     KFree(pProgHeader);
@@ -936,6 +1097,104 @@ static E_Return _LoadELFExec(const int32_t      kFileFd,
   if (pDataBuffer != NULL)
   {
     KFree(pDataBuffer);
+  }
+
+  return error;
+}
+
+static E_Return _UnmapSegmentRange(const uintptr_t  kVirtAddr,
+                                   const size_t     kSize,
+                                   S_KernelProcess* pProcess)
+{
+  size_t    toUnmap;
+  uintptr_t physFrame;
+
+  if (kSize == 0)
+  {
+    return NO_ERROR;
+  }
+
+  for (toUnmap = 0; toUnmap < kSize; toUnmap += KERNEL_PAGE_SIZE)
+  {
+    physFrame = MemoryMgrGetPhysAddr(kVirtAddr + toUnmap, pProcess, NULL);
+    if (physFrame != MEMMGR_PHYS_ADDR_ERROR)
+    {
+      MemoryReleaseFrame(physFrame, 1);
+    }
+  }
+
+  return MemoryUserUnmap((void*)kVirtAddr, kSize, true, pProcess);
+}
+
+static E_Return _ApplyRelroSegments(const S_ELFHeader*        kpHeader,
+                                    const S_ELFProgramHeader* kpProgHeader,
+                                    S_KernelProcess*          pProcess)
+{
+  uint32_t  i;
+  uintptr_t relroStart;
+  uintptr_t relroEnd;
+  uintptr_t pageAddr;
+  uintptr_t physFrame;
+  uint32_t  currFlags;
+  E_Return  error;
+
+  error = NO_ERROR;
+
+  for (i = 0; i < kpHeader->ePhNum; ++i)
+  {
+    if (kpProgHeader[i].pType != ELF_SEG_TYPE_GNU_RELRO ||
+        kpProgHeader[i].pMemSz == 0)
+    {
+      continue;
+    }
+
+    /* Only downgrade full pages completely covered by PT_GNU_RELRO */
+    relroStart = ALIGN_UP(kpProgHeader[i].pVAddr, KERNEL_PAGE_SIZE);
+    relroEnd   = ALIGN_DOWN(kpProgHeader[i].pVAddr + kpProgHeader[i].pMemSz,
+                            KERNEL_PAGE_SIZE);
+
+    for (pageAddr = relroStart; pageAddr < relroEnd; pageAddr += KERNEL_PAGE_SIZE)
+    {
+      physFrame = MemoryMgrGetPhysAddr(pageAddr, pProcess, &currFlags);
+      if (physFrame == MEMMGR_PHYS_ADDR_ERROR)
+      {
+        error = ERR_INVALID_VALUE;
+        break;
+      }
+
+      /* Skip if already mapped read-only */
+      if ((currFlags & MEMMGR_MAP_RW) == 0)
+      {
+        continue;
+      }
+
+      error = MemoryUserUnmap((void*)pageAddr,
+                              KERNEL_PAGE_SIZE,
+                              false,
+                              pProcess);
+      if (error != NO_ERROR)
+      {
+        break;
+      }
+
+      error = MemoryUserMapDirect((void*)physFrame,
+                                  (void*)pageAddr,
+                                  KERNEL_PAGE_SIZE,
+                                  MEMMGR_MAP_USER | MEMMGR_MAP_RO |
+                                  (currFlags & MEMMGR_MAP_EXEC),
+                                  false,
+                                  pProcess);
+      if (error != NO_ERROR)
+      {
+        MemoryReleaseFrame(physFrame, 1);
+        break;
+      }
+    }
+
+    if (error != NO_ERROR)
+    {
+      break;
+    }
   }
 
   return error;
@@ -950,6 +1209,11 @@ E_Return ELFManagerLoadElf(const char*      kpELFPath,
   S_ELFHeader header;
   ssize_t     readBytes;
 
+  if (kpELFPath == NULL || pEntryPoint == NULL || pProcess == NULL)
+  {
+    return ERR_INVALID_PARAMETER;
+  }
+
   /* Open the file */
   fileFd = VFSOpen(kpELFPath, O_RDONLY, 0);
   if (fileFd >= 0)
@@ -962,8 +1226,13 @@ E_Return ELFManagerLoadElf(const char*      kpELFPath,
       error = _CheckFile(&header);
       if (error == NO_ERROR)
       {
-        /* Check the file type and perform the load */
-        if (header.eType == ELF_TYPE_RELOC)
+        /* Verify entry point lies within user address space */
+        if (header.eEntry < MemoryGetUserStartAddr() ||
+            header.eEntry >= MemoryGetUserEndAddr())
+        {
+          error = ERR_EXCEEDED_LIMIT;
+        }
+        else if (header.eType == ELF_TYPE_RELOC)
         {
           error = _LoadELFReloc(fileFd, &header);
         }

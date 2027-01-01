@@ -22,8 +22,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __CORE_KERNEL_MUTEX_H_
-#define __CORE_KERNEL_MUTEX_H_
+#ifndef CORE_KERNEL_MUTEX_H_
+#define CORE_KERNEL_MUTEX_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -38,19 +38,19 @@
  * CONSTANTS
  ******************************************************************************/
 /** @brief Mutex flag: mutex has FIFO queuing discipline. */
-#define KMUTEX_FLAG_QUEUING_FIFO 0x00000001
+#define KMUTEX_FLAG_QUEUING_FIFO 0x00000001U
 
 /** @brief Mutex flag: mutex has priority based queuing discipline. */
-#define KMUTEX_FLAG_QUEUING_PRIO 0x00000002
+#define KMUTEX_FLAG_QUEUING_PRIO 0x00000002U
 
 /** @brief Mutex flag: recursive mutex. */
-#define KMUTEX_FLAG_RECURSIVE 0x00000004
+#define KMUTEX_FLAG_RECURSIVE 0x00000004U
 
 /** @brief Mutex flag: priority elevation mutex. */
-#define KMUTEX_FLAG_PRIO_ELEVATION 0x00000008
+#define KMUTEX_FLAG_PRIO_ELEVATION 0x00000008U
 
 /** @brief Mutex flag: priority elevation value. */
-#define KMUTEX_FLAG_PRIORITY(X) ((X) << 16)
+#define KMUTEX_FLAG_PRIORITY(X) ((X) << 16U)
 
 /*******************************************************************************
  * STRUCTURES AND TYPES
@@ -171,6 +171,6 @@ E_Return KernelMutexUnlock(S_KernelMutex* pMutex);
  */
 E_Return KernelMutexTryLock(S_KernelMutex* pMutex, int32_t* pLockState);
 
-#endif /* #ifndef __CORE_KERNEL_MUTEX_H_ */
+#endif /* #ifndef CORE_KERNEL_MUTEX_H_ */
 
 /************************************ EOF *************************************/

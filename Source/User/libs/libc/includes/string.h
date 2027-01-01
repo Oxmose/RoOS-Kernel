@@ -14,8 +14,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __LIB_STRING_H_
-#define __LIB_STRING_H_
+#ifndef LIB_STRING_H_
+#define LIB_STRING_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -535,6 +535,6 @@ char* strtok(char* str, const char* delim);
  */
 size_t __strxspn(const char* s, const char* map, int parity);
 
-#endif /* #ifndef __LIB_STRING_H_ */
+#endif /* #ifndef LIB_STRING_H_ */
 
 /************************************ EOF *************************************/

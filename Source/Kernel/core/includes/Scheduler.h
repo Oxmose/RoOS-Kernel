@@ -17,8 +17,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __CORE_SCHEDULER_H_
-#define __CORE_SCHEDULER_H_
+#ifndef CORE_SCHEDULER_H_
+#define CORE_SCHEDULER_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -501,6 +501,6 @@ void* SyscallThreadGetSelf(void* pParam0,
                            void* pParam2,
                            void* pParam3,
                            void* pParam4);
-#endif /* #ifndef __CORE_SCHEDULER_H_ */
+#endif /* #ifndef CORE_SCHEDULER_H_ */
 
 /************************************ EOF *************************************/

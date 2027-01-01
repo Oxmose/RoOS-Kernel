@@ -17,8 +17,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __FS_PROCFS_H_
-#define __FS_PROCFS_H_
+#ifndef FS_PROCFS_H_
+#define FS_PROCFS_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -113,7 +113,7 @@ void ProcFSInit(void);
  * and has for only purpose to gather other directories or entries.
  *
  * @param[in] kpName The name of the directory to create.
- * @param[in] kpParentName The path of the parent directory to this entry. If
+ * @param[in] kpParentPath The path of the parent directory to this entry. If
  * NULL, the new directory will be created at the root of the procfs.
  * @param[out] ppDirectory The structure created for the directory is filled
  * in this buffer. The value can be NULL in case of error.
@@ -177,6 +177,6 @@ E_Return ProcFSCreateEntry(const char*             kpName,
 E_Return ProcFSRemoveEntry(const char*       kpName,
                            S_ProcFSDirEntry* pParent);
 
-#endif /* #ifndef __FS_PROCFS_H_ */
+#endif /* #ifndef FS_PROCFS_H_ */
 
 /************************************ EOF *************************************/

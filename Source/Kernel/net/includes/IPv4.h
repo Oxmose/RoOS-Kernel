@@ -18,8 +18,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __NET_IPV4_H_
-#define __NET_IPV4_H_
+#ifndef NET_IPV4_H_
+#define NET_IPV4_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -220,6 +220,6 @@ bool IPV4GetNextHop(const S_NetworkDevice* pDevice,
                     const uint32_t         kDstIPv4Address,
                     uint32_t*              pNextHopIPv4Address);
 
-#endif /* #ifndef __NET_IPV4_H_ */
+#endif /* #ifndef NET_IPV4_H_ */
 
 /************************************ EOF *************************************/

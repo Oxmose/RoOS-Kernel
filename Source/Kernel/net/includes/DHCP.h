@@ -18,8 +18,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __NET_DHCP_H_
-#define __NET_DHCP_H_
+#ifndef NET_DHCP_H_
+#define NET_DHCP_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -113,6 +113,6 @@ int32_t DHCPStart(S_NetworkDevice* pDevice);
  */
 int32_t DHCPRelease(S_NetworkDevice* pDevice);
 
-#endif /* #ifndef __NET_DHCP_H_ */
+#endif /* #ifndef NET_DHCP_H_ */
 
 /************************************ EOF *************************************/

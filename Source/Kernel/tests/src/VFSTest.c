@@ -17,12 +17,14 @@
  *
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
-#ifdef _TESTING_FRAMEWORK_ENABLED
+#include <TestList.h>
+#if defined(_TESTING_FRAMEWORK_ENABLED) && TEST_VFS_ENABLED
 
 /*******************************************************************************
  * INCLUDES
  ******************************************************************************/
 /* Included headers */
+#include <errno.h>
 #include <string.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -362,14 +364,14 @@ static void _TestVFSGeneric(void)
 
   retVal = VFSRead(fd, buffer, sizeof(buffer));
   TEST_POINT_ASSERT_DWORD(TEST_VFS_GENERIC(2),
-                          retVal == -1,
-                          -1,
+                          retVal == -EINVAL,
+                          -EINVAL,
                           retVal,
                           TEST_VFS_ENABLED);
   retVal = VFSWrite(fd, "x", 1);
   TEST_POINT_ASSERT_DWORD(TEST_VFS_GENERIC(3),
-                          retVal == -1,
-                          -1,
+                          retVal == -EACCES,
+                          -EACCES,
                           retVal,
                           TEST_VFS_ENABLED);
 
@@ -395,10 +397,16 @@ static void _TestVFSGeneric(void)
                         VFS_FILE_TYPE_DIR,
                         dirEntry.type,
                         TEST_VFS_ENABLED);
+  retVal = VFSReaddir(fd, &dirEntry);
+  TEST_POINT_ASSERT_INT(TEST_VFS_GENERIC(10),
+                        retVal == 0,
+                        0,
+                        retVal,
+                        TEST_VFS_ENABLED);
   retVal = VFSIOCTL(fd, 0x1234, NULL);
   TEST_POINT_ASSERT_DWORD(TEST_VFS_GENERIC(8),
-                          retVal == -1,
-                          -1,
+                          retVal == -ENOTTY,
+                          -ENOTTY,
                           retVal,
                           TEST_VFS_ENABLED);
 
@@ -443,8 +451,8 @@ static void _TestVFSOpen(void)
 
   fd = VFSOpen("/unknown", O_RDONLY, 0);
   TEST_POINT_ASSERT_INT(TEST_VFS_OPEN(3),
-                        fd == -1,
-                        -1,
+                        fd == -ENOENT,
+                        -ENOENT,
                         fd,
                         TEST_VFS_ENABLED);
 }
@@ -487,6 +495,12 @@ static void _TestVFSClose(void)
                            2,
                            sTestValue,
                            TEST_VFS_ENABLED);
+  retVal = VFSClose(-1);
+  TEST_POINT_ASSERT_INT(TEST_VFS_CLOSE(4),
+                        retVal == -EBADF,
+                        -EBADF,
+                        retVal,
+                        TEST_VFS_ENABLED);
 }
 
 static void _TestVFSRead(void)
@@ -519,8 +533,8 @@ static void _TestVFSRead(void)
   sTestValue = 0;
   retVal = VFSRead(fd, buffer, sizeof(buffer));
   TEST_POINT_ASSERT_DWORD(TEST_VFS_READ(2),
-                          retVal == -42,
-                          -42,
+                          retVal == -EIO,
+                          -EIO,
                           retVal,
                           TEST_VFS_ENABLED);
   TEST_POINT_ASSERT_UDWORD(TEST_VFS_READ(3),
@@ -528,6 +542,12 @@ static void _TestVFSRead(void)
                            3,
                            sTestValue,
                            TEST_VFS_ENABLED);
+  retVal = VFSRead(-1, buffer, sizeof(buffer));
+  TEST_POINT_ASSERT_DWORD(TEST_VFS_READ(4),
+                          retVal == -EBADF,
+                          -EBADF,
+                          retVal,
+                          TEST_VFS_ENABLED);
 }
 
 static void _TestVFSWrite(void)
@@ -560,8 +580,8 @@ static void _TestVFSWrite(void)
   sTestValue = 0;
   retVal = VFSWrite(fd, buffer, sizeof(buffer));
   TEST_POINT_ASSERT_DWORD(TEST_VFS_WRITE(2),
-                          retVal == -42,
-                          -42,
+                          retVal == -EIO,
+                          -EIO,
                           retVal,
                           TEST_VFS_ENABLED);
   TEST_POINT_ASSERT_UDWORD(TEST_VFS_WRITE(3),
@@ -569,6 +589,12 @@ static void _TestVFSWrite(void)
                            4,
                            sTestValue,
                            TEST_VFS_ENABLED);
+  retVal = VFSWrite(-1, buffer, sizeof(buffer));
+  TEST_POINT_ASSERT_DWORD(TEST_VFS_WRITE(4),
+                          retVal == -EBADF,
+                          -EBADF,
+                          retVal,
+                          TEST_VFS_ENABLED);
 }
 
 static void _TestVFSReadDir(void)
@@ -610,6 +636,12 @@ static void _TestVFSReadDir(void)
                            5,
                            sTestValue,
                            TEST_VFS_ENABLED);
+  retVal = VFSReaddir(-1, &dirEntry);
+  TEST_POINT_ASSERT_INT(TEST_VFS_READDIR(4),
+                        retVal == -EBADF,
+                        -EBADF,
+                        retVal,
+                        TEST_VFS_ENABLED);
 }
 
 static void _TestVFSIOCTL(void)
@@ -650,6 +682,12 @@ static void _TestVFSIOCTL(void)
                            6,
                            sTestValue,
                            TEST_VFS_ENABLED);
+  retVal = VFSIOCTL(-1, 0, NULL);
+  TEST_POINT_ASSERT_DWORD(TEST_VFS_IOCTL(4),
+                          retVal == -EBADF,
+                          -EBADF,
+                          retVal,
+                          TEST_VFS_ENABLED);
 }
 
 static void _TestVFSMount(void)
@@ -773,7 +811,7 @@ static ssize_t _DummyRead(void*  pDriverData,
                             TEST_VFS_ENABLED);
   sTestValue = 3;
 
-  return -42;
+  return -EIO;
 }
 static ssize_t _DummyWrite(void*       pDriverData,
                               void*       pFileHandle,
@@ -790,7 +828,7 @@ static ssize_t _DummyWrite(void*       pDriverData,
                             TEST_VFS_ENABLED);
   sTestValue = 4;
 
-  return -42;
+  return -EIO;
 }
 static int32_t _DummyReadDir(void*             pDriverData,
                                 void*             pFileHandle,
@@ -849,6 +887,7 @@ void VFSCleanPathTest(void* pArgs)
   ssize_t        returnVal;
   T_VFSCleanPath cleanPath;
   int32_t        cmpRet;
+  char           absolutePath[VFS_FILENAME_MAX_LENGTH + 3];
 
   cleanPath = (T_VFSCleanPath)pArgs;
 
@@ -937,8 +976,8 @@ void VFSCleanPathTest(void* pArgs)
                         "ther/than/the_maximal/allowed_number/of_characters");
 
   TEST_POINT_ASSERT_DWORD(TEST_VFS_CLEAN_PATH(0),
-                          returnVal == -1,
-                          -1,
+                          returnVal == -ENAMETOOLONG,
+                          -ENAMETOOLONG,
                           returnVal,
                           TEST_VFS_ENABLED);
   TEST_POINT_ASSERT_UBYTE(TEST_VFS_CLEAN_PATH(1),
@@ -981,11 +1020,42 @@ void VFSCleanPathTest(void* pArgs)
                         "a_test_for_the_longest_name_that_willgrow");
 
   TEST_POINT_ASSERT_DWORD(TEST_VFS_CLEAN_PATH(4),
-                          returnVal == -1,
-                          -1,
+                          returnVal == -ENAMETOOLONG,
+                          -ENAMETOOLONG,
                           returnVal,
                           TEST_VFS_ENABLED);
   TEST_POINT_ASSERT_UBYTE(TEST_VFS_CLEAN_PATH(5),
+                          buffer[0] == 0,
+                          0,
+                          buffer[0],
+                          TEST_VFS_ENABLED);
+
+  absolutePath[0] = VFS_PATH_DELIMITER;
+  memset(&absolutePath[1], 'a', VFS_FILENAME_MAX_LENGTH);
+  absolutePath[VFS_FILENAME_MAX_LENGTH + 1] = 0;
+  returnVal = cleanPath(buffer, absolutePath);
+  TEST_POINT_ASSERT_DWORD(TEST_VFS_CLEAN_PATH(42),
+                          returnVal == VFS_FILENAME_MAX_LENGTH + 1,
+                          VFS_FILENAME_MAX_LENGTH + 1,
+                          returnVal,
+                          TEST_VFS_ENABLED);
+  cmpRet = strcmp(buffer, absolutePath);
+  TEST_POINT_ASSERT_UBYTE(TEST_VFS_CLEAN_PATH(43),
+                          cmpRet == 0,
+                          0,
+                          cmpRet,
+                          TEST_VFS_ENABLED);
+
+  absolutePath[VFS_FILENAME_MAX_LENGTH + 1] = 'a';
+  absolutePath[VFS_FILENAME_MAX_LENGTH + 2] = 0;
+  buffer[0] = 0;
+  returnVal = cleanPath(buffer, absolutePath);
+  TEST_POINT_ASSERT_DWORD(TEST_VFS_CLEAN_PATH(44),
+                          returnVal == -ENAMETOOLONG,
+                          -ENAMETOOLONG,
+                          returnVal,
+                          TEST_VFS_ENABLED);
+  TEST_POINT_ASSERT_UBYTE(TEST_VFS_CLEAN_PATH(45),
                           buffer[0] == 0,
                           0,
                           buffer[0],
@@ -1010,11 +1080,11 @@ void VFSCleanPathTest(void* pArgs)
   buffer[0] = 0;
   returnVal = cleanPath(buffer, "/test/./sdf/./././sdf.sdf./.sdf/sdf.sfd/./");
   TEST_POINT_ASSERT_DWORD(TEST_VFS_CLEAN_PATH(8),
-                          returnVal == 32,
-                          32,
+                          returnVal == 31,
+                          31,
                           returnVal,
                           TEST_VFS_ENABLED);
-  cmpRet = strcmp(buffer, "/test/sdf/sdf.sdf./.sdf/sdf.sfd/");
+  cmpRet = strcmp(buffer, "/test/sdf/sdf.sdf./.sdf/sdf.sfd");
   TEST_POINT_ASSERT_UBYTE(TEST_VFS_CLEAN_PATH(9),
                           cmpRet == 0,
                           0,
@@ -1024,11 +1094,11 @@ void VFSCleanPathTest(void* pArgs)
   buffer[0] = 0;
   returnVal = cleanPath(buffer, "///test//./one/../two/");
   TEST_POINT_ASSERT_DWORD(TEST_VFS_CLEAN_PATH(40),
-                          returnVal == 10,
-                          10,
+                          returnVal == 9,
+                          9,
                           returnVal,
                           TEST_VFS_ENABLED);
-  cmpRet = strcmp(buffer, "/test/two/");
+  cmpRet = strcmp(buffer, "/test/two");
   TEST_POINT_ASSERT_UBYTE(TEST_VFS_CLEAN_PATH(41),
                           cmpRet == 0,
                           0,
@@ -1089,11 +1159,11 @@ void VFSCleanPathTest(void* pArgs)
   buffer[0] = 0;
   returnVal = cleanPath(buffer, "/test/again/./sdf/./../../sdf..sdf../..sdf/sdf..sfd/..");
   TEST_POINT_ASSERT_DWORD(TEST_VFS_CLEAN_PATH(18),
-                          returnVal == 23,
-                          23,
+                          returnVal == 22,
+                          22,
                           returnVal,
                           TEST_VFS_ENABLED);
-  cmpRet = strcmp(buffer, "/test/sdf..sdf../..sdf/");
+  cmpRet = strcmp(buffer, "/test/sdf..sdf../..sdf");
   TEST_POINT_ASSERT_UBYTE(TEST_VFS_CLEAN_PATH(19),
                           cmpRet == 0,
                           0,
@@ -1168,11 +1238,11 @@ void VFSCleanPathTest(void* pArgs)
 
   returnVal = cleanPath(buffer, "/.../..../");
   TEST_POINT_ASSERT_DWORD(TEST_VFS_CLEAN_PATH(30),
-                          returnVal == 10,
-                          10,
+                          returnVal == 9,
+                          9,
                           returnVal,
                           TEST_VFS_ENABLED);
-  cmpRet = strcmp(buffer, "/.../..../");
+  cmpRet = strcmp(buffer, "/.../....");
   TEST_POINT_ASSERT_UBYTE(TEST_VFS_CLEAN_PATH(31),
                           cmpRet == 0,
                           0,
@@ -1203,14 +1273,14 @@ void VFSCleanPathTest(void* pArgs)
                           cmpRet,
                           TEST_VFS_ENABLED);
 
-  /* Check traling delimiter */
+  /* Check trailing delimiter normalization */
   returnVal = cleanPath(buffer, "_is_a_test/");
   TEST_POINT_ASSERT_DWORD(TEST_VFS_CLEAN_PATH(36),
-                          returnVal == 12,
-                          12,
+                          returnVal == 11,
+                          11,
                           returnVal,
                           TEST_VFS_ENABLED);
-  cmpRet = strcmp(buffer, "/_is_a_test/");
+  cmpRet = strcmp(buffer, "/_is_a_test");
   TEST_POINT_ASSERT_UBYTE(TEST_VFS_CLEAN_PATH(37),
                           cmpRet == 0,
                           0,
@@ -2330,7 +2400,16 @@ void VFSRemoveNodeTest(void* pArgs)
 
   for (i = 0; i < 16; ++i)
   {
-    pNodePool[i] = KMalloc(sizeof(S_VFSNode), KMALLOC_FREE_POOL);
+    pNodePool[i] = KMalloc(sizeof(S_VFSNode));
+    if (pNodePool[i] == NULL)
+    {
+      TEST_POINT_ASSERT_POINTER(TEST_VFS_REMOVE_NODE(0),
+                                pNodePool[i] != NULL,
+                                (uintptr_t)NULL,
+                                (uintptr_t)pNodePool[i],
+                                TEST_VFS_ENABLED);
+      return;
+    }
   }
 
   pRemoveNode = (T_RemoveDriverNode)pArgs;
@@ -2968,6 +3047,6 @@ VFS_REG_FS(driver0);
 VFS_REG_FS(driver1);
 VFS_REG_FS(driver2);
 
-#endif /* #ifdef _TESTING_FRAMEWORK_ENABLED */
+#endif /* TEST_VFS_ENABLED */
 
 /************************************ EOF *************************************/

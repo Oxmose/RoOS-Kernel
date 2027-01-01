@@ -14,8 +14,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __LIB_STDBOOL_H_
-#define __LIB_STDBOOL_H_
+#ifndef LIB_STDBOOL_H_
+#define LIB_STDBOOL_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -84,6 +84,6 @@ typedef enum
 
 /* None */
 
-#endif /* #ifndef __LIB_STDBOOL_H_ */
+#endif /* #ifndef LIB_STDBOOL_H_ */
 
 /************************************ EOF *************************************/

@@ -375,9 +375,12 @@ static S_LayerDriver sX86MPTableDriver =
 static S_MPTablePointer* _FindMPTablePointer(uint8_t*     startAddress,
                                              const size_t kSize)
 {
-  S_MPTablePointer* pMPTablePointer = NULL;
-  uint8_t*          pSearchStart    = NULL;
-  uint8_t*          pSearchEnd      = NULL;
+  S_MPTablePointer* pMPTablePointer;
+  uint8_t*          pSearchStart;
+  uint8_t*          pSearchEnd;
+  S_MPTablePointer* pCandidate;
+  uint8_t           sum;
+  size_t            i;
 
   pSearchStart    = startAddress;
   pSearchEnd      = pSearchStart + kSize;
@@ -386,8 +389,17 @@ static S_MPTablePointer* _FindMPTablePointer(uint8_t*     startAddress,
   {
     if (*(uint32_t*)pPtr == *(uint32_t*)MP_TABLE_POINTER_SIGNATURE)
     {
-      pMPTablePointer = (S_MPTablePointer*)pPtr;
-      break;
+      pCandidate = (S_MPTablePointer*)pPtr;
+      sum        = 0U;
+      for (i = 0U; i < sizeof(S_MPTablePointer); ++i)
+      {
+        sum += pPtr[i];
+      }
+      if (pCandidate->length == 1U && sum == 0U)
+      {
+        pMPTablePointer = pCandidate;
+        break;
+      }
     }
   }
 

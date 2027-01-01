@@ -53,6 +53,13 @@
 /** @brief Defines the maximum recursiveness level of a mutex */
 #define MUTEX_MAX_RECURSIVENESS (UINT32_MAX)
 
+/** @brief Mask of all valid low-16-bit mutex flags. */
+#define KMUTEX_VALID_FLAGS_MASK (KMUTEX_FLAG_QUEUING_FIFO   | \
+                                 KMUTEX_FLAG_QUEUING_PRIO   | \
+                                 KMUTEX_FLAG_RECURSIVE      | \
+                                 KMUTEX_FLAG_PRIO_ELEVATION)
+
+
 /*******************************************************************************
  * STRUCTURES AND TYPES
  ******************************************************************************/
@@ -88,11 +95,14 @@ E_Return KernelMutexInit(S_KernelMutex* pMutex, const uint32_t kFlags)
 {
   E_Return error;
   uint32_t priority;
+  uint32_t modeFlags;
 
-  if (((kFlags & (KMUTEX_FLAG_QUEUING_FIFO | KMUTEX_FLAG_QUEUING_PRIO)) ==
-       KMUTEX_FLAG_QUEUING_FIFO) ||
-      ((kFlags & (KMUTEX_FLAG_QUEUING_FIFO | KMUTEX_FLAG_QUEUING_PRIO)) ==
-       KMUTEX_FLAG_QUEUING_PRIO))
+  modeFlags = kFlags & 0xFFFFU;
+  if ((modeFlags & ~KMUTEX_VALID_FLAGS_MASK) == 0U &&
+      (((modeFlags & (KMUTEX_FLAG_QUEUING_FIFO | KMUTEX_FLAG_QUEUING_PRIO)) ==
+        KMUTEX_FLAG_QUEUING_FIFO) ||
+       ((modeFlags & (KMUTEX_FLAG_QUEUING_FIFO | KMUTEX_FLAG_QUEUING_PRIO)) ==
+        KMUTEX_FLAG_QUEUING_PRIO)))
   {
     priority = (kFlags >> 16);
     if (((kFlags & KMUTEX_FLAG_PRIO_ELEVATION) == KMUTEX_FLAG_PRIO_ELEVATION &&
@@ -102,11 +112,12 @@ E_Return KernelMutexInit(S_KernelMutex* pMutex, const uint32_t kFlags)
       pMutex->pWaitingList = KQueueCreate(NULL);
       if (pMutex->pWaitingList != NULL)
       {
-        pMutex->flags            = kFlags;
-        pMutex->elevatedPriority = priority;
-        pMutex->level            = 0;
-        pMutex->lockState        = 1;
-        pMutex->pAcquiredThread  = NULL;
+        pMutex->flags                  = kFlags;
+        pMutex->elevatedPriority       = priority;
+        pMutex->acquiredThreadPriority = KERNEL_LOWEST_PRIORITY;
+        pMutex->level                  = 0;
+        pMutex->lockState              = 1;
+        pMutex->pAcquiredThread        = NULL;
         SPINLOCK_INIT(pMutex->lock);
 
         error = NO_ERROR;
@@ -140,6 +151,8 @@ E_Return KernelMutexDestroy(S_KernelMutex* pMutex)
   {
     /* Destroy the waiting queue */
     KQueueDestroy(&pMutex->pWaitingList);
+    pMutex->pWaitingList = NULL;
+    pMutex->lockState    = 0;
     error = NO_ERROR;
   }
   else
@@ -219,7 +232,8 @@ E_Return KernelMutexLock(S_KernelMutex* pMutex)
     pMutex->acquiredThreadPriority = pCurThread->priority;
 
     if ((pMutex->flags & KMUTEX_FLAG_PRIO_ELEVATION) ==
-        KMUTEX_FLAG_PRIO_ELEVATION)
+        KMUTEX_FLAG_PRIO_ELEVATION &&
+        (pMutex->elevatedPriority < pCurThread->priority))
     {
       /* Update the process priority */
       SetThreadPriority(pCurThread, pMutex->elevatedPriority);
@@ -270,7 +284,8 @@ E_Return KernelMutexUnlock(S_KernelMutex* pMutex)
         pMutex->acquiredThreadPriority = pReleasedThread->priority;
 
         if ((pMutex->flags & KMUTEX_FLAG_PRIO_ELEVATION) ==
-             KMUTEX_FLAG_PRIO_ELEVATION)
+             KMUTEX_FLAG_PRIO_ELEVATION &&
+            (pMutex->elevatedPriority < pReleasedThread->priority))
         {
           /* Update the process priority */
           SetThreadPriority(pReleasedThread, pMutex->elevatedPriority);
@@ -347,7 +362,8 @@ E_Return KernelMutexTryLock(S_KernelMutex* pMutex, int32_t* pLockState)
     pMutex->acquiredThreadPriority = pCurThread->priority;
 
     if ((pMutex->flags & KMUTEX_FLAG_PRIO_ELEVATION) ==
-        KMUTEX_FLAG_PRIO_ELEVATION)
+         KMUTEX_FLAG_PRIO_ELEVATION &&
+        (pMutex->elevatedPriority < pCurThread->priority))
     {
       /* Update the process priority */
       SetThreadPriority(pCurThread, pMutex->elevatedPriority);

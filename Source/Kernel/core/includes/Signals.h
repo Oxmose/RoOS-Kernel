@@ -17,8 +17,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __CORE_SIGNALS_H_
-#define __CORE_SIGNALS_H_
+#ifndef CORE_SIGNALS_H_
+#define CORE_SIGNALS_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -137,7 +137,7 @@ typedef enum
  * @param[in, out] pThread The thread to initialize.
  * @param[in] pCurrentThread The current thread.
  */
-void SignalInitinitalize(S_KernelThread* pThread,
+void SignalInitialize(S_KernelThread* pThread,
                          S_KernelThread* pCurrentThread);
 
 /**
@@ -285,6 +285,6 @@ void* SyscallSignalReturn(void* pParam0,
                           void* pParam3,
                           void* pParam4);
 
-#endif /* #ifndef __CORE_SIGNALS_H_ */
+#endif /* #ifndef CORE_SIGNALS_H_ */
 
 /************************************ EOF *************************************/

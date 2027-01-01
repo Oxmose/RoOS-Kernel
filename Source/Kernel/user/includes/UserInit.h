@@ -22,8 +22,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __USER_USERINIT_H_
-#define __USER_USERINIT_H_
+#ifndef USER_USERINIT_H_
+#define USER_USERINIT_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -66,7 +66,7 @@
  * @brief Kernel's user entry point.
  *
  * @details Kernel's user entry point. This functions is called
- * by the kernel just before starting the scheduler and executing the tast.
+ * by the kernel just before starting the scheduler and executing the task.
  * Users can use this function to add relevant code to their applications'
  * initialization or for other purposes.
  *
@@ -76,6 +76,6 @@
  */
 void UserInit(void);
 
-#endif /* #ifndef __USER_USERINIT_H_ */
+#endif /* #ifndef USER_USERINIT_H_ */
 
 /************************************ EOF *************************************/

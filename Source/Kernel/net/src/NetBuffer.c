@@ -57,7 +57,7 @@
                                          NET_BUFFER_MIN_HEADROOM - \
                                          NET_BUFFER_MIN_TAILROOM)
 /** @brief Size of the buffer pool */
-#define NET_BUFFER_POOL_SIZE 1024
+#define NET_BUFFER_POOL_SIZE 2048
 /** @brief Size of the buffer data pool */
 #define NET_BUFFER_DATA_POOL_SIZE (NET_BUFFER_POOL_SIZE * \
                                    NET_BUFFER_MAX_CAPACITY)
@@ -152,10 +152,14 @@ static inline uint16_t _FoldChecksum64(uint64_t sum);
 /* None */
 
 /************************** Static global variables ***************************/
-/** @brief The pool of available network buffers. */
+/** @brief Backing array of network buffer descriptors. */
 static S_NetBuffer* spBufferPool;
-/** @brief Lock for synchronizing access to the buffer pool. */
-static T_Spinlock sBufferPoolLock;
+/** @brief Per-CPU free lists of network buffer descriptors. */
+static S_NetBuffer** spPerCpuBufferPool;
+/** @brief Per-CPU locks protecting spPerCpuBufferPool. */
+static T_Spinlock* spPerCpuBufferPoolLock;
+/** @brief Number of CPUs configured for per-CPU buffer pools. */
+static uint32_t sBufferCpuCount;
 /** @brief The pool of available network buffer data. */
 static uint8_t* spBufferDataPool;
 /** @brief Lock for synchronizing access to the buffer data pool. */
@@ -329,10 +333,34 @@ void NetBufferInit(void)
   size_t       allocSize;
   E_Return     error;
   S_NetBuffer* pBuf;
+  uint32_t     cpuCount;
+  uint32_t     cpuId;
+  uint32_t     i;
 
   /* Initialize the locks */
-  sBufferPoolLock = SPINLOCK_INIT_VALUE;
   sBufferDataPoolLock = SPINLOCK_INIT_VALUE;
+  cpuCount            = CPUGetCount();
+  if (cpuCount == 0U)
+  {
+    cpuCount = 1U;
+  }
+  sBufferCpuCount = cpuCount;
+
+  spPerCpuBufferPool = KMallocNoFree(sizeof(S_NetBuffer*) * cpuCount);
+  NETBUFFER_ASSERT(spPerCpuBufferPool != NULL,
+                   "Failed to allocate per-CPU buffer pool heads.",
+                   ERR_NO_MEMORY);
+
+  spPerCpuBufferPoolLock = KMallocNoFree(sizeof(T_Spinlock) * cpuCount);
+  NETBUFFER_ASSERT(spPerCpuBufferPoolLock != NULL,
+                   "Failed to allocate per-CPU buffer pool locks.",
+                   ERR_NO_MEMORY);
+
+  for (i = 0U; i < cpuCount; ++i)
+  {
+    spPerCpuBufferPool[i]     = NULL;
+    spPerCpuBufferPoolLock[i] = SPINLOCK_INIT_VALUE;
+  }
 
   /* Allocate the buffer pool */
   allocSize = ALIGN_UP(NET_BUFFER_POOL_SIZE * sizeof(S_NetBuffer),
@@ -363,7 +391,7 @@ void NetBufferInit(void)
                spBufferDataPool,
                allocSize);
 
-  /* Initialize the buffer pool */
+  /* Distribute buffer descriptors evenly across per-CPU free lists */
   for (allocSize = 0; allocSize < NET_BUFFER_POOL_SIZE; ++allocSize)
   {
     pBuf = &spBufferPool[allocSize];
@@ -378,8 +406,9 @@ void NetBufferInit(void)
     pBuf->checksumFlags = NET_BUFFER_CHECKSUM_NONE;
     pBuf->ipHeaderOffset = 0;
     pBuf->l4HeaderOffset = 0;
-    pBuf->pNext = (allocSize < NET_BUFFER_POOL_SIZE - 1) ?
-                   &spBufferPool[allocSize + 1] : NULL;
+    cpuId = (uint32_t)(allocSize % cpuCount);
+    pBuf->pNext = spPerCpuBufferPool[cpuId];
+    spPerCpuBufferPool[cpuId] = pBuf;
   }
 
   /* Initialize the buffer data pool */
@@ -397,22 +426,30 @@ S_NetBuffer* NetBufferAllocate(S_NetworkDevice* pDevice,
   S_NetBuffer* pBuf;
   size_t       allocSize;
   uint32_t     intState;
+  uint32_t     cpuId;
+  uint32_t     probe;
+  uint32_t     targetCpu;
 
   KERNEL_ENTER_CRITICAL_LOCAL(intState);
-  SpinlockAcquireISR(&sBufferPoolLock);
+  cpuId = CPUGetId() % sBufferCpuCount;
+  pBuf  = NULL;
 
-  if (spBufferPool != NULL)
+  for (probe = 0U; probe < sBufferCpuCount; ++probe)
   {
-    pBuf = spBufferPool;
-    spBufferPool = pBuf->pNext;
-    pBuf->pNext = NULL;
-  }
-  else
-  {
-    pBuf = NULL;
+    targetCpu = (cpuId + probe) % sBufferCpuCount;
+    SpinlockAcquireISR(&spPerCpuBufferPoolLock[targetCpu]);
+    if (spPerCpuBufferPool[targetCpu] != NULL)
+    {
+      pBuf = spPerCpuBufferPool[targetCpu];
+      spPerCpuBufferPool[targetCpu] = pBuf->pNext;
+      pBuf->pNext = NULL;
+      SpinlockReleaseISR(&spPerCpuBufferPoolLock[targetCpu]);
+      break;
+    }
+    SpinlockReleaseISR(&spPerCpuBufferPoolLock[targetCpu]);
+
   }
 
-  SpinlockReleaseISR(&sBufferPoolLock);
   KERNEL_EXIT_CRITICAL_LOCAL(intState);
 
   if (pBuf != NULL)
@@ -438,14 +475,26 @@ S_NetBuffer* NetBufferAllocate(S_NetworkDevice* pDevice,
     {
       /* Failed to allocate buffer data, return the buffer to the pool */
       KERNEL_ENTER_CRITICAL_LOCAL(intState);
-      SpinlockAcquireISR(&sBufferPoolLock);
-      pBuf->pNext = spBufferPool;
-      spBufferPool = pBuf;
-      SpinlockReleaseISR(&sBufferPoolLock);
+      cpuId = CPUGetId() % sBufferCpuCount;
+      SpinlockAcquireISR(&spPerCpuBufferPoolLock[cpuId]);
+      pBuf->pNext = spPerCpuBufferPool[cpuId];
+      spPerCpuBufferPool[cpuId] = pBuf;
+      SpinlockReleaseISR(&spPerCpuBufferPoolLock[cpuId]);
       KERNEL_EXIT_CRITICAL_LOCAL(intState);
+
+      KERNEL_DEBUG(NET_BUFFER_DEBUG_ENABLED,
+                   MODULE_NAME,
+                   "NetBufferAllocate failed: data pool exhausted (allocSize=%zu)",
+                   allocSize);
 
       pBuf = NULL;
     }
+  }
+  else
+  {
+    KERNEL_DEBUG(NET_BUFFER_DEBUG_ENABLED,
+                MODULE_NAME,
+                 "NetBufferAllocate failed: buffer pool exhausted");
   }
 
   KERNEL_DEBUG(NET_BUFFER_DEBUG_ENABLED,
@@ -467,24 +516,37 @@ S_NetBuffer* NetBufferFromRX(S_NetworkDevice*       pDevice,
   size_t       copySize;
   size_t       offset;
   uint32_t     intState;
+  uint8_t      fragCount;
+  uint32_t     cpuId;
+  uint32_t     probe;
+  uint32_t     targetCpu;
 
-  if (pFragments != NULL && pFragments->fragmentCount > 0)
+  fragCount = (pFragments != NULL) ? pFragments->fragmentCount : 0U;
+
+  if (pDevice != NULL &&
+      pFragments != NULL &&
+      pFragments->fragmentCount > 0 &&
+      pFragments->fragmentCount <= NET_MGR_MAX_FRAGMENT_COUNT)
   {
     KERNEL_ENTER_CRITICAL_LOCAL(intState);
-    SpinlockAcquireISR(&sBufferPoolLock);
+    cpuId = CPUGetId() % sBufferCpuCount;
+    pBuf  = NULL;
 
-    if (spBufferPool != NULL)
+    for (probe = 0U; probe < sBufferCpuCount; ++probe)
     {
-      pBuf = spBufferPool;
-      spBufferPool = pBuf->pNext;
-      pBuf->pNext = NULL;
-    }
-    else
-    {
-      pBuf = NULL;
+      targetCpu = (cpuId + probe) % sBufferCpuCount;
+      SpinlockAcquireISR(&spPerCpuBufferPoolLock[targetCpu]);
+      if (spPerCpuBufferPool[targetCpu] != NULL)
+      {
+        pBuf = spPerCpuBufferPool[targetCpu];
+        spPerCpuBufferPool[targetCpu] = pBuf->pNext;
+        pBuf->pNext = NULL;
+        SpinlockReleaseISR(&spPerCpuBufferPoolLock[targetCpu]);
+        break;
+      }
+      SpinlockReleaseISR(&spPerCpuBufferPoolLock[targetCpu]);
     }
 
-    SpinlockReleaseISR(&sBufferPoolLock);
     KERNEL_EXIT_CRITICAL_LOCAL(intState);
 
     if (pBuf != NULL)
@@ -497,14 +559,14 @@ S_NetBuffer* NetBufferFromRX(S_NetworkDevice*       pDevice,
         pBuf->pHead = _AllocateNetBufferData(allocSize);
         if (pBuf->pHead != NULL)
         {
-          pBuf->pData        = pBuf->pHead;
-          pBuf->length       = 0;
-          pBuf->capacity     = allocSize;
-          pBuf->pDevice      = pDevice;
-          pBuf->protocol     = 0;
-          pBuf->pRxFragments = NULL;
+          pBuf->pData          = pBuf->pHead;
+          pBuf->length         = 0;
+          pBuf->capacity       = allocSize;
+          pBuf->pDevice        = pDevice;
+          pBuf->protocol       = 0;
+          pBuf->pRxFragments   = NULL;
           pBuf->ipHeaderLength = 0;
-          pBuf->checksumFlags = NET_BUFFER_CHECKSUM_NONE;
+          pBuf->checksumFlags  = NET_BUFFER_CHECKSUM_NONE;
           pBuf->ipHeaderOffset = 0;
           pBuf->l4HeaderOffset = 0;
 
@@ -536,11 +598,14 @@ S_NetBuffer* NetBufferFromRX(S_NetworkDevice*       pDevice,
         {
           /* Failed to allocate buffer data, return the buffer to the pool */
           KERNEL_ENTER_CRITICAL_LOCAL(intState);
-          SpinlockAcquireISR(&sBufferPoolLock);
-          pBuf->pNext = spBufferPool;
-          spBufferPool = pBuf;
-          SpinlockReleaseISR(&sBufferPoolLock);
+          cpuId = CPUGetId() % sBufferCpuCount;
+          SpinlockAcquireISR(&spPerCpuBufferPoolLock[cpuId]);
+          pBuf->pNext = spPerCpuBufferPool[cpuId];
+          spPerCpuBufferPool[cpuId] = pBuf;
+          SpinlockReleaseISR(&spPerCpuBufferPoolLock[cpuId]);
           KERNEL_EXIT_CRITICAL_LOCAL(intState);
+
+          NetManagerFreeFragmentList(pFragments, pDevice);
 
           pBuf = NULL;
         }
@@ -558,13 +623,22 @@ S_NetBuffer* NetBufferFromRX(S_NetworkDevice*       pDevice,
         pBuf->protocol       = 0;
         pBuf->pRxFragments   = pFragments;
         pBuf->checksumFlags  = NET_BUFFER_CHECKSUM_NONE;
+        pBuf->ipHeaderLength = 0;
         pBuf->ipHeaderOffset = 0;
         pBuf->l4HeaderOffset = 0;
       }
     }
+    else
+    {
+      NetManagerFreeFragmentList(pFragments, pDevice);
+    }
   }
   else
   {
+    if (pDevice != NULL && pFragments != NULL)
+    {
+      NetManagerFreeFragmentList(pFragments, pDevice);
+    }
     pBuf = NULL;
   }
 
@@ -572,7 +646,7 @@ S_NetBuffer* NetBufferFromRX(S_NetworkDevice*       pDevice,
                MODULE_NAME,
                "Created receive network buffer %p from %u fragments",
                pBuf,
-               pFragments == NULL ? 0U : pFragments->fragmentCount);
+               fragCount);
 
   return pBuf;
 }
@@ -582,6 +656,7 @@ void NetBufferFree(S_NetBuffer* pBuf)
   void*    pData;
   size_t   allocSize;
   uint32_t intState;
+  uint32_t cpuId;
 
   KERNEL_DEBUG(NET_BUFFER_DEBUG_ENABLED,
                MODULE_NAME,
@@ -621,10 +696,11 @@ void NetBufferFree(S_NetBuffer* pBuf)
     }
 
     KERNEL_ENTER_CRITICAL_LOCAL(intState);
-    SpinlockAcquireISR(&sBufferPoolLock);
-    pBuf->pNext = spBufferPool;
-    spBufferPool = pBuf;
-    SpinlockReleaseISR(&sBufferPoolLock);
+    cpuId = CPUGetId() % sBufferCpuCount;
+    SpinlockAcquireISR(&spPerCpuBufferPoolLock[cpuId]);
+    pBuf->pNext = spPerCpuBufferPool[cpuId];
+    spPerCpuBufferPool[cpuId] = pBuf;
+    SpinlockReleaseISR(&spPerCpuBufferPoolLock[cpuId]);
     KERNEL_EXIT_CRITICAL_LOCAL(intState);
   }
 }

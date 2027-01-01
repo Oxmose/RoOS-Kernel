@@ -45,23 +45,27 @@
 #define MODULE_NAME "DEVTREE"
 
 /** @brief FDT Magic number */
-#define FDT_MAGIC_NUMBER 0xD00DFEED
+#define FDT_MAGIC_NUMBER 0xD00DFEEDU
 /** @brief FDT Begin node identifier */
-#define FDT_BEGIN_NODE 0x00000001
+#define FDT_BEGIN_NODE 0x00000001U
 /** @brief FDT End node identifier */
-#define FDT_END_NODE 0x00000002
+#define FDT_END_NODE 0x00000002U
 /** @brief FDT Property identifier */
-#define FDT_PROP 0x00000003
+#define FDT_PROP 0x00000003U
+/** @brief FDT NOP identifier */
+#define FDT_NOP 0x00000004U
+/** @brief FDT End of structure block identifier */
+#define FDT_END 0x00000009U
 
 /** @brief Maximum length for a FDT property name */
-#define FDT_PROPERTY_NAME_MAX_LENGTH 64
+#define FDT_PROPERTY_NAME_MAX_LENGTH 64U
 /** @brief Maximum length for a FDT node name */
-#define FDT_NODE_NAME_MAX_LENGTH 64
+#define FDT_NODE_NAME_MAX_LENGTH 64U
 
 /** @brief Initial address cells value */
-#define INIT_ADDR_CELLS 2
+#define INIT_ADDR_CELLS 2U
 /** @brief Initial size cells value */
-#define INIT_SIZE_CELLS 1
+#define INIT_SIZE_CELLS 1U
 
 /** @brief FDT cells size  */
 #define FDT_CELL_SIZE sizeof(uint32_t)
@@ -112,12 +116,16 @@ typedef struct
 {
   /** @brief Number of structures */
   uint32_t nbStructs;
+   /** @brief String table size in bytes */
+  uint32_t sizeStrings;
+  /** @brief Reserved memory map maximum byte size */
+  uint32_t maxMemRsvBytes;
   /** @brief Struct table pointer */
   uint32_t* pStructs;
   /** @brief String table pointer */
   const char* pStrings;
   /** @brief Reserved memory pointer  */
-  uintptr_t* pResMemory;
+  const uint64_t* pResMemory;
 
   /** @brief First root node of the FDT */
   S_FDTNode* pFirstNode;
@@ -137,8 +145,6 @@ typedef struct
 {
   /** @brief Action name (property name) */
   const char*  pName;
-  /** @brief Property name size */
-  const size_t nameSize;
   /** @brief Action function pointer */
   void (*pAction)(S_FDTNode*, S_FDTProperty*);
 } S_SpecificPropertyAction;
@@ -149,7 +155,7 @@ typedef struct
   /** @brief Number of properties with specific action. */
   uint32_t numberOfProps;
   /** @brief Table of actions */
-  S_SpecificPropertyAction pSpecProps[3];
+  S_SpecificPropertyAction pSpecProps[4];
 } S_SpecificPropertyActionTable;
 
 /*******************************************************************************
@@ -330,6 +336,33 @@ static void _ParseReservedMemory(void);
 static const S_FDTNode* _FindFDTNode(const S_FDTNode* kpRootNode,
                                      const char*      kpName);
 
+/**
+ * @brief Reads a multi-cell big-endian integer (1 or 2 cells) from FDT cells.
+ *
+ * @details Reads a multi-cell big-endian integer (1 or 2 cells) from FDT cells.
+ * The function reads the cells and converts them to a CPU-endian integer.
+ *
+ * @param[in] kpCells The pointer to the FDT cells.
+ * @param[in] kCellCount The number of cells to read (1 or 2).
+ *
+ * @return The converted integer is returned.
+ */
+static uint64_t _ReadFDTCells(const uint32_t* kpCells, const uint8_t kCellCount);
+
+/**
+ * @brief Appends a memory region node to a singly-linked memory list.
+ *
+ * @details Appends a memory region node to a singly-linked memory list. The
+ * function creates a new memory node and appends it to the list. The list is
+ * sorted by base address.
+ *
+ * @param[in, out] ppHead The head of the memory list.
+ * @param[in] kBaseAddress The base address of the memory region.
+ * @param[in] kSize The size of the memory region.
+ */
+static void _AppendMemoryNode(S_FDTMemoryNode** ppHead,
+                              const uintptr_t   kBaseAddress,
+                              const uintptr_t   kSize);
 /*******************************************************************************
  * GLOBAL VARIABLES
  ******************************************************************************/
@@ -348,12 +381,13 @@ static S_FDTDescriptor sFDTDesc;
 /** @brief Talbe that contains the specific properties actions. */
 static S_SpecificPropertyActionTable sSpecPropTable =
 {
-  .numberOfProps = 3,
+  .numberOfProps = 4,
   .pSpecProps =
   {
-    {"phandle",         7, _ApplyActionPhandle},
-    {"#address-cells", 14, _ApplyActionAddressCells},
-    {"#size-cells",    11, _ApplyActionSizeCells},
+    {"phandle",        _ApplyActionPhandle},
+    {"linux,phandle",  _ApplyActionPhandle},
+    {"#address-cells", _ApplyActionAddressCells},
+    {"#size-cells",    _ApplyActionSizeCells},
   }
 };
 
@@ -406,10 +440,31 @@ static void _ApplyActionPhandle(S_FDTNode*     pNode,
                                 S_FDTProperty* pProperty)
 {
   S_PHandle* pNewHandle;
+  S_PHandle* pCursor;
+  uint32_t   handleId;
 
-  pNewHandle = KMalloc(sizeof(S_PHandle), KMALLOC_NO_FREE_POOL);
+  if (pProperty->pCells == NULL || pProperty->length != sizeof(uint32_t))
+  {
+    return;
+  }
 
-  pNewHandle->id    = FDTTOCPU32(*pProperty->pCells);
+  handleId = FDTTOCPU32(*pProperty->pCells);
+  pCursor  = sFDTDesc.pHandleList;
+  while (pCursor != NULL)
+  {
+    if (pCursor->id == handleId)
+    {
+      return;
+    }
+    pCursor = pCursor->pNext;
+  }
+
+  pNewHandle = KMallocNoFree(sizeof(S_PHandle));
+  DEVTREE_ASSERT(pNewHandle != NULL,
+                 "Failed to allocate memory for new phandle.",
+                 ERR_NO_MEMORY);
+
+  pNewHandle->id    = handleId;
   pNewHandle->pLink = (void*)pNode;
   pNewHandle->pNext = sFDTDesc.pHandleList;
 
@@ -421,12 +476,17 @@ static void _ApplyActionAddressCells(S_FDTNode*     pNode,
 {
   size_t          propertySize;
   const uint32_t* kpPropertyPtr;
+  uint32_t        cells;
 
-  propertySize  = sizeof(uint32_t);
+  propertySize  = 0;
   kpPropertyPtr = _FDTInternalReadProp(pProperty, &propertySize);
-  if (propertySize == sizeof(uint32_t))
+  if (kpPropertyPtr != NULL && propertySize == sizeof(uint32_t))
   {
-    pNode->addrCells = FDTTOCPU32(*kpPropertyPtr);
+    cells = FDTTOCPU32(*kpPropertyPtr);
+    DEVTREE_ASSERT(cells <= 2U,
+                   "Unsupported #address-cells value (> 2).",
+                   ERR_INVALID_PARAMETER);
+    pNode->addrCells = (uint8_t)cells;
   }
 }
 
@@ -435,27 +495,28 @@ static void _ApplyActionSizeCells(S_FDTNode*     pNode,
 {
   size_t          propertySize;
   const uint32_t* kpPropertyPtr;
+  uint32_t        cells;
 
-  propertySize  = sizeof(uint32_t);
+  propertySize  = 0;
   kpPropertyPtr = _FDTInternalReadProp(pProperty, &propertySize);
-  if (propertySize == sizeof(uint32_t))
+  if (kpPropertyPtr != NULL && propertySize == sizeof(uint32_t))
   {
-    pNode->sizeCells = FDTTOCPU32(*kpPropertyPtr);
+    cells = FDTTOCPU32(*kpPropertyPtr);
+    DEVTREE_ASSERT(cells <= 2U,
+                   "Unsupported #size-cells value (> 2).",
+                   ERR_INVALID_PARAMETER);
+    pNode->sizeCells = (uint8_t)cells;
   }
 }
 
 static void _ApplyPropertyAction(S_FDTNode* pNode, S_FDTProperty* pProperty)
 {
   size_t i;
-  size_t propNameLength;
-
-  propNameLength = strnlen(pProperty->pName, FDT_PROPERTY_NAME_MAX_LENGTH - 1);
 
   /* Check all properties */
   for (i = 0; i < sSpecPropTable.numberOfProps; ++i)
   {
-    if (propNameLength == sSpecPropTable.pSpecProps[i].nameSize &&
-        sSpecPropTable.pSpecProps[i].pAction != NULL &&
+    if (sSpecPropTable.pSpecProps[i].pAction != NULL &&
         strcmp(pProperty->pName, sSpecPropTable.pSpecProps[i].pName) == 0)
     {
       sSpecPropTable.pSpecProps[i].pAction(pNode, pProperty);
@@ -468,15 +529,32 @@ static S_FDTProperty* _ParseProperty(uint32_t* pOffset, S_FDTNode* pNode)
   S_FDTProperty*  pProperty;
   const char*     kpName;
   size_t          length;
+  size_t          maxStrBytes;
+  uint32_t        nameOffset;
+  uint64_t        cellWords;
   const uint32_t* kpInitProperty;
+
+  if (*pOffset >= sFDTDesc.nbStructs)
+  {
+    return NULL;
+  }
 
   /* Check if start property */
   if (FDTTOCPU32(sFDTDesc.pStructs[*pOffset]) == FDT_PROP)
   {
     ++(*pOffset);
 
+    /* Need at least 2 words for length and nameoff */
+    DEVTREE_ASSERT((*pOffset + 2U) <= sFDTDesc.nbStructs,
+                   "Truncated FDT property header.",
+                   ERR_INVALID_PARAMETER);
+
     /* Allocate new property */
-    pProperty = KMalloc(sizeof(S_FDTProperty), KMALLOC_NO_FREE_POOL);
+    pProperty = KMallocNoFree(sizeof(S_FDTProperty));
+    DEVTREE_ASSERT(pProperty != NULL,
+                   "Failed to allocate memory for new FDT property.",
+                   ERR_NO_MEMORY);
+
     memset(pProperty, 0, sizeof(S_FDTProperty));
 
     kpInitProperty = (uint32_t*)&sFDTDesc.pStructs[*pOffset];
@@ -484,17 +562,40 @@ static S_FDTProperty* _ParseProperty(uint32_t* pOffset, S_FDTNode* pNode)
 
     /* Get the length and name */
     pProperty->length = FDTTOCPU32(kpInitProperty[0]);
-    kpName = sFDTDesc.pStrings + FDTTOCPU32(kpInitProperty[1]);
-    length = strnlen(kpName, FDT_PROPERTY_NAME_MAX_LENGTH - 1);
+    nameOffset        = FDTTOCPU32(kpInitProperty[1]);
+    DEVTREE_ASSERT(nameOffset < sFDTDesc.sizeStrings,
+                   "FDT property name offset out of bounds.",
+                   ERR_INVALID_PARAMETER);
 
-    pProperty->pName = KMalloc(length + 1, KMALLOC_NO_FREE_POOL);
+    kpName      = sFDTDesc.pStrings + nameOffset;
+    maxStrBytes = (size_t)(sFDTDesc.sizeStrings - nameOffset);
+    length      = strnlen(kpName, maxStrBytes);
+    DEVTREE_ASSERT(length < maxStrBytes,
+                   "Unterminated FDT property name in string table.",
+                   ERR_INVALID_PARAMETER);
+
+    length = MIN(length, (size_t)(FDT_PROPERTY_NAME_MAX_LENGTH - 1U));
+
+    pProperty->pName = KMallocNoFree(length + 1);
+    DEVTREE_ASSERT(pProperty->pName != NULL,
+                   "Failed to allocate memory for new FDT property name.",
+                   ERR_NO_MEMORY);
+
     memcpy(pProperty->pName, kpName, length);
     pProperty->pName[length] = 0;
+
+    cellWords = ((uint64_t)pProperty->length + (FDT_CELL_SIZE - 1ULL)) / FDT_CELL_SIZE;
+    DEVTREE_ASSERT(((uint64_t)*pOffset + cellWords) <= (uint64_t)sFDTDesc.nbStructs,
+                   "Truncated FDT property payload.",
+                   ERR_INVALID_PARAMETER);
 
     /* Copy the property cells */
     if (pProperty->length != 0)
     {
-      pProperty->pCells = KMalloc(pProperty->length, KMALLOC_NO_FREE_POOL);
+      pProperty->pCells = KMallocNoFree(pProperty->length);
+      DEVTREE_ASSERT(pProperty->pCells != NULL,
+                     "Failed to allocate memory for new FDT property cells.",
+                     ERR_NO_MEMORY);
       memcpy(pProperty->pCells,
              sFDTDesc.pStructs + *pOffset,
              pProperty->length);
@@ -504,7 +605,7 @@ static S_FDTProperty* _ParseProperty(uint32_t* pOffset, S_FDTNode* pNode)
       pProperty->pCells = NULL;
     }
 
-    *pOffset += ALIGN(pProperty->length, FDT_CELL_SIZE) / FDT_CELL_SIZE;
+    *pOffset += (uint32_t)cellWords;
 
     _ApplyPropertyAction(pNode, pProperty);
   }
@@ -524,41 +625,65 @@ static S_FDTNode* _ParseNode(uint32_t*     pOffset,
   S_FDTNode*       pNode;
   S_FDTNode*       pChildNode;
   S_FDTNode*       retNode;
-  S_FDTMemoryNode* pMemNode;
-  S_FDTMemoryNode* pMemNodeCursor;
   S_FDTProperty*   pProperty;
   const char*      kpInitName;
-  size_t           length;
+  size_t           copyLen;
+  size_t           rawLen;
+  size_t           maxNameBytes;
   uint32_t         cursor;
-  size_t           i;
+  uint32_t         entryCells;
+  uint32_t         totalCells;
+  uint32_t         cellIdx;
   bool             isResMem;
+  bool             nodeClosed;
+  bool             isDisabled;
+  uint64_t         rawBase;
+  uint64_t         rawSize;
 
   /* Check if start node */
   retNode = NULL;
-  if (FDTTOCPU32(sFDTDesc.pStructs[*pOffset]) == FDT_BEGIN_NODE)
+  if (*pOffset < sFDTDesc.nbStructs &&
+      FDTTOCPU32(sFDTDesc.pStructs[*pOffset]) == FDT_BEGIN_NODE)
   {
     ++(*pOffset);
+    DEVTREE_ASSERT(*pOffset < sFDTDesc.nbStructs,
+                   "Truncated FDT node header.",
+                   ERR_INVALID_PARAMETER);
 
     /* Allocate new node */
-    pNode   = KMalloc(sizeof(S_FDTNode), KMALLOC_NO_FREE_POOL);
+    pNode   = KMallocNoFree(sizeof(S_FDTNode));
+    DEVTREE_ASSERT(pNode != NULL,
+                   "Failed to allocate memory for new FDT node.",
+                   ERR_NO_MEMORY);
+
     retNode = pNode;
     memset(pNode, 0, sizeof(S_FDTNode));
 
     pNode->addrCells = kAddrCells;
     pNode->sizeCells = kSizeCells;
 
-    /* Get name and copy */
-    kpInitName = (char*)&sFDTDesc.pStructs[*pOffset];
-    length    = strnlen(kpInitName, FDT_NODE_NAME_MAX_LENGTH - 1);
+    /* Get full NUL-terminated name length in stream, copy bounded name */
+    kpInitName   = (const char*)&sFDTDesc.pStructs[*pOffset];
+    maxNameBytes = (sFDTDesc.nbStructs - *pOffset) * FDT_CELL_SIZE;
+    rawLen       = strnlen(kpInitName, maxNameBytes);
+    DEVTREE_ASSERT(rawLen < maxNameBytes,
+                   "Unterminated FDT node name.",
+                   ERR_INVALID_PARAMETER);
 
-    pNode->pName = KMalloc(length + 1, KMALLOC_NO_FREE_POOL);
-    memcpy(pNode->pName, kpInitName, length);
-    pNode->pName[length] = 0;
+    copyLen      = MIN(rawLen, (size_t)(FDT_NODE_NAME_MAX_LENGTH - 1U));
+    pNode->pName = KMallocNoFree(copyLen + 1U);
+    DEVTREE_ASSERT(pNode->pName != NULL,
+                   "Failed to allocate memory for new FDT node name.",
+                   ERR_NO_MEMORY);
+
+    memcpy(pNode->pName, kpInitName, copyLen);
+    pNode->pName[copyLen] = 0;
 
     isResMem = (strcmp(pNode->pName, "reserved-memory") == 0);
+    nodeClosed = false;
 
-    /* Update offset */
-    *pOffset += ALIGN(length + 1, FDT_CELL_SIZE) / FDT_CELL_SIZE;
+    /* Update offset using true DTB string length */
+    *pOffset += ALIGN(rawLen + 1U, FDT_CELL_SIZE) / FDT_CELL_SIZE;
 
     /* Walk the node until we reache the number of structs */
     while (sFDTDesc.nbStructs > *pOffset)
@@ -573,6 +698,7 @@ static S_FDTNode* _ParseNode(uint32_t*     pOffset,
                                 isResMem);
         if (pChildNode != NULL)
         {
+          pChildNode->pParentNode = pNode;
           if (pNode->pFirstChildNode == NULL)
           {
             pChildNode->pNextNode = NULL;
@@ -598,69 +724,89 @@ static S_FDTNode* _ParseNode(uint32_t*     pOffset,
           {
             _LinkProperty(pNode->pProps, pProperty);
           }
-
-          /* If node is memory */
-          if (strncmp(pNode->pName, "memory@", 7) == 0 &&
-              strcmp(pProperty->pName, "reg") == 0)
-          {
-            for (i = 0; i < pProperty->length / sizeof(uintptr_t); i += 2)
-            {
-              pMemNode = KMalloc(sizeof(S_FDTMemoryNode), KMALLOC_NO_FREE_POOL);
-              pMemNode->baseAddress = *(((uintptr_t*)pProperty->pCells) + i);
-              pMemNode->size = *(((uintptr_t*)pProperty->pCells) + 1 + i);
-
-              pMemNode->pNextNode = NULL;
-
-              if (sFDTDesc.pFirstMemoryNode != NULL)
-              {
-                pMemNodeCursor = sFDTDesc.pFirstMemoryNode;
-                while (pMemNodeCursor->pNextNode != NULL)
-                {
-                  pMemNodeCursor = pMemNodeCursor->pNextNode;
-                }
-                pMemNodeCursor->pNextNode = pMemNode;
-              }
-              else
-              {
-                sFDTDesc.pFirstMemoryNode = pMemNode;
-              }
-            }
-          }
-          /* If node is subnode of reserved-memory */
-          else if (kIsResMemSubNode)
-          {
-            if (strcmp(pProperty->pName, "reg") == 0)
-            {
-              pMemNode = KMalloc(sizeof(S_FDTMemoryNode), KMALLOC_NO_FREE_POOL);
-              pMemNode->baseAddress = *((uintptr_t*)pProperty->pCells);
-              pMemNode->size = *(((uintptr_t*)pProperty->pCells) + 1);
-
-              pMemNode->pNextNode = NULL;
-
-              if (sFDTDesc.pFirstReservedMemoryNode != NULL)
-              {
-                pMemNodeCursor = sFDTDesc.pFirstReservedMemoryNode;
-                while (pMemNodeCursor->pNextNode != NULL)
-                {
-                  pMemNodeCursor = pMemNodeCursor->pNextNode;
-                }
-                pMemNodeCursor->pNextNode = pMemNode;
-              }
-              else
-              {
-                sFDTDesc.pFirstReservedMemoryNode = pMemNode;
-              }
-            }
-          }
         }
+      }
+      else if (cursor == FDT_NOP)
+      {
+        ++(*pOffset);
+      }
+      else if (cursor == FDT_END_NODE)
+      {
+        ++(*pOffset);
+        nodeClosed = true;
+       break;
       }
       else
       {
-        ++(*pOffset);
-        if (cursor == FDT_END_NODE)
+        DEVTREE_ASSERT(false,
+                       "Unexpected token inside FDT node.",
+                       ERR_INVALID_PARAMETER);
+      }
+    }
+    DEVTREE_ASSERT(nodeClosed,
+                   "Unterminated FDT node (missing FDT_END_NODE).",
+                   ERR_INVALID_PARAMETER);
+
+    /* Process reg after all node properties (including status) are parsed */
+    if (strncmp(pNode->pName, "memory@", 7) == 0 || kIsResMemSubNode)
+    {
+      isDisabled = false;
+      pProperty  = pNode->pProps;
+      while (pProperty != NULL)
+      {
+        if (strcmp(pProperty->pName, "status") == 0 &&
+            pProperty->pCells != NULL &&
+            pProperty->length == sizeof("disabled") &&
+            strncmp((const char*)pProperty->pCells, "disabled", sizeof("disabled")) == 0)
         {
-          retNode = pNode;
+          isDisabled = true;
           break;
+        }
+        pProperty = pProperty->pNextProp;
+      }
+
+      if (!isDisabled)
+      {
+        pProperty = pNode->pProps;
+        while (pProperty != NULL)
+        {
+          if (strcmp(pProperty->pName, "reg") == 0 && pProperty->pCells != NULL)
+          {
+            entryCells = (uint32_t)kAddrCells + (uint32_t)kSizeCells;
+            totalCells = pProperty->length / sizeof(uint32_t);
+            if (entryCells > 0U)
+            {
+              for (cellIdx = 0U;
+                   (cellIdx + entryCells) <= totalCells;
+                   cellIdx += entryCells)
+              {
+                rawBase = _ReadFDTCells(pProperty->pCells + cellIdx, kAddrCells);
+                rawSize = _ReadFDTCells(pProperty->pCells + cellIdx + kAddrCells, kSizeCells);
+
+                if (rawSize > 0ULL && rawBase <= (uint64_t)UINTPTR_MAX)
+                {
+                  if (rawSize > ((uint64_t)UINTPTR_MAX - rawBase))
+                  {
+                    rawSize = (uint64_t)UINTPTR_MAX - rawBase;
+                  }
+
+                  if (kIsResMemSubNode)
+                  {
+                    _AppendMemoryNode(&sFDTDesc.pFirstReservedMemoryNode,
+                                      (uintptr_t)rawBase,
+                                      (uintptr_t)rawSize);
+                  }
+                  else
+                  {
+                    _AppendMemoryNode(&sFDTDesc.pFirstMemoryNode,
+                                      (uintptr_t)rawBase,
+                                      (uintptr_t)rawSize);
+                  }
+                }
+              }
+            }
+          }
+          pProperty = pProperty->pNextProp;
         }
       }
     }
@@ -671,43 +817,39 @@ static S_FDTNode* _ParseNode(uint32_t*     pOffset,
 
 static void _ParseReservedMemory(void)
 {
-  uint64_t*        pCursor;
-  uintptr_t        startAddr;
-  uintptr_t        size;
-  S_FDTMemoryNode* pNode;
-  S_FDTMemoryNode* pNodeCursor;
+  const uint64_t*  kpCursor;
+  uint64_t         rawAddr;
+  uint64_t         rawSize;
+  uint32_t         bytesRead;
 
   /* Register the first node */
-  pCursor   = (uint64_t*)sFDTDesc.pResMemory;
-  startAddr = (uintptr_t)FDTTOCPU64(pCursor[0]);
-  size      = (uintptr_t)FDTTOCPU64(pCursor[1]);
+  kpCursor  = sFDTDesc.pResMemory;
+  bytesRead = 0U;
 
-  while (startAddr != 0 && size != 0)
+  while ((bytesRead + (2U * sizeof(uint64_t))) <= sFDTDesc.maxMemRsvBytes)
   {
-    pNode = KMalloc(sizeof(S_FDTMemoryNode), KMALLOC_NO_FREE_POOL);
+    rawAddr = FDTTOCPU64(kpCursor[0]);
+    rawSize = FDTTOCPU64(kpCursor[1]);
 
-    pNode->baseAddress = startAddr;
-    pNode->size        = size;
-
-    pNode->pNextNode = NULL;
-
-    if (sFDTDesc.pFirstReservedMemoryNode != NULL)
+    /* Terminated only when BOTH address and size are 0 */
+    if (rawAddr == 0U && rawSize == 0U)
     {
-      pNodeCursor = sFDTDesc.pFirstReservedMemoryNode;
-      while (pNodeCursor->pNextNode != NULL)
+      break;
+    }
+
+    if (rawSize > 0ULL && rawAddr <= (uint64_t)UINTPTR_MAX)
+    {
+      if (rawSize > ((uint64_t)UINTPTR_MAX - rawAddr))
       {
-        pNodeCursor = pNodeCursor->pNextNode;
+        rawSize = (uint64_t)UINTPTR_MAX - rawAddr;
       }
-      pNodeCursor->pNextNode = pNode;
-    }
-    else
-    {
-      sFDTDesc.pFirstReservedMemoryNode = pNode;
+      _AppendMemoryNode(&sFDTDesc.pFirstReservedMemoryNode,
+                        (uintptr_t)rawAddr,
+                        (uintptr_t)rawSize);
     }
 
-    pCursor   += 2;
-    startAddr = (uintptr_t)FDTTOCPU64(pCursor[0]);
-    size      = (uintptr_t)FDTTOCPU64(pCursor[1]);
+    kpCursor  += 2;
+    bytesRead += 2U * sizeof(uint64_t);
   }
 }
 
@@ -716,29 +858,73 @@ static const S_FDTNode* _FindFDTNode(const S_FDTNode* kpRootNode,
 {
   const S_FDTNode* kpRetNode;
 
-  if (kpRootNode != NULL)
+  if (kpName == NULL)
+  {
+    return NULL;
+  }
+
+  kpRetNode = NULL;
+  while (kpRootNode != NULL && kpRetNode == NULL)
   {
     /* Check if the name is not found */
     if (strcmp(kpRootNode->pName, kpName) != 0)
     {
       /* Got to next nodes */
       kpRetNode = _FindFDTNode(FDTGetChild(kpRootNode), kpName);
-      if (kpRetNode == NULL)
-      {
-        kpRetNode = _FindFDTNode(FDTGetNextNode(kpRootNode), kpName);
-      }
+      kpRootNode = FDTGetNextNode(kpRootNode);
     }
     else
     {
       kpRetNode = kpRootNode;
     }
   }
-  else
-  {
-    kpRetNode = NULL;
-  }
 
   return kpRetNode;
+}
+
+static uint64_t _ReadFDTCells(const uint32_t* kpCells, const uint8_t kCellCount)
+{
+  uint64_t value;
+  uint8_t  i;
+
+  value = 0ULL;
+  for (i = 0U; i < kCellCount && i < 2U; ++i)
+  {
+    value = (value << 32U) | (uint64_t)FDTTOCPU32(kpCells[i]);
+  }
+
+  return value;
+}
+
+static void _AppendMemoryNode(S_FDTMemoryNode** ppHead,
+                              const uintptr_t   kBaseAddress,
+                              const uintptr_t   kSize)
+{
+  S_FDTMemoryNode* pMemNode;
+  S_FDTMemoryNode* pCursor;
+
+  pMemNode = KMallocNoFree(sizeof(S_FDTMemoryNode));
+  DEVTREE_ASSERT(pMemNode != NULL,
+                 "Failed to allocate memory for new FDT memory node.",
+                 ERR_NO_MEMORY);
+
+  pMemNode->baseAddress = kBaseAddress;
+  pMemNode->size        = kSize;
+  pMemNode->pNextNode   = NULL;
+
+  if (*ppHead == NULL)
+  {
+    *ppHead = pMemNode;
+  }
+  else
+  {
+    pCursor = *ppHead;
+    while (pCursor->pNextNode != NULL)
+    {
+      pCursor = pCursor->pNextNode;
+    }
+    pCursor->pNextNode = pMemNode;
+  }
 }
 
 void DeviceTreeInit(const uintptr_t kStartAddr)
@@ -746,6 +932,17 @@ void DeviceTreeInit(const uintptr_t kStartAddr)
   const S_FDTHeader* kpHeader;
   S_FDTNode*         pNode;
   uint32_t           i;
+  uint32_t           totalSize;
+  uint32_t           offStructs;
+  uint32_t           offStrings;
+  uint32_t           offMemRsvMap;
+  uint32_t           sizeStructs;
+  uint32_t           sizeStrings;
+  uint32_t           token;
+
+  DEVTREE_ASSERT(kStartAddr != 0U,
+                 "Invalid NULL device tree address.",
+                 ERR_INVALID_PARAMETER);
 
   kpHeader = (S_FDTHeader*)kStartAddr;
 
@@ -753,38 +950,71 @@ void DeviceTreeInit(const uintptr_t kStartAddr)
   DEVTREE_ASSERT(FDTTOCPU32(kpHeader->magic) == FDT_MAGIC_NUMBER,
                  "Invalid device tree magic number.",
                  ERR_INVALID_PARAMETER);
+  totalSize    = FDTTOCPU32(kpHeader->size);
+  offStructs   = FDTTOCPU32(kpHeader->offStructs);
+  offStrings   = FDTTOCPU32(kpHeader->offStrings);
+  offMemRsvMap = FDTTOCPU32(kpHeader->offMemRsvMap);
+  sizeStructs  = FDTTOCPU32(kpHeader->sizeStructs);
+  sizeStrings  = FDTTOCPU32(kpHeader->sizeStrings);
+
+  DEVTREE_ASSERT(totalSize >= sizeof(S_FDTHeader) &&
+                 FDTTOCPU32(kpHeader->lastCompatVersion) <= 17U &&
+                 (offStructs % FDT_CELL_SIZE) == 0U &&
+                 (sizeStructs % FDT_CELL_SIZE) == 0U &&
+                 (offMemRsvMap % sizeof(uint64_t)) == 0U &&
+                 offStructs <= totalSize && sizeStructs <= (totalSize - offStructs) &&
+                 offStrings <= totalSize && sizeStrings <= (totalSize - offStrings) &&
+                 offMemRsvMap <= totalSize,
+                 "Corrupted FDT header offsets or sizes.",
+                 ERR_INVALID_PARAMETER);
 
   memset(&sFDTDesc, 0, sizeof(S_FDTDescriptor));
 
   /* Get the structs and strings addresses */
-  sFDTDesc.pStructs   = (uint32_t*)(kStartAddr +
-                                    FDTTOCPU32(kpHeader->offStructs));
-  sFDTDesc.pStrings   = (char*)(kStartAddr + FDTTOCPU32(kpHeader->offStrings));
-  sFDTDesc.pResMemory = (uintptr_t*)(kStartAddr +
-                                  FDTTOCPU32(kpHeader->offMemRsvMap));
+  sFDTDesc.pStructs       = (uint32_t*)(kStartAddr + offStructs);
+  sFDTDesc.pStrings       = (const char*)(kStartAddr + offStrings);
+  sFDTDesc.pResMemory     = (const uint64_t*)(kStartAddr + offMemRsvMap);
+  sFDTDesc.maxMemRsvBytes = totalSize - offMemRsvMap;
+  sFDTDesc.sizeStrings    = sizeStrings;
+  sFDTDesc.nbStructs      = sizeStructs / sizeof(uint32_t);
 
-  sFDTDesc.nbStructs = FDTTOCPU32(kpHeader->sizeStructs) / sizeof(uint32_t);
-
-  /* Get the reseved memory regions */
+  /* Get the reserved memory regions */
   _ParseReservedMemory();
 
   /* Now start parsing the first level */
-  for (i = 0; i < sFDTDesc.nbStructs; ++i)
+  i = 0U;
+  while (i < sFDTDesc.nbStructs)
   {
-    /* Get the node and add to root */
-    pNode = _ParseNode(&i, INIT_ADDR_CELLS, INIT_SIZE_CELLS, false);
-    if (pNode != NULL)
+    token = FDTTOCPU32(sFDTDesc.pStructs[i]);
+    if (token == FDT_BEGIN_NODE)
     {
-      /* Link node */
-      if (sFDTDesc.pFirstNode == NULL)
+      pNode = _ParseNode(&i, INIT_ADDR_CELLS, INIT_SIZE_CELLS, false);
+      if (pNode != NULL)
       {
-        pNode->pNextNode = NULL;
-        sFDTDesc.pFirstNode = pNode;
+        if (sFDTDesc.pFirstNode == NULL)
+        {
+          pNode->pNextNode    = NULL;
+          sFDTDesc.pFirstNode = pNode;
+        }
+        else
+        {
+          _LinkNode(sFDTDesc.pFirstNode, pNode);
+        }
       }
-      else
-      {
-        _LinkNode(sFDTDesc.pFirstNode, pNode);
-      }
+    }
+    else if (token == FDT_NOP)
+    {
+      ++i;
+    }
+    else if (token == FDT_END)
+    {
+      break;
+    }
+    else
+    {
+      DEVTREE_ASSERT(false,
+                     "Unexpected top-level token in FDT.",
+                     ERR_INVALID_PARAMETER);
     }
   }
 }
@@ -794,12 +1024,17 @@ const void* FDTGetProp(const S_FDTNode* kpFDTNode,
                        size_t*          pReadSize)
 {
   const S_FDTProperty* kpProp;
-  void*                retVal;
+  const void*          retVal;
 
-  if (kpFDTNode != NULL && kpName != NULL)
+  if (pReadSize != NULL)
+  {
+    *pReadSize = 0U;
+  }
+
+  retVal = NULL;
+  if (kpFDTNode != NULL && kpName != NULL && pReadSize != NULL)
   {
     kpProp = kpFDTNode->pProps;
-    retVal = NULL;
     while (kpProp != NULL)
     {
       /* Check name */
@@ -808,12 +1043,12 @@ const void* FDTGetProp(const S_FDTNode* kpFDTNode,
         /* Setup return, on NULL to tell the property is here, return 1 */
         if (kpProp->pCells == NULL)
         {
-          retVal = (void*)1;
+          retVal = (const void*)1;
           *pReadSize = 0;
         }
         else
         {
-          retVal = (void*)kpProp->pCells;
+          retVal = (const void*)kpProp->pCells;
           *pReadSize = kpProp->length;
         }
 
@@ -822,11 +1057,6 @@ const void* FDTGetProp(const S_FDTNode* kpFDTNode,
 
       kpProp = kpProp->pNextProp;
     }
-  }
-  else
-  {
-    *pReadSize = 0;
-    retVal = NULL;
   }
 
   return retVal;

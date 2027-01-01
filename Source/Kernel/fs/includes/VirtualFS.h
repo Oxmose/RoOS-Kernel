@@ -18,8 +18,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __FS_VIRTUALFS_H_
-#define __FS_VIRTUALFS_H_
+#ifndef FS_VIRTUALFS_H_
+#define FS_VIRTUALFS_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -98,7 +98,8 @@ typedef struct
  * @return The function shall return a handle to the opened file that will later
  * be passed to the driver for the other manipulation functions. This handle is
  * only used by the underlying driver and not modified by the VFS. On error the
- * function shall return -1 casted to void*.
+ * function shall return a negative errno cast to void*. A legacy -1 error is
+ * reported by the VFS as -EIO.
  */
 typedef void* (*T_VFSOpen)(void*       pDriverData,
                            const char* kpPath,
@@ -118,8 +119,8 @@ typedef void* (*T_VFSOpen)(void*       pDriverData,
  * @param[in, out] pFileHandle The driver's private file handle returned by
  * open.
  *
- * @return The function shall return 0 when the close operation is successfull,
- * -1 otherwise.
+ * @return The function shall return 0 on success or a negative errno. A legacy
+ * -1 error is reported by the VFS as -EIO.
  */
 typedef int32_t (*T_VFSClose)(void* pDriverData, void* pFileHandle);
 
@@ -137,8 +138,8 @@ typedef int32_t (*T_VFSClose)(void* pDriverData, void* pFileHandle);
  * @param[out] pBuffer The buffer receiving the bytes read.
  * @param[in] count The maximal number of bytes to read.
  *
- * @return The function shall return the number of byte read into the buffer or
- * -1 on error.
+ * @return The function shall return the number of bytes read into the buffer
+ * or a negative errno. A legacy -1 error is reported by the VFS as -EIO.
  */
 typedef ssize_t (*T_VFSRead)(void*  pDriverData,
                              void*  pFileHandle,
@@ -159,8 +160,8 @@ typedef ssize_t (*T_VFSRead)(void*  pDriverData,
  * @param[in] kpBuffer The buffer containing the bytes to write.
  * @param[in] count The maximal number of bytes to write.
  *
- * @return The function shall return the number of byte written from the buffer
- * or -1 on error.
+ * @return The function shall return the number of bytes written from the
+ * buffer or a negative errno. A legacy -1 error is reported by the VFS as -EIO.
  */
 typedef ssize_t (*T_VFSWrite)(void*       pDriverData,
                               void*       pFileHandle,
@@ -181,7 +182,8 @@ typedef ssize_t (*T_VFSWrite)(void*       pDriverData,
  * @param[out] pDirEntry The directory entry to fill by the driver.
  *
  * @return The function shall return 0 on reaching the end of the directory,
- * 1 success or -1 on error.
+ * 1 on success or a negative errno. A legacy -1 error is reported by the VFS
+ * as -EIO.
  */
 typedef int32_t (*T_VFSReadDir)(void*             pDriverData,
                                 void*             pFileHandle,
@@ -201,7 +203,8 @@ typedef int32_t (*T_VFSReadDir)(void*             pDriverData,
  * @param[in] operation The directory IOCTL operation idnetifier to execute.
  * @param[in, out] pArgs Optional IOCTL parameters.
  *
- * @return The function shall return whatever value required to be returned.
+ * @return The function shall return the operation result or a negative errno
+ * on error. A legacy -1 error is reported by the VFS as -EIO.
  */
 typedef ssize_t (*T_VFSIOCTL)(void*    pDriverData,
                               void*    pFileHandle,
@@ -265,6 +268,12 @@ typedef struct
 
   /** @brief Stores the VFS node handle. */
   void* pNode;
+
+  /** @brief Active open file descriptor reference count. */
+  uint32_t refCount;
+
+  /** @brief True once the driver has been unregistered/unmounted. */
+  bool isUnregistered;
 } S_FSDriver;
 
 /*******************************************************************************
@@ -617,6 +626,6 @@ void* SyscallVFSIOCTL(void* pParam0,
                       void* pParam4);
 
 
-#endif /* #ifndef __FS_VIRTUALFS_H_ */
+#endif /* #ifndef FS_VIRTUALFS_H_ */
 
 /************************************ EOF *************************************/

@@ -24,6 +24,7 @@
 /* Included headers */
 #include <CPU.h>
 #include <Panic.h>
+#include <errno.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -61,19 +62,19 @@
 /** @brief Defines the GPT header signature */
 #define GPT_SIGNATURE 0x5452415020494645ULL
 /** @brief Maximum accepted length for a partition name */
-#define GPT_MAX_PART_NAME_LEN 72
+#define GPT_MAX_PART_NAME_LEN 72U
 /** @brief GPT partition attribute: bootable */
-#define GPT_ATTRIBUTE_BOOTABLE 0x4
+#define GPT_ATTRIBUTE_BOOTABLE 0x4U
 /** @brief GPT start CRC value */
-#define GPT_CRC_START_VAL 0xFFFFFFFF
+#define GPT_CRC_START_VAL 0xFFFFFFFFU
 
 /** @brief Defines the MBR signature. */
-#define MBR_SIGNATURE 0xAA55
+#define MBR_SIGNATURE 0xAA55U
 /** @brief Maximal number of partitions in an MBR table */
-#define MBR_PARTITION_COUNT 4
+#define MBR_PARTITION_COUNT 4U
 
 /** @brief Size of the transfer buffer in bytes (64KB). */
-#define TRANSFER_BUFFER_SIZE 0x10000
+#define TRANSFER_BUFFER_SIZE 0x10000U
 
 /*******************************************************************************
  * STRUCTURES AND TYPES
@@ -101,6 +102,10 @@ typedef struct S_DiskDevice
   void* pDriverData;
   /** @brief The VFS driver for the disk device. */
   T_VFSDriver pDiskDriver;
+  /** @brief True while asynchronous partition detection is queued/running. */
+  bool isScanning;
+  /** @brief True if device removal was requested while scanning. */
+  bool isRemoved;
   /** @brief The number of sub-devices for the disk device. */
   size_t subDeviceCount;
   /** @brief Pointer to the sub-devices of the disk device. */
@@ -367,7 +372,8 @@ static void _DetachPartitions(S_DiskDevice* pDevice);
  * @param[in, out] pDevice The disk device to detect and attach MBR partitions
  * to.
  *
- * @return The function returns E_SUCCESS on success and E_FAILURE on error.
+ * @return Returns NO_ERROR if MBR partitions were attached, or an error
+ * otherwise.
  */
 static E_Return _DetectAndAttachMBRPartitions(S_DiskDevice* pDevice);
 
@@ -453,7 +459,7 @@ S_DiskDevice* sDisksList = NULL;
 /** @brief Disk manager lock */
 T_Spinlock sDisksManagerLock = SPINLOCK_INIT_VALUE;
 /** @brief Stores the CRC32 table for the GPT checksum calculation */
-static uint32_t skCrc32Table[256] =
+static uint32_t skCrc32Table[256U] =
 {
   0x00000000, 0x77073096, 0xee0e612c, 0x990951ba, 0x076dc419, 0x706af48f,
 	0xe963a535, 0x9e6495a3,	0x0edb8832, 0x79dcb8a4, 0xe0d5e91e, 0x97d2d988,
@@ -518,7 +524,8 @@ static void* _VFSOpen(void*       pDiskDevice,
 
   pDevice = pDiskDevice;
 
-  if (pDiskDevice != NULL &&
+  if (pDiskDevice != NULL && kpPath != NULL &&
+     pDevice->numberOfSectors > 0 && pDevice->sectorSize > 0 &&
      ((*kpPath == VFS_PATH_DELIMITER && *(kpPath + 1) == 0) || *kpPath == 0))
   {
     pDesc = KMallocUser(sizeof(S_DiskDeviceDescriptor), NULL);
@@ -533,12 +540,12 @@ static void* _VFSOpen(void*       pDiskDevice,
     }
     else
     {
-      pDesc = (void*)-1;
+      pDesc = (void*)-ENOMEM;
     }
   }
   else
   {
-    pDesc = (void*)-1;
+    pDesc = (void*)-EINVAL;
   }
 
   return pDesc;
@@ -550,14 +557,14 @@ static int32_t _VFSClose(void* pDiskDevice, void* pHandle)
 
   (void)pDiskDevice;
 
-  if (pHandle != NULL && pHandle != (void*)-1)
+  if ((uintptr_t)pHandle > 0 && (uintptr_t)pHandle < (uintptr_t)-4095)
   {
     KFreeUser(pHandle, NULL);
     retVal = 0;
   }
   else
   {
-    retVal = -1;
+    retVal = -EINVAL;
   }
 
   return retVal;
@@ -587,8 +594,17 @@ static ssize_t _VFSWrite(void*       pDiskDevice,
   pDevice = pDiskDevice;
   pDesc = pHandle;
 
-  if (pHandle != NULL && pHandle != (void*)-1 && (pDesc->flags & O_WRONLY) != 0)
+  if (pDevice != NULL &&
+      (uintptr_t)pHandle > 0 &&
+      (uintptr_t)pHandle < (uintptr_t)-4095 &&
+      pDesc->sectorSize > 0 &&
+      (pDesc->flags & O_WRONLY) != 0)
   {
+    if (count == 0)
+    {
+      return 0;
+    }
+
     /* Calculate the offset for the first sector, last sector and total size */
     firstSector     = pDesc->startSector + pDesc->offset / pDesc->sectorSize;
     firstByteOffset = pDesc->offset % pDesc->sectorSize;
@@ -604,7 +620,8 @@ static ssize_t _VFSWrite(void*       pDiskDevice,
       lastByteOffset = 0;
     }
 
-    if (firstSector + sectorCount - 1 <= pDesc->endSector)
+    if (firstSector <= pDesc->endSector &&
+        sectorCount <= (pDesc->endSector - firstSector + 1))
     {
       /* Allocate the transfer buffer */
       mappingSize = MIN(sectorCount * pDesc->sectorSize, TRANSFER_BUFFER_SIZE);
@@ -642,7 +659,7 @@ static ssize_t _VFSWrite(void*       pDiskDevice,
                                                 1);
               if (retVal == 1)
               {
-                writeSize = bytesToWrite;
+                writeSize += bytesToWrite;
                 kpBuffer  = (const uint8_t*)kpBuffer + bytesToWrite;
                 count     -= bytesToWrite;
                 firstByteOffset = 0;
@@ -667,8 +684,7 @@ static ssize_t _VFSWrite(void*       pDiskDevice,
           {
             retVal = 1;
             /* If the last sector is partial: read, modify, and write it back */
-            if (lastByteOffset != 0 &&
-                currentSectorCount <= TRANSFER_BUFFER_SIZE / pDesc->sectorSize)
+            if (lastByteOffset != 0 && currentSectorCount == sectorCount)
             {
               pEndBuffer = (uint8_t*)pTransferBuffer +
                             (currentSectorCount - 1) *
@@ -724,17 +740,17 @@ static ssize_t _VFSWrite(void*       pDiskDevice,
       }
       else
       {
-        retVal = -1;
+        retVal = -ENOMEM;
       }
     }
     else
     {
-      retVal = -1;
+      retVal = -EINVAL;
     }
   }
   else
   {
-    retVal = -1;
+    retVal = -EINVAL;
   }
 
   return retVal;
@@ -762,8 +778,17 @@ static ssize_t _VFSRead(void*  pDiskDevice,
   pDevice = pDiskDevice;
   pDesc = pHandle;
 
-  if (pHandle != NULL && pHandle != (void*)-1 && (pDesc->flags & O_RDONLY) != 0)
+  if (pDevice != NULL &&
+      (uintptr_t)pHandle > 0 &&
+      (uintptr_t)pHandle < (uintptr_t)-4095 &&
+      pDesc->sectorSize > 0 &&
+      (pDesc->flags & O_RDONLY) != 0)
   {
+    if (count == 0)
+    {
+      return 0;
+    }
+
     /* Calculate the offset for the first sector, last sector and total size */
     firstSector     = pDesc->startSector + pDesc->offset / pDesc->sectorSize;
     firstByteOffset = pDesc->offset % pDesc->sectorSize;
@@ -774,7 +799,8 @@ static ssize_t _VFSRead(void*  pDiskDevice,
       ++sectorCount;
     }
 
-    if (firstSector + sectorCount - 1 <= pDesc->endSector)
+    if (firstSector <= pDesc->endSector &&
+        sectorCount <= (pDesc->endSector - firstSector + 1))
     {
       /* Allocate the transfer buffer */
       mappingSize = MIN(sectorCount * pDesc->sectorSize, TRANSFER_BUFFER_SIZE);
@@ -817,7 +843,7 @@ static ssize_t _VFSRead(void*  pDiskDevice,
           }
           else
           {
-            readSize = -1;
+            readSize = -EIO;
             break;
           }
         }
@@ -830,17 +856,17 @@ static ssize_t _VFSRead(void*  pDiskDevice,
       }
       else
       {
-        retVal = -1;
+        retVal = -ENOMEM;
       }
     }
     else
     {
-      retVal = -1;
+      retVal = -EINVAL;
     }
   }
   else
   {
-    retVal = -1;
+    retVal = -EINVAL;
   }
 
   return retVal;
@@ -854,7 +880,7 @@ static int32_t _VFSReadDir(void*             pDiskDevice,
   (void)pHandle;
   (void)pDirEntry;
 
-  return -1;
+  return -EINVAL;
 }
 
 static ssize_t _VFSIOCTL(void*    pDiskDevice,
@@ -869,7 +895,11 @@ static ssize_t _VFSIOCTL(void*    pDiskDevice,
   pDevice = pDiskDevice;
   pDesc = (S_DiskDeviceDescriptor*)pHandle;
 
-  if (pDesc != NULL && pDesc != (void*)-1 && (pDesc->flags & O_RDWR) == O_RDWR)
+
+
+  if ((uintptr_t)pDesc > 0 &&
+      (uintptr_t)pDesc < (uintptr_t)-4095 &&
+      (pDesc->flags & O_RDWR) == O_RDWR)
   {
     retVal = pDevice->pIOCTLOperation(pDevice->pDriverData,
                                       operation,
@@ -877,7 +907,7 @@ static ssize_t _VFSIOCTL(void*    pDiskDevice,
   }
   else
   {
-    retVal = -1;
+    retVal = -EINVAL;
   }
 
   return retVal;
@@ -895,6 +925,8 @@ static E_Return _DetectAndAttachMBRPartitions(S_DiskDevice* pDevice)
   size_t        sectorCount;
   size_t        mappingSize;
   void*         pTransferBuffer;
+  uint32_t      attachedCount;
+  bool          isRemoved;
 
   /* Read the MBR */
   sectorCount = (sizeof(S_MBRData) + pDevice->sectorSize - 1) /
@@ -915,6 +947,7 @@ static E_Return _DetectAndAttachMBRPartitions(S_DiskDevice* pDevice)
     if (secRead == (ssize_t)sectorCount)
     {
       pMBR = (S_MBRData*)pTransferBuffer;
+      attachedCount = 0;
       if (pMBR->signature == MBR_SIGNATURE)
       {
         retVal = NO_ERROR;
@@ -924,8 +957,28 @@ static E_Return _DetectAndAttachMBRPartitions(S_DiskDevice* pDevice)
           if (pMBR->partitions[partId].sysId != 0 &&
               pMBR->partitions[partId].sysId != 0xEE)
           {
+            if (pMBR->partitions[partId].size == 0 ||
+                (uint64_t)pMBR->partitions[partId].lbaStart +
+                (uint64_t)pMBR->partitions[partId].size > pDevice->numberOfSectors)
+            {
+              continue;
+            }
+
+            SpinlockAcquire(&sDisksManagerLock);
+            isRemoved = pDevice->isRemoved;
+            SpinlockRelease(&sDisksManagerLock);
+            if (isRemoved == true)
+            {
+              break;
+            }
+
             /* Create a new partition device */
-            pPartitionDevice = KMalloc(sizeof(S_DiskDevice), KMALLOC_FREE_POOL);
+            pPartitionDevice = KMalloc(sizeof(S_DiskDevice));
+            if (pPartitionDevice == NULL)
+            {
+              retVal = ERR_NO_MEMORY;
+              break;
+            }
             /* Fill the partition device structure */
             pPartitionDevice->type = pDevice->type;
             snprintf(pPartitionDevice->name,
@@ -939,6 +992,8 @@ static E_Return _DetectAndAttachMBRPartitions(S_DiskDevice* pDevice)
             pPartitionDevice->pDriverData = pDevice->pDriverData;
             pPartitionDevice->subDeviceCount = 0;
             pPartitionDevice->pSubDevices = NULL;
+            pPartitionDevice->isScanning = false;
+            pPartitionDevice->isRemoved = false;
             pPartitionDevice->startSector = pMBR->partitions[partId].lbaStart;
             pPartitionDevice->numberOfSectors = pMBR->partitions[partId].size;
             pPartitionDevice->sectorSize = pDevice->sectorSize;
@@ -952,12 +1007,15 @@ static E_Return _DetectAndAttachMBRPartitions(S_DiskDevice* pDevice)
                                             _VFSIOCTL);
             if (diskDriver != VFS_DRIVER_INVALID)
             {
+              pPartitionDevice->pDiskDriver = diskDriver;
+
               /* Add the partition device to the list of sub-devices */
               SpinlockAcquire(&sDisksManagerLock);
               pPartitionDevice->pNext = pDevice->pSubDevices;
               pDevice->pSubDevices = pPartitionDevice;
               ++(pDevice->subDeviceCount);
               SpinlockRelease(&sDisksManagerLock);
+              ++attachedCount;
             }
             else
             {
@@ -967,6 +1025,10 @@ static E_Return _DetectAndAttachMBRPartitions(S_DiskDevice* pDevice)
             }
           }
         }
+      }
+      if (retVal == NO_ERROR && attachedCount == 0)
+      {
+        retVal = ERR_NOT_FOUND;
       }
     }
 
@@ -1001,6 +1063,7 @@ static E_Return _DetectAndAttachGPTPartitions(S_DiskDevice* pDevice)
   size_t               sectorCount;
   uint32_t             i;
   size_t               mappingSize[2];
+  bool                 isRemoved;
 
   /* Read the GPT header */
   sectorCount = (sizeof(S_GPTTableHeader) + pDevice->sectorSize - 1) /
@@ -1032,8 +1095,13 @@ static E_Return _DetectAndAttachGPTPartitions(S_DiskDevice* pDevice)
                               (uint8_t*)&pGPTHeader);
         crc32Val = _GPTCrcEnd(crc32Val);
         if (crc32Val == savedCrc &&
-           pGPTHeader.partitionArrayEntrySize >= 128 &&
-           pGPTHeader.partitionCount <= 1024)
+            pGPTHeader.headerSize >= 92U &&
+            pGPTHeader.headerSize <= pDevice->sectorSize &&
+            pGPTHeader.partitionArrayEntrySize >= 128 &&
+            (pGPTHeader.partitionArrayEntrySize % 8U) == 0U &&
+            pGPTHeader.partitionCount <= 1024 &&
+            pGPTHeader.partitionArrayLBA < pDevice->numberOfSectors &&
+            pGPTHeader.firstUsableBlock <= pGPTHeader.lastUsableBlock)
         {
           KERNEL_DEBUG(DISK_MGR_DEBUG_ENABLED,
                       MODULE_NAME,
@@ -1056,19 +1124,37 @@ static E_Return _DetectAndAttachGPTPartitions(S_DiskDevice* pDevice)
                                                &retVal);
           if (retVal == NO_ERROR)
           {
+            KERNEL_DEBUG(DISK_MGR_DEBUG_ENABLED,
+                        MODULE_NAME,
+                        "Reading GPT partition entries at LBA %llu",
+                        pGPTHeader.partitionArrayLBA);
             secRead = pDevice->pReadOperation(pDevice->pDriverData,
                                               pEntryBuffer,
                                               pGPTHeader.partitionArrayLBA,
                                               sectorCount);
-
-            if (secRead == (ssize_t)sectorCount)
+            KERNEL_DEBUG(DISK_MGR_DEBUG_ENABLED,
+                        MODULE_NAME,
+                        "Read %llu GPT partition entries",
+                        secRead);
+            crc32Val = _GPTCrcAdd(GPT_CRC_START_VAL,
+                                  pEntryBuffer,
+                                  partitionTableSize);
+            crc32Val = _GPTCrcEnd(crc32Val);
+            if (secRead == (ssize_t)sectorCount &&
+                crc32Val == pGPTHeader.crc32Array)
             {
               for (partId = 0; partId < pGPTHeader.partitionCount; ++partId)
               {
+                KERNEL_DEBUG(DISK_MGR_DEBUG_ENABLED,
+                            MODULE_NAME,
+                            "Checking GPT partition entry %u",
+                            partId);
                 pGPTEntry = (S_GPTPartitionEntry*)(pEntryBuffer +
                                                    partId *
                                         pGPTHeader.partitionArrayEntrySize);
-                if (pGPTEntry->startingLBA != 0 && pGPTEntry->endingLBA != 0)
+                if (pGPTEntry->startingLBA != 0 &&
+                    pGPTEntry->endingLBA >= pGPTEntry->startingLBA &&
+                    pGPTEntry->endingLBA < pDevice->numberOfSectors)
                 {
                   /* Found a valid partition */
                   for (i = 0; i < 16; ++i)
@@ -1080,9 +1166,23 @@ static E_Return _DetectAndAttachGPTPartitions(S_DiskDevice* pDevice)
                   }
                   if (i != 16)
                   {
+                    SpinlockAcquire(&sDisksManagerLock);
+                    isRemoved = pDevice->isRemoved;
+                    SpinlockRelease(&sDisksManagerLock);
+                    if (isRemoved == true)
+                    {
+                      break;
+                    }
+
                     /* Create a new partition device */
-                    pPartitionDevice = KMalloc(sizeof(S_DiskDevice),
-                                                KMALLOC_FREE_POOL);
+                    pPartitionDevice = KMalloc(sizeof(S_DiskDevice));
+
+                    if (pPartitionDevice == NULL)
+                    {
+                      retVal = ERR_NO_MEMORY;
+                      break;
+                    }
+
                     /* Fill the partition device structure */
                     pPartitionDevice->type = pDevice->type;
                     snprintf(pPartitionDevice->name,
@@ -1110,6 +1210,8 @@ static E_Return _DetectAndAttachGPTPartitions(S_DiskDevice* pDevice)
                                                     _VFSIOCTL);
                     if (diskDriver != VFS_DRIVER_INVALID)
                     {
+                      pPartitionDevice->pDiskDriver = diskDriver;
+
                       /* Add the partition device to the list of sub-devices */
                       SpinlockAcquire(&sDisksManagerLock);
                       pPartitionDevice->pNext = pDevice->pSubDevices;
@@ -1178,16 +1280,34 @@ static void _DetectAndAttachPartitions(void* pArgs)
 {
   E_Return      retVal;
   S_DiskDevice* pDevice;
+  bool          shouldCleanup;
 
   pDevice = (S_DiskDevice*)pArgs;
 
   if (pDevice != NULL)
   {
-    /* Detect and attach partitions */
-    retVal = _DetectAndAttachMBRPartitions(pDevice);
-    if (retVal == NO_ERROR)
+    SpinlockAcquire(&sDisksManagerLock);
+    shouldCleanup = pDevice->isRemoved;
+    SpinlockRelease(&sDisksManagerLock);
+
+    if (shouldCleanup == false)
     {
-      _DetectAndAttachGPTPartitions(pDevice);
+      /* Detect and attach partitions */
+      retVal = _DetectAndAttachMBRPartitions(pDevice);
+      if (retVal == ERR_NOT_FOUND)
+      {
+        _DetectAndAttachGPTPartitions(pDevice);
+      }
+    }
+    SpinlockAcquire(&sDisksManagerLock);
+    pDevice->isScanning = false;
+    shouldCleanup = pDevice->isRemoved;
+    SpinlockRelease(&sDisksManagerLock);
+
+    if (shouldCleanup == true)
+    {
+      _DetachPartitions(pDevice);
+      KFree(pDevice);
     }
   }
 }
@@ -1233,15 +1353,17 @@ E_Return DiskManagerAddDevice(const E_DiskType           kDeviceType,
                               void*                      pDriverData,
                               T_VFSDriver*               pDiskDriver)
 {
-  E_Return           retVal;
-  uint32_t           index;
-  uint32_t           prefixLength;
-  uint32_t           pathLength;
-  T_VFSDriver        diskDriver;
-  S_DiskDevice*      pNewDevice;
-  char               tmp;
-  char*              startPrefix;
-  size_t             sufixLength;
+  E_Return      retVal;
+  uint32_t      index;
+  uint32_t      prefixLength;
+  uint32_t      pathLength;
+  T_VFSDriver   diskDriver;
+  S_DiskDevice* pNewDevice;
+  char          tmp;
+  char*         startPrefix;
+  size_t        sufixLength;
+  ssize_t       sectorCount;
+  ssize_t       sectorSize;
 
   /* Check parameters */
   if (kDeviceType < DISK_TYPE_COUNT &&
@@ -1249,12 +1371,18 @@ E_Return DiskManagerAddDevice(const E_DiskType           kDeviceType,
       pWriteOperation != NULL &&
       pIOCTLOperation != NULL &&
       pSectorSizeOperation != NULL &&
-      pSectorCountOperation != NULL)
+      pSectorCountOperation != NULL &&
+      pDiskDriver != NULL)
   {
     SpinlockAcquire(&sDisksAllocatedIndicesLock);
 
     /* Create the new device */
-    pNewDevice = KMalloc(sizeof(S_DiskDevice), KMALLOC_FREE_POOL);
+    pNewDevice = KMalloc(sizeof(S_DiskDevice));
+    if (pNewDevice == NULL)
+    {
+      SpinlockRelease(&sDisksAllocatedIndicesLock);
+      return ERR_NO_MEMORY;
+    }
 
     index = sDisksAllocatedIndices[kDeviceType]++;
 
@@ -1281,17 +1409,24 @@ E_Return DiskManagerAddDevice(const E_DiskType           kDeviceType,
       ++sufixLength;
     }
     pNewDevice->name[pathLength] = 'a' + (index % 26);
+    ++sufixLength;
     ++pathLength;
     pNewDevice->name[pathLength] = 0;
 
     for (index = 0; index < sufixLength / 2; ++index)
     {
-      tmp = *startPrefix;
-      *startPrefix = pNewDevice->name[sufixLength - index - 1];
-      pNewDevice->name[sufixLength - index - 1] = tmp;
-      ++startPrefix;
+      tmp = startPrefix[index];
+      startPrefix[index] = startPrefix[sufixLength - index - 1];
+      startPrefix[sufixLength - index - 1] = tmp;
     }
 
+    sectorCount = pSectorCountOperation(pDriverData);
+    sectorSize  = pSectorSizeOperation(pDriverData);
+    if (sectorCount <= 0 || sectorSize <= 0)
+    {
+      KFree(pNewDevice);
+      return ERR_IO_INVALID;
+    }
 
     /* Create a new device structure */
     pNewDevice->type                  = kDeviceType;
@@ -1299,11 +1434,19 @@ E_Return DiskManagerAddDevice(const E_DiskType           kDeviceType,
     pNewDevice->pWriteOperation       = pWriteOperation;
     pNewDevice->pIOCTLOperation       = pIOCTLOperation;
     pNewDevice->startSector           = 0;
-    pNewDevice->numberOfSectors       = pSectorCountOperation(pDriverData);
-    pNewDevice->sectorSize            = pSectorSizeOperation(pDriverData);
+    pNewDevice->numberOfSectors       = (uint64_t)sectorCount;
+    pNewDevice->sectorSize            = (uint64_t)sectorSize;
     pNewDevice->pDriverData           = pDriverData;
     pNewDevice->pSubDevices           = NULL;
     pNewDevice->subDeviceCount        = 0;
+    pNewDevice->isScanning            = true;
+    pNewDevice->isRemoved             = false;
+
+    if (pNewDevice->sectorSize == 0 || pNewDevice->numberOfSectors == 0)
+    {
+      KFree(pNewDevice);
+      return ERR_IO_INVALID;
+    }
 
     /* Register the new device */
     diskDriver = RegisterVFSDriver(pNewDevice->name,
@@ -1316,14 +1459,15 @@ E_Return DiskManagerAddDevice(const E_DiskType           kDeviceType,
                                     _VFSIOCTL);
     if (diskDriver != VFS_DRIVER_INVALID)
     {
-      /* Detect and attach partitions delayed */
-      KWorkerSubmitTask(_DetectAndAttachPartitions, pNewDevice, NULL);
       SpinlockAcquire(&sDisksManagerLock);
       *pDiskDriver = diskDriver;
       pNewDevice->pDiskDriver = diskDriver;
       pNewDevice->pNext = sDisksList;
       sDisksList = pNewDevice;
       SpinlockRelease(&sDisksManagerLock);
+
+      /* Detect and attach partitions delayed */
+      KWorkerSubmitTask(_DetectAndAttachPartitions, pNewDevice, NULL);
 
       retVal = NO_ERROR;
     }
@@ -1346,6 +1490,7 @@ E_Return DiskManagerRemoveDevice(T_VFSDriver diskDriver)
   S_DiskDevice* pDevice;
   S_DiskDevice* pPrevDevice;
   E_Return      error;
+  bool          deferFree;
 
   error = ERR_NOT_FOUND;
   SpinlockAcquire(&sDisksManagerLock);
@@ -1359,9 +1504,6 @@ E_Return DiskManagerRemoveDevice(T_VFSDriver diskDriver)
 
       if (error == NO_ERROR)
       {
-        /* Unregister the partitions */
-        _DetachPartitions(pDevice);
-
         /* Remove the device from the list */
         if (sDisksList == pDevice)
         {
@@ -1382,7 +1524,19 @@ E_Return DiskManagerRemoveDevice(T_VFSDriver diskDriver)
 
         /* Free the device structure */
         pDevice->pDiskDriver = VFS_DRIVER_INVALID;
-        KFree(pDevice);
+        deferFree = pDevice->isScanning;
+        if (deferFree == true)
+        {
+          pDevice->isRemoved = true;
+        }
+        SpinlockRelease(&sDisksManagerLock);
+        if (deferFree == false)
+        {
+          /* Unregister the partitions and free the device structure */
+          _DetachPartitions(pDevice);
+          KFree(pDevice);
+        }
+        return error;
       }
       break;
     }

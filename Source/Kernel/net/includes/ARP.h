@@ -18,8 +18,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __NET_ARP_H_
-#define __NET_ARP_H_
+#ifndef NET_ARP_H_
+#define NET_ARP_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -141,6 +141,6 @@ bool ARPResolveAddress(const S_NetworkDevice* kpDevice,
                        const uint32_t         kIPv4Address,
                        uint8_t                outMacAddress[ETH_ADDR_LEN]);
 
-#endif /* #ifndef __NET_ARP_H_ */
+#endif /* #ifndef NET_ARP_H_ */
 
 /************************************ EOF *************************************/

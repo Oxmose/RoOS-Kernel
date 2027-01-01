@@ -52,6 +52,11 @@
 /** @brief Defines the maximal semaphore wake value */
 #define SEMAPHORE_MAX_LEVEL 0x7FFFFFFF
 
+/** @brief Mask of all valid low-16-bit semaphore flags. */
+#define KSEMAPHORE_VALID_FLAGS_MASK (KSEMAPHORE_FLAG_QUEUING_FIFO | \
+                                     KSEMAPHORE_FLAG_QUEUING_PRIO | \
+                                     KSEMAPHORE_FLAG_BINARY)
+
 /*******************************************************************************
  * STRUCTURES AND TYPES
  ******************************************************************************/
@@ -64,6 +69,8 @@ typedef struct
   S_KernelSemaphore* pSemaphore;
   /** @brief Flag indicating if the thread timed out */
   bool timedOut;
+  /** @brief Flag indicating if the timeout handler has finished executing */
+  volatile bool handlerDone;
 } S_SemaphoreMetadata;
 
 /*******************************************************************************
@@ -122,6 +129,10 @@ static void _TimeoutHandler(void* pArg)
     SetThreadToReady(pThreadNode->pData);
   }
 
+  CPUMemoryFenceRelease();
+
+  pMetadata->handlerDone = true;
+
   SpinlockReleaseISR(&pSemaphore->lock);
   KERNEL_EXIT_CRITICAL_LOCAL(intState);
 }
@@ -132,10 +143,11 @@ E_Return KernelSemaphoreInit(S_KernelSemaphore* pSemaphore,
 {
   E_Return error;
 
-  if ((((kFlags & (KSEMAPHORE_FLAG_QUEUING_FIFO | KSEMAPHORE_FLAG_QUEUING_PRIO)) ==
-       KSEMAPHORE_FLAG_QUEUING_FIFO) ||
-      ((kFlags & (KSEMAPHORE_FLAG_QUEUING_FIFO | KSEMAPHORE_FLAG_QUEUING_PRIO)) ==
-       KSEMAPHORE_FLAG_QUEUING_PRIO)) &&
+  if ((kFlags & ~KSEMAPHORE_VALID_FLAGS_MASK) == 0U &&
+      (((kFlags & (KSEMAPHORE_FLAG_QUEUING_FIFO | KSEMAPHORE_FLAG_QUEUING_PRIO)) ==
+        KSEMAPHORE_FLAG_QUEUING_FIFO) ||
+       ((kFlags & (KSEMAPHORE_FLAG_QUEUING_FIFO | KSEMAPHORE_FLAG_QUEUING_PRIO)) ==
+        KSEMAPHORE_FLAG_QUEUING_PRIO)) &&
        kInitialValue >= 0 &&
        kInitialValue <= SEMAPHORE_MAX_LEVEL)
   {
@@ -177,9 +189,17 @@ E_Return KernelSemaphoreDestroy(S_KernelSemaphore* pSemaphore)
   KERNEL_ENTER_CRITICAL_LOCAL(intState);
   SpinlockAcquireISR(&pSemaphore->lock);
 
-  /* Destroy the waiting queue */
-  KQueueDestroy(&pSemaphore->pWaitingList);
-  error = NO_ERROR;
+  if (pSemaphore->pWaitingList != NULL &&
+      KQueueSize(pSemaphore->pWaitingList) == 0)
+  {
+    /* Destroy the waiting queue */
+    KQueueDestroy(&pSemaphore->pWaitingList);
+    error = NO_ERROR;
+  }
+  else
+  {
+    error = ERR_UNAUTHORIZED_ACTION;
+  }
 
   SpinlockReleaseISR(&pSemaphore->lock);
   KERNEL_EXIT_CRITICAL_LOCAL(intState);
@@ -191,6 +211,7 @@ E_Return KernelSemaphoreWait(S_KernelSemaphore* pSemaphore,
                              const uint64_t     kTimeoutNs)
 {
   E_Return            error;
+  E_Return            timerError;
   S_KernelThread*     pCurThread;
   uint32_t            intState;
   S_SemaphoreMetadata metadata;
@@ -203,12 +224,33 @@ E_Return KernelSemaphoreWait(S_KernelSemaphore* pSemaphore,
 
   if (pSemaphore->lockState == 0)
   {
+    if (kTimeoutNs == 0ULL)
+    {
+      SpinlockReleaseISR(&pSemaphore->lock);
+      KERNEL_EXIT_CRITICAL_LOCAL(intState);
+      return ERR_TIMEOUT;
+    }
+
     error = NO_ERROR;
+    /* Enlist thread first while holding pSemaphore->lock */
+    if ((pSemaphore->flags & KSEMAPHORE_FLAG_QUEUING_FIFO) ==
+        KSEMAPHORE_FLAG_QUEUING_FIFO)
+    {
+      SetCurrentThreadToWaiting(pSemaphore->pWaitingList, false);
+    }
+    else
+    {
+      SetCurrentThreadToWaitingWithPriority(pSemaphore->pWaitingList,
+                                            pCurThread->priority,
+                                            false);
+    }
+
     if (kTimeoutNs != INFINITE_TIME_VALUE)
     {
       metadata.pThreadNode = pCurThread->pThreadNode;
       metadata.pSemaphore  = pSemaphore;
-      metadata.timedOut     = false;
+      metadata.timedOut    = false;
+      metadata.handlerDone = false;
       timerHandle = TimerManagerAddTimeout(_TimeoutHandler,
                                            &metadata,
                                            kTimeoutNs,
@@ -216,6 +258,8 @@ E_Return KernelSemaphoreWait(S_KernelSemaphore* pSemaphore,
 
       if (timerHandle == NULL)
       {
+        KQueueRemove(pSemaphore->pWaitingList, pCurThread->pThreadNode);
+        SetThreadToReady(pCurThread);
         error = ERR_NO_MEMORY;
       }
     }
@@ -226,19 +270,6 @@ E_Return KernelSemaphoreWait(S_KernelSemaphore* pSemaphore,
 
     if (error == NO_ERROR)
     {
-      /* Add to list */
-      if ((pSemaphore->flags & KSEMAPHORE_FLAG_QUEUING_FIFO) ==
-          KSEMAPHORE_FLAG_QUEUING_FIFO)
-      {
-        SetCurrentThreadToWaiting(pSemaphore->pWaitingList, false);
-      }
-      else
-      {
-        SetCurrentThreadToWaitingWithPriority(pSemaphore->pWaitingList,
-                                              pCurThread->priority,
-                                              false);
-      }
-
       do
       {
         /* Unlock semaphore and schedule */
@@ -256,7 +287,18 @@ E_Return KernelSemaphoreWait(S_KernelSemaphore* pSemaphore,
 
       if (kTimeoutNs != INFINITE_TIME_VALUE)
       {
-        TimerManagerRemoveTimeout(timerHandle);
+        timerError = TimerManagerRemoveTimeout(timerHandle);
+        if (timerError != NO_ERROR)
+        {
+          /* Timer already fired on another CPU: wait until _TimeoutHandler finishes */
+          while (!metadata.handlerDone)
+          {
+            SpinlockReleaseISR(&pSemaphore->lock);
+            CPUPause();
+            SpinlockAcquireISR(&pSemaphore->lock);
+          }
+          CPUMemoryFenceAcquire();
+        }
       }
     }
   }
@@ -386,7 +428,7 @@ E_Return KernelSemaphorePostAll(S_KernelSemaphore* pSemaphore)
 E_Return KernelSemaphoreTryWait(S_KernelSemaphore* pSemaphore, int32_t* pLockState)
 {
   E_Return error;
-  E_Return intState;
+  uint32_t intState;
 
   KERNEL_ENTER_CRITICAL_LOCAL(intState);
   SpinlockAcquireISR(&pSemaphore->lock);

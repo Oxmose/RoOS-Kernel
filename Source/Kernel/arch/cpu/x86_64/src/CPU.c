@@ -25,6 +25,7 @@
 #include <LAPIC.h>
 #include <CPUID.h>
 #include <Panic.h>
+#include <errno.h>
 #include <stdint.h>
 #include <string.h>
 #include <stdlib.h>
@@ -198,8 +199,6 @@
 
 /** @brief Thread's initial EFLAGS register value. */
 #define KERNEL_THREAD_INIT_RFLAGS 0x202U
-/** @brief Thread's initial EFLAGS register value. */
-#define USER_THREAD_INIT_RFLAGS 0x202U
 
 /** @brief Double fault special stack size */
 #define DOUBLE_FAULT_STACK_SIZE 0x1000U
@@ -208,7 +207,7 @@
 #define CPU_IPI_SEND_TO_CPU_MASK (CPU_IPI_SEND_TO(0xFFFFFFFFU))
 
 /** @brief Size in number of elements of the IPI queues */
-#define IPI_QUEUE_SIZE 63U
+#define IPI_QUEUE_SIZE 511U
 
 /** @brief Magic values for signaling from syscall */
 #define SIGNAL_FROM_SYSCALL_MAGIC 0xA5A5AD00D1FCA110ULL
@@ -344,6 +343,27 @@ typedef struct
     PANIC(ERROR, MODULE_NAME, MSG, false, false); \
   }                                               \
 }
+
+/**
+ * @brief Safely appends formatted text into pInfoBuffer without size_t
+ * underflow on snprintf truncation.
+ *
+ * @param[in] WRITTEN The number of bytes written to the buffer.
+ * @param[in] BUF The buffer to append the formatted text.
+ * @param[in] REM The remaining size of the buffer.
+ * @param[in] TOTAL The total size of the buffer.
+ * @param[in] ... The formatted text to append.
+ */
+#define APPEND_INFO(WRITTEN, BUF, REM, TOTAL, ...) do {           \
+  WRITTEN = (size_t)snprintf((BUF), (REM), __VA_ARGS__);          \
+  if (WRITTEN >= (REM))                                           \
+  {                                                               \
+    *(TOTAL) = *(TOTAL) - ((REM) > 0U ? 1U : 0U);                 \
+    return;                                                       \
+  }                                                               \
+  (BUF) += WRITTEN;                                               \
+  (REM) -= WRITTEN;                                               \
+} while (0)
 
 /*******************************************************************************
  * STATIC FUNCTIONS DECLARATIONS
@@ -585,6 +605,16 @@ static volatile bool sAllCPUBooted;
 
 /** @brief Stores the scheduler initialization state. */
 static volatile bool sSchedulerInit = false;
+
+/** @brief Stores the boot CPU local data for bootstrap. */
+static S_CPULocalData sBootCPULocalData =
+{
+  .pSelf           = &sBootCPULocalData,
+  .cpuReservedData = NULL,
+  .pCurrentThread  = NULL,
+  .pCurrentProcess = NULL,
+  .cpuId           = 0U
+};
 
 /** @brief Stores the CPU interrupt handlers entry point */
 static uintptr_t sIntHandlerTable[IDT_ENTRY_COUNT] =
@@ -971,7 +1001,7 @@ static void _SetupGDT(S_CPUConfig* pCPUConfig)
                                  GDT_ACCESS_BYTE_SYSTEM;
 
   /* Blank the GDT, set the NULL descriptor */
-  memset(&pCPUConfig->gdt, 0, CPU_GDT_SIZE * sizeof(uint64_t));
+  memset(&pCPUConfig->gdt, 0, sizeof(pCPUConfig->gdt));
 
   /* Load the segments */
   _FormatGDTEntry(&pCPUConfig->gdt[KERNEL_CS_64 / 8],
@@ -1005,7 +1035,7 @@ static void _SetupGDT(S_CPUConfig* pCPUConfig)
                   kTssSegFlags);
 
   /* Set the GDT descriptor */
-  pCPUConfig->gdtPtr.size = (CPU_GDT_SIZE * sizeof(uint64_t) - 1);
+  pCPUConfig->gdtPtr.size = (sizeof(pCPUConfig->gdt) - 1);
   pCPUConfig->gdtPtr.base = (uintptr_t)&pCPUConfig->gdt;
 
   /* Load the GDT */
@@ -1234,16 +1264,23 @@ static void _InitializeIPI(void)
   E_Return error;
 
   /* Create the IPI queues */
-  spIPIRequestQueue = KMalloc(sizeof(S_FastQueue**) * sNumberOfCPUs,
-                              KMALLOC_NO_FREE_POOL);
+  spIPIRequestQueue = KMallocNoFree(sizeof(S_FastQueue**) * sNumberOfCPUs);
+  CPU_ASSERT(spIPIRequestQueue != NULL,
+             "Failed to allocate IPI queues",
+             ERR_NO_MEMORY);
   for (i = 0; i < sNumberOfCPUs; ++i)
   {
-    spIPIRequestQueue[i] = KMalloc(sizeof(S_FastQueue*) * sNumberOfCPUs,
-                                   KMALLOC_NO_FREE_POOL);
+    spIPIRequestQueue[i] = KMallocNoFree(sizeof(S_FastQueue*) * sNumberOfCPUs);
+    CPU_ASSERT(spIPIRequestQueue[i] != NULL,
+               "Failed to allocate IPI queues",
+               ERR_NO_MEMORY);
     for (j = 0; j < sNumberOfCPUs; ++j)
     {
       spIPIRequestQueue[i][j] = FQueueCreate(IPI_QUEUE_SIZE,
                                              sizeof(S_IPIParameters));
+      CPU_ASSERT(spIPIRequestQueue[i][j] != NULL,
+                 "Failed to create IPI queue",
+                 ERR_NO_MEMORY);
     }
   }
 
@@ -1262,7 +1299,19 @@ void CPUInit(void)
   /* Setup the shared IDT */
   _SetupIDT();
 
-  spCPUConfiguration[0] = KMalloc(sizeof(S_CPUConfig), KMALLOC_NO_FREE_POOL);
+  /* Point GS.base at bootstrap local storage never faults before SchedulerInit() */
+  __asm__ __volatile__("wrmsr\n\t"
+                       :
+                       : "a"(((uintptr_t)&sBootCPULocalData) & 0xFFFFFFFFU),
+                         "d"((uintptr_t)&sBootCPULocalData >> 32),
+                         "c"(0xC0000101U)
+                       : "memory");
+
+  spCPUConfiguration[0] = KMallocNoFree(sizeof(S_CPUConfig));
+  CPU_ASSERT(spCPUConfiguration[0] != NULL,
+             "Failed to allocate CPU configuration",
+             ERR_NO_MEMORY);
+
   memset(spCPUConfiguration[0], 0, sizeof(S_CPUConfig));
   /* Set the main CPU kernel stack */
   spCPUConfiguration[0]->kernelStackEnd = ((uintptr_t)&_KERNEL_STACKS_BASE) +
@@ -1290,13 +1339,16 @@ void CPUSetupLAPICIds(void)
   const S_LAPICNode* kpLapicNode;
   uint32_t           i;
 
+  spCPUIds[0] = LAPICGetLAPICId();
+
   /* Check if we need to enable more CPUs */
   kpLapicNode = ACPIGetLAPICList();
-  i = 0;
+  i = 1;
   while (kpLapicNode != NULL && i < SOC_MAX_CPU_COUNT)
   {
     /* If not self */
-    if ((kpLapicNode->lapic.flags & 1) != 0)
+    if (spCPUIds[0] != kpLapicNode->lapic.lapicId &&
+        (kpLapicNode->lapic.flags & 0x3U) != 0)
     {
       spCPUIds[i] = kpLapicNode->lapic.lapicId;
       ++i;
@@ -1326,13 +1378,13 @@ void CPUStartSMP(void)
   spCPUIds[0] = LAPICGetLAPICId();
   kpLapicNode = ACPIGetLAPICList();
   nextCoreId = 1;
-  while (kpLapicNode != NULL && _bootedCPUCount < SOC_MAX_CPU_COUNT)
+  while (kpLapicNode != NULL && nextCoreId < SOC_MAX_CPU_COUNT)
   {
     /* If not self */
     if (spCPUIds[0] != kpLapicNode->lapic.lapicId)
     {
       /* Check if CPU can be started */
-      if ((kpLapicNode->lapic.flags & 1) != 0)
+      if ((kpLapicNode->lapic.flags & 0x3U) != 0)
       {
         spCPUIds[nextCoreId++] = kpLapicNode->lapic.lapicId;
         /* Start the CPU */
@@ -1347,6 +1399,7 @@ void CPUStartSMP(void)
   /* Wait for all CPU to have booted */
   while (_bootedCPUCount < sNumberOfCPUs)
   {
+    CPUPause();
   }
 
   sAllCPUBooted = true;
@@ -1363,9 +1416,15 @@ void CPUAPInit(const uint8_t kCPUId)
   CPUSetupLocalStorage(kCPUId);
   SchedulerAPInit(kCPUId);
 
+  /* Configure the memory management */
+  MemoryAPInit();
+
   /* Create the internal structure */
-  spCPUConfiguration[kCPUId] = KMalloc(sizeof(S_CPUConfig),
-                                       KMALLOC_NO_FREE_POOL);
+  spCPUConfiguration[kCPUId] = KMallocNoFree(sizeof(S_CPUConfig));
+  CPU_ASSERT(spCPUConfiguration[kCPUId] != NULL,
+             "Failed to allocate CPU configuration",
+             ERR_NO_MEMORY);
+
   memset(spCPUConfiguration[kCPUId], 0, sizeof(S_CPUConfig));
   /* Set the main CPU kernel stack */
   spCPUConfiguration[kCPUId]->kernelStackEnd =
@@ -1387,11 +1446,13 @@ void CPUAPInit(const uint8_t kCPUId)
   /* Initialize the system calls */
   CPUSystemCallInit((uintptr_t)&CPUSyscallHandler, USER_CS_64, KERNEL_CS_64);
 
-  KERNEL_INFO("CPU %d Started\n", _bootedCPUCount - 1);
+  KERNEL_INFO("CPU %d Started\n", kCPUId);
 
   /* Wait release and schedule */
   while (sAllCPUBooted != true)
-  {}
+  {
+    CPUPause();
+  }
   SchedulerSchedule();
 
   /* Once the scheduler is started, we should never come back here. */
@@ -1453,7 +1514,21 @@ void CPUSetPageDirectory(const uintptr_t kNewPgDir)
 
 void CPUInvalidateTLBEntry(const uintptr_t kVirtAddress)
 {
-  __asm__ __volatile__("invlpg (%0)": :"r"(kVirtAddress) : "memory");
+  if (kVirtAddress == 0)
+  {
+    __asm__ __volatile__("mov %%cr4, %%rax\n\t"
+                         "and $0xFFFFFFFFFFFFFF7FULL, %%rax\n\t"
+                         "mov %%rax, %%cr4\n\t"
+                         "or  $0x80, %%rax\n\t"
+                         "mov %%rax, %%cr4\n\t"
+                         :
+                         :
+                         : "rax", "memory");
+  }
+  else
+  {
+    __asm__ __volatile__("invlpg (%0)": :"r"(kVirtAddress) : "memory");
+  }
 }
 
 void* CPUCreateVirtualCPU(S_KernelThread* pThread)
@@ -1568,7 +1643,7 @@ void* CPUCreateVirtualCPU(S_KernelThread* pThread)
 
 void CPUDestroyVirtualCPU(S_KernelThread* pThread)
 {
-  S_VirtualCPU*       pVCpu;
+  S_VirtualCPU* pVCpu;
 
   pVCpu = pThread->pVCpu;
 
@@ -1588,7 +1663,7 @@ uint32_t CPUGetContextInterruptNumber(const S_KernelThread* kpThread)
 
   pIntContext = (S_InterruptContext*)(pVCpu->context + sizeof(S_CPUState));
 
-  return pIntContext->intId;
+  return (uint32_t)(pIntContext->intId & 0xFFULL);
 }
 
 uintptr_t CPUGetContextIP(const S_KernelThread* kpThread)
@@ -1634,16 +1709,16 @@ void CPUUpdateMemoryConfig(S_KernelThread* pThread)
   {
     /* Update the TSS */
     spCPUConfiguration[pLocalStorage->cpuId]->tss.rsp0 =
-      ALIGN_DOWN(pThread->kernelStackEnd - ALIGN_8_BYTES, ALIGN_8_BYTES);
+      ALIGN_DOWN(pThread->kernelStackEnd - ALIGN_16_BYTES, ALIGN_16_BYTES);
   }
 
   /* Update the thread local storage */
   __asm__ __volatile__("wrmsr\n\t"
                        :
-                       :"a"(pThread->pUserThreadData),
+                       :"a"((uintptr_t)pThread->pUserThreadData & 0xFFFFFFFFU),
                         "d"((uintptr_t)pThread->pUserThreadData >> 32),
-                        "c"(0xC0000100)
-                       :);
+                        "c"(0xC0000100U)
+                       : "memory");
 
   /* Update the CPU local storage */
   pLocalStorage->pCurrentThread  = pThread;
@@ -1762,7 +1837,7 @@ static void* _ProcFSOpen(void*       pDriverData,
 
   (void)pDriverData;
   (void)mode;
-  if (flags == O_RDONLY && *kpPath == 0)
+  if (flags == O_RDONLY && kpPath != NULL && *kpPath == 0)
   {
     pHandle = KMallocUser(sizeof(size_t), NULL);
     if (pHandle != NULL)
@@ -1771,12 +1846,12 @@ static void* _ProcFSOpen(void*       pDriverData,
     }
     else
     {
-      pHandle = (void*)-1;
+      pHandle = (void*)-ENOMEM;
     }
   }
   else
   {
-    pHandle = (void*)-1;
+    pHandle = (void*)-EINVAL;
   }
 
   return pHandle;
@@ -1788,14 +1863,14 @@ static int32_t _ProcFSClose(void* pDriverData, void* pFileHandle)
 
   (void)pDriverData;
 
-  if (pFileHandle != (void*)-1 && pFileHandle != NULL)
+  if ((uintptr_t)pFileHandle > 0 && (uintptr_t)pFileHandle < (uintptr_t)-4095)
   {
     KFreeUser(pFileHandle, NULL);
     retCode = 0;
   }
   else
   {
-    retCode = -1;
+    retCode = -EINVAL;
   }
 
   return retCode;
@@ -1821,7 +1896,17 @@ static ssize_t _ProcFSRead(void*  pDriverData,
 
   (void)pDriverData;
 
-  if (pFileHandle != (void*)-1 && pFileHandle != NULL)
+  if (pBuffer == NULL && count > 0U)
+  {
+    return -EINVAL;
+  }
+
+  if (count == 0U)
+  {
+    return 0;
+  }
+
+  if ((uintptr_t)pFileHandle > 0 && (uintptr_t)pFileHandle < (uintptr_t)-4095)
   {
     pInfoBuffer = KMallocUser(CPUINFO_BUFFER_SIZE, NULL);
     if (pInfoBuffer != NULL)
@@ -1833,14 +1918,14 @@ static ssize_t _ProcFSRead(void*  pDriverData,
       copied        = 0;
       retCode       = 0;
       startPos      = *pOffset;
-      for (i = 0; i < sNumberOfCPUs; ++i)
+      for (i = 0; i < sNumberOfCPUs && count > 0U; ++i)
       {
         kpInfo   = &spCPUConfiguration[i]->cpuInfo;
         infoSize = CPUINFO_BUFFER_SIZE;
         _GenerateCPUInfoString(kpInfo, pInfoBuffer, &infoSize);
 
         /* Skip if we already read that part */
-        if (*pOffset > currentOffset + infoSize)
+        if (startPos >= currentOffset + infoSize)
         {
           currentOffset += infoSize;
           continue;
@@ -1868,12 +1953,12 @@ static ssize_t _ProcFSRead(void*  pDriverData,
     }
     else
     {
-      retCode = -1;
+      retCode = -ENOMEM;
     }
   }
   else
   {
-    retCode = -1;
+    retCode = -EINVAL;
   }
 
   return retCode;
@@ -1885,7 +1970,7 @@ static E_Return _CreateProcFSEntry(void)
 
   /* Create the entry */
   retCode = ProcFSCreateEntry(CPUS_PROCFS_DIR_PATH,
-                              0,
+                              0444,
                               NULL,
                               &sProcFSOps,
                               NULL,
@@ -1901,88 +1986,20 @@ static void _GenerateCPUInfoString(const S_CPUInformation* kpInfo,
   size_t          offset;
   S_CPUCacheInfo* pCacheInfo;
   S_CPUTLBInfo*   pTlbInfo;
-  char*           cacheStr;
-  char*           tlbStr;
+  const char*     cacheStr;
+  const char*     tlbStr;
+  size_t          written;
 
   maxSize = *pInfoSize;
 
-  offset = snprintf(pInfoBuffer, maxSize, "processor: %d\n", kpInfo->id);
-  pInfoBuffer += offset;
-  maxSize -= offset;
-  if (maxSize == 0)
-  {
-    return;
-  }
-  offset = snprintf(pInfoBuffer,
-                    maxSize,
-                    "vendor_id: %s\n",
-                    kpInfo->pVendor);
-  pInfoBuffer += offset;
-  maxSize -= offset;
-  if (maxSize == 0)
-  {
-    return;
-  }
-  offset = snprintf(pInfoBuffer,
-                    maxSize,
-                    "cpu family: %d\n",
-                    kpInfo->family);
-  pInfoBuffer += offset;
-  maxSize -= offset;
-  if (maxSize == 0)
-  {
-    return;
-  }
-  offset = snprintf(pInfoBuffer,
-                    maxSize,
-                    "model: %d\n",
-                    kpInfo->model);
-  pInfoBuffer += offset;
-  maxSize -= offset;
-  if (maxSize == 0)
-  {
-    return;
-  }
-  offset = snprintf(pInfoBuffer,
-                    maxSize,
-                    "model name: %s\n",
-                    kpInfo->pName);
-  pInfoBuffer += offset;
-  maxSize -= offset;
-  if (maxSize == 0)
-  {
-    return;
-  }
-  offset = snprintf(pInfoBuffer,
-                    maxSize,
-                    "stepping: %d\n",
-                    kpInfo->stepping);
-  pInfoBuffer += offset;
-  maxSize -= offset;
-  if (maxSize == 0)
-  {
-    return;
-  }
-  offset = snprintf(pInfoBuffer,
-                    maxSize,
-                    "microcode: %d\n",
-                    kpInfo->microcode);
-  pInfoBuffer += offset;
-  maxSize -= offset;
-  if (maxSize == 0)
-  {
-    return;
-  }
-  offset = snprintf(pInfoBuffer,
-                    maxSize,
-                    "cpuHz: %d\n",
-                    kpInfo->frequencyHz);
-  pInfoBuffer += offset;
-  maxSize -= offset;
-  if (maxSize == 0)
-  {
-    return;
-  }
+  APPEND_INFO(written, pInfoBuffer, maxSize, pInfoSize, "processor: %u\n", kpInfo->id);
+  APPEND_INFO(written, pInfoBuffer, maxSize, pInfoSize, "vendor_id: %s\n", kpInfo->pVendor);
+  APPEND_INFO(written, pInfoBuffer, maxSize, pInfoSize, "cpu family: %d\n", kpInfo->family);
+  APPEND_INFO(written, pInfoBuffer, maxSize, pInfoSize, "model: %d\n", kpInfo->model);
+  APPEND_INFO(written, pInfoBuffer, maxSize, pInfoSize, "model name: %s\n", kpInfo->pName);
+  APPEND_INFO(written, pInfoBuffer, maxSize, pInfoSize, "stepping: %d\n", kpInfo->stepping);
+  APPEND_INFO(written, pInfoBuffer, maxSize, pInfoSize, "microcode: 0x%X\n", kpInfo->microcode);
+  APPEND_INFO(written, pInfoBuffer, maxSize, pInfoSize, "cpuHz: %llu\n", kpInfo->frequencyHz);
 
   pCacheInfo = kpInfo->pCaches;
   while (pCacheInfo != NULL)
@@ -2001,26 +2018,23 @@ static void _GenerateCPUInfoString(const S_CPUInformation* kpInfo,
       default:
         cacheStr = "Unknown";
     }
-    offset = snprintf(pInfoBuffer,
-                      maxSize,
-                      "L%d %s cache:\n"
-                      "\tSize: %dKB\n"
-                      "\tWays: %d\n"
-                      "\tSets: %d\n"
-                      "\tLine size: %dB\n",
-                      pCacheInfo->level + 1,
-                      cacheStr,
-                      pCacheInfo->size / 1024,
-                      pCacheInfo->ways,
-                      pCacheInfo->sets,
-                      pCacheInfo->lineSize
-                    );
-    pInfoBuffer += offset;
-    maxSize -= offset;
-    if (maxSize == 0)
-    {
-      return;
-    }
+    APPEND_INFO(written,
+                pInfoBuffer,
+                maxSize,
+                pInfoSize,
+                "L%u %s cache:\n"
+                "\tSize: %lluKB\n"
+                "\tWays: %u\n"
+                "\tPartitions: %u\n"
+                "\tSets: %u\n"
+                "\tLine size: %uB\n",
+                pCacheInfo->level + 1,
+                cacheStr,
+                (uint64_t)(pCacheInfo->size / 1024),
+                pCacheInfo->ways,
+                pCacheInfo->parts,
+                pCacheInfo->sets,
+                pCacheInfo->lineSize);
     pCacheInfo = pCacheInfo->pNext;
   }
 
@@ -2055,178 +2069,57 @@ static void _GenerateCPUInfoString(const S_CPUInformation* kpInfo,
       default:
         tlbStr = "Unknown";
     }
-    offset = snprintf(pInfoBuffer,
-                      maxSize,
-                      "TLB %d %s %s:\n"
-                      "\tWays: %d\n"
-                      "\tSets: %d\n"
-                      "\tEntries: %dB\n",
-                      pTlbInfo->level + 1,
-                      cacheStr,
-                      tlbStr,
-                      pTlbInfo->ways,
-                      pTlbInfo->sets,
-                      pTlbInfo->nbEntries
-                    );
-    pInfoBuffer += offset;
-    maxSize -= offset;
-    if (maxSize == 0)
-    {
-      return;
-    }
+    APPEND_INFO(written,
+                pInfoBuffer,
+                maxSize,
+                pInfoSize,
+                "TLB %d %s %s:\n"
+                "\tWays: %d\n"
+                "\tSets: %d\n"
+                "\tEntries: %dB\n",
+                pTlbInfo->level + 1,
+                cacheStr,
+                tlbStr,
+                pTlbInfo->ways,
+                pTlbInfo->sets,
+                pTlbInfo->nbEntries);
     pTlbInfo = pTlbInfo->pNext;
   }
 
-  offset = snprintf(pInfoBuffer,
-                    maxSize,
-                    "physical id: %d\n",
-                    kpInfo->physicalId);
-  pInfoBuffer += offset;
-  maxSize -= offset;
-  if (maxSize == 0)
-  {
-    return;
-  }
-  offset = snprintf(pInfoBuffer,
-                    maxSize,
-                    "siblings: %d\n",
-                    kpInfo->siblings);
-  pInfoBuffer += offset;
-  maxSize -= offset;
-  if (maxSize == 0)
-  {
-    return;
-  }
-  offset = snprintf(pInfoBuffer,
-                    maxSize,
-                    "core id: %d\n",
-                    kpInfo->coreId);
-  pInfoBuffer += offset;
-  maxSize -= offset;
-  if (maxSize == 0)
-  {
-    return;
-  }
-  offset = snprintf(pInfoBuffer,
-                    maxSize,
-                    "cpu cores: %d\n",
-                    kpInfo->cpuCores);
-  pInfoBuffer += offset;
-  maxSize -= offset;
-  if (maxSize == 0)
-  {
-    return;
-  }
-  offset = snprintf(pInfoBuffer,
-                    maxSize,
-                    "apicid: %d\n",
-                    kpInfo->apicId);
-  pInfoBuffer += offset;
-  maxSize -= offset;
-  if (maxSize == 0)
-  {
-    return;
-  }
-  offset = snprintf(pInfoBuffer,
-                    maxSize,
-                    "initial apicid: %d\n",
-                    kpInfo->initialApicId);
-  pInfoBuffer += offset;
-  maxSize -= offset;
-  if (maxSize == 0)
-  {
-    return;
-  }
-  offset = snprintf(pInfoBuffer,
-                    maxSize,
-                    "fpu: %s\n",
-                    kpInfo->fpu ? "yes": "no");
-  pInfoBuffer += offset;
-  maxSize -= offset;
-  if (maxSize == 0)
-  {
-    return;
-  }
-  offset = snprintf(pInfoBuffer,
-                    maxSize,
-                    "cpuid level: 0x%X\n",
-                    kpInfo->cpuIdLevel);
-  pInfoBuffer += offset;
-  maxSize -= offset;
-  if (maxSize == 0)
-  {
-    return;
-  }
-  offset = snprintf(pInfoBuffer,
-                    maxSize,
-                    "wp: %s\n",
-                    kpInfo->wp ? "yes": "no");
-  pInfoBuffer += offset;
-  maxSize -= offset;
-  if (maxSize == 0)
-  {
-    return;
-  }
-  offset = snprintf(pInfoBuffer,
-                    maxSize,
-                    "flags: ");
-  pInfoBuffer += offset;
-  maxSize -= offset;
-  if (maxSize == 0)
-  {
-    return;
-  }
+  APPEND_INFO(written, pInfoBuffer, maxSize, pInfoSize, "physical id: %u\n", kpInfo->physicalId);
+  APPEND_INFO(written, pInfoBuffer, maxSize, pInfoSize, "siblings: %u\n", kpInfo->siblings);
+  APPEND_INFO(written, pInfoBuffer, maxSize, pInfoSize, "core id: %u\n", kpInfo->coreId);
+  APPEND_INFO(written, pInfoBuffer, maxSize, pInfoSize, "cpu cores: %u\n", kpInfo->cpuCores);
+  APPEND_INFO(written, pInfoBuffer, maxSize, pInfoSize, "apicid: %u\n", kpInfo->apicId);
+  APPEND_INFO(written, pInfoBuffer, maxSize, pInfoSize, "initial apicid: %u\n", kpInfo->initialApicId);
+  APPEND_INFO(written, pInfoBuffer, maxSize, pInfoSize, "fpu: %s\n", kpInfo->fpu ? "yes" : "no");
+  APPEND_INFO(written, pInfoBuffer, maxSize, pInfoSize, "cpuid level: 0x%X\n", kpInfo->cpuIdLevel);
+  APPEND_INFO(written, pInfoBuffer, maxSize, pInfoSize, "wp: %s\n", kpInfo->wp ? "yes" : "no");
+  APPEND_INFO(written, pInfoBuffer, maxSize, pInfoSize, "fx save size: %uB\n", kpInfo->fxStateSize);
+  APPEND_INFO(written, pInfoBuffer, maxSize, pInfoSize, "page sizes: 4KB, 2MB%s\n", kpInfo->flags.page1gb ? ", 1GB" : "");
+  APPEND_INFO(written, pInfoBuffer, maxSize, pInfoSize, "flags: ");
+
   offset = CPUIDGetFlagsString(pInfoBuffer, maxSize, &kpInfo->flags);
-  pInfoBuffer += offset;
-  maxSize -= offset;
-  if (maxSize == 0)
+  if (offset >= maxSize)
   {
+    *pInfoSize = *pInfoSize - (maxSize > 0U ? 1U : 0U);
     return;
   }
-  offset = snprintf(pInfoBuffer,
-                    maxSize,
-                    "\n");
+
   pInfoBuffer += offset;
   maxSize -= offset;
-  if (maxSize == 0)
-  {
-    return;
-  }
-  offset = snprintf(pInfoBuffer,
-                    maxSize,
-                    "bogomips: %d\n",
-                    kpInfo->bogoMips);
-  pInfoBuffer += offset;
-  maxSize -= offset;
-  if (maxSize == 0)
-  {
-    return;
-  }
-  offset = snprintf(pInfoBuffer,
-                    maxSize,
-                    "clflush size: %d\n",
-                    kpInfo->clFlushSize);
-  pInfoBuffer += offset;
-  maxSize -= offset;
-  if (maxSize == 0)
-  {
-    return;
-  }
-  offset = snprintf(pInfoBuffer,
-                    maxSize,
-                    "address sizes: %d bits physical, %d bits virtual\n",
-                    kpInfo->physAddressWidth, kpInfo->virtAddressWidth);
-  pInfoBuffer += offset;
-  maxSize -= offset;
-  if (maxSize == 0)
-  {
-      return;
-}
-  offset = snprintf(pInfoBuffer,
-                    maxSize,
-                    "\n");
-  pInfoBuffer += offset;
-  maxSize -= offset;
+
+  APPEND_INFO(written, pInfoBuffer, maxSize, pInfoSize, "\n");
+  APPEND_INFO(written, pInfoBuffer, maxSize, pInfoSize, "bogomips: %u\n", kpInfo->bogoMips);
+  APPEND_INFO(written, pInfoBuffer, maxSize, pInfoSize, "clflush size: %d\n", kpInfo->clFlushSize);
+  APPEND_INFO(written,
+              pInfoBuffer,
+              maxSize,
+              pInfoSize,
+              "address sizes: %u bits physical, %u bits virtual\n\n",
+              kpInfo->physAddressWidth,
+              kpInfo->virtAddressWidth);
+
   /* Update size */
   *pInfoSize = *pInfoSize - maxSize;
 }
@@ -2254,91 +2147,113 @@ E_Return CPUCreateTLS(S_KernelThread* pThread)
 {
   size_t        align;
   size_t        size;
+  size_t        offset;
+  size_t        tlsOffset;
+  size_t        initSize;
+  size_t        totalTlsSize;
   E_Return      error;
   E_Return      intError;
   uintptr_t     tlsPhys;
+  uintptr_t     userBase;
   size_t        userDataAlign;
+  uint32_t      tlsFlags;
   void*         pTmpData;
   S_UserThread* pUserThread;
+  size_t        copyStart;
+  size_t        copyEnd;
 
   if (pThread->type != THREAD_TYPE_KERNEL)
   {
     /* Compute the memory size with alignement */
     align = MAX(pThread->pProcess->mainTlsAlign, __alignof__(S_UserThread));
-    /* We do not support more than a page alignement */
-    if (align <= KERNEL_PAGE_SIZE)
+    /* We do not support more than a page alignement and require power of 2 */
+    if (align <= KERNEL_PAGE_SIZE && (align & (align - 1U)) == 0U)
     {
       userDataAlign = ALIGN_UP(pThread->pProcess->mainTlsSize, align);
 
       size = ALIGN_UP(userDataAlign + sizeof(S_UserThread), KERNEL_PAGE_SIZE);
 
+      /* Runtime thread TLS data and S_UserThread must be writable */
+      tlsFlags = (uint32_t)(pThread->pProcess->mainTlsMappingFlags |
+                            MEMMGR_MAP_USER |
+                            MEMMGR_MAP_RW) & ~MEMMGR_MAP_RO;
+
       pThread->pUserThreadData = MemoryUserAllocate(size,
-                                         pThread->pProcess->mainTlsMappingFlags,
-                                         pThread->pProcess,
-                                         &error);
+                                                    tlsFlags,
+                                                    pThread->pProcess,
+                                                    &error);
       if (error == NO_ERROR)
       {
-        tlsPhys = MemoryMgrGetPhysAddr((uintptr_t)pThread->pUserThreadData,
-                                       pThread->pProcess,
-                                       NULL);
-        CPU_ASSERT(tlsPhys != MEMMGR_PHYS_ADDR_ERROR,
-                   "Failed to get mapped physical address",
-                   ERR_INVALID_VALUE);
+        userBase     = (uintptr_t)pThread->pUserThreadData;
+        totalTlsSize = pThread->pProcess->mainTlsSize;
+        initSize     = pThread->pProcess->mainTlsInitDataSize;
+        tlsOffset    = userDataAlign - totalTlsSize;
 
-        pTmpData = MemoryKernelMap((void*)tlsPhys,
-                                   size,
-                                   MEMMGR_MAP_KERNEL | MEMMGR_MAP_RW,
-                                   &error);
-        if (error == NO_ERROR)
+        /* Initialize page by page (user pages are not guaranteed contiguous) */
+        for (offset = 0; offset < size; offset += KERNEL_PAGE_SIZE)
         {
-          /*
-           * Copy the main TLS, the User linker defines that the data for the TLS
-           * comes before the bss for the TLS.
-           */
-          if (pThread->pProcess->mainTlsInitDataSize > 0)
+          tlsPhys = MemoryMgrGetPhysAddr(userBase + offset,
+                                         pThread->pProcess,
+                                         NULL);
+          CPU_ASSERT(tlsPhys != MEMMGR_PHYS_ADDR_ERROR,
+                     "Failed to get mapped physical address",
+                     ERR_INVALID_VALUE);
+
+          pTmpData = MemoryKernelMap((void*)tlsPhys,
+                                     KERNEL_PAGE_SIZE,
+                                     MEMMGR_MAP_KERNEL | MEMMGR_MAP_RW,
+                                     &error);
+          if (error != NO_ERROR)
           {
-            memcpy((uint8_t*)pTmpData + userDataAlign -
-                            pThread->pProcess->mainTlsSize,
-                  pThread->pProcess->pMainTlsData,
-                  pThread->pProcess->mainTlsInitDataSize);
+            break;
           }
-          /* Zeroize the TLS BSS */
-          memset((uint8_t*)pTmpData +
-                userDataAlign -
-                pThread->pProcess->mainTlsSize +
-                pThread->pProcess->mainTlsInitDataSize,
-                0,
-                pThread->pProcess->mainTlsSize -
-                pThread->pProcess->mainTlsInitDataSize);
+          memset(pTmpData, 0, KERNEL_PAGE_SIZE);
 
-          /* Setup the user thread data */
-          pUserThread = (S_UserThread*)((uintptr_t)pTmpData + userDataAlign);
+          /* Copy any .tdata bytes that fall into this page */
+          if (initSize > 0 &&
+              offset < tlsOffset + initSize &&
+              offset + KERNEL_PAGE_SIZE > tlsOffset)
+          {
+            copyStart = MAX(offset, tlsOffset);
+            copyEnd   = MIN(offset + KERNEL_PAGE_SIZE, tlsOffset + initSize);
+            memcpy((uint8_t*)pTmpData + (copyStart - offset),
+                   (const uint8_t*)pThread->pProcess->pMainTlsData +
+                       (copyStart - tlsOffset),
+                   copyEnd - copyStart);
+          }
 
-          pUserThread->pSelfPointer = (void*)((uintptr_t)
-                                       pThread->pUserThreadData +
-                                       userDataAlign);
-          pUserThread->pid      = pThread->pProcess->pid;
-          pUserThread->tid      = pThread->tid;
-          pUserThread->priority = pThread->priority;
+          /* Populate S_UserThread when reaching its page (sizeof <= page) */
+          if (userDataAlign >= offset &&
+              userDataAlign + sizeof(S_UserThread) <= offset + KERNEL_PAGE_SIZE)
+          {
+            pUserThread = (S_UserThread*)((uintptr_t)pTmpData +
+                                          (userDataAlign - offset));
+            pUserThread->pSelfPointer = (void*)(userBase + userDataAlign);
+            pUserThread->pid          = pThread->pProcess->pid;
+            pUserThread->tid          = pThread->tid;
+            pUserThread->priority     = pThread->priority;
+          }
 
-
-          intError = MemoryKernelUnmap(pTmpData, size);
+          intError = MemoryKernelUnmap(pTmpData, KERNEL_PAGE_SIZE);
           CPU_ASSERT(intError == NO_ERROR,
                      "Failed to unmap mapped memory",
                      intError);
+        }
 
+        if (error == NO_ERROR)
+        {
           /* Setup the user data pointer */
-          pThread->pUserThreadData = (void*)((uintptr_t)pThread->pUserThreadData +
-                                     userDataAlign);
+          pThread->pUserThreadData = (void*)(userBase + userDataAlign);
         }
         else
         {
-          intError = MemoryUserFree(pThread->pUserThreadData,
+          intError = MemoryUserFree((void*)userBase,
                                     size,
                                     pThread->pProcess);
           CPU_ASSERT(intError == NO_ERROR,
-                      "Failed to free allocated memory",
-                      intError);
+                     "Failed to free allocated memory",
+                     intError);
+          pThread->pUserThreadData = NULL;
         }
       }
     }
@@ -2406,10 +2321,18 @@ void CPUThreadSignalFromInt(S_KernelThread* pThread,
 
   /* Create the signal user context on the user stack */
   signalContextSize = sizeof(S_SignalInterruptContext);
-  pSignalContext = (S_SignalInterruptContext*)(pIntContext->rsp -
-                                               signalContextSize -
-                                               8);
-  if (pThread->stackEnd - pThread->stackSize < (uintptr_t)pSignalContext)
+  if (pIntContext->rsp <= signalContextSize + 24U)
+  {
+    KillCurrentThread();
+    return;
+  }
+
+  pSignalContext = (S_SignalInterruptContext*)ALIGN_DOWN(
+                     pIntContext->rsp - signalContextSize,
+                     ALIGN_16_BYTES);
+  if (MemoryIsMappedWithFlags((void*)((uintptr_t)pSignalContext - 8U),
+                              signalContextSize + 8U,
+                              MEMMGR_MAP_USER | MEMMGR_MAP_RW) == true)
   {
     pSignalContext->isFromSyscall = SIGNAL_FROM_INTERRUPT_MAGIC;
 
@@ -2436,7 +2359,7 @@ void CPUThreadSignalFromInt(S_KernelThread* pThread,
 
     /* Update the interrupt context to execute the signal handler */
     pIntContext->rip = handler;
-    pIntContext->rsp = (uintptr_t)pSignalContext;
+    pIntContext->rsp = (uintptr_t)pSignalContext - 8U;
     pCPUState->rdi   = kSignal;
     pCPUState->rsi   = (uintptr_t)pSignalContext;
   }
@@ -2461,10 +2384,18 @@ void CPUThreadSignalFromSyscall(S_KernelThread* pThread,
 
   /* Create the signal user context on the user stack */
   signalContextSize = sizeof(S_SignalSyscallContext);
-  pSignalContext = (S_SignalSyscallContext*)(pVCpu->userStack -
-                                             signalContextSize -
-                                             8);
-  if (pThread->stackEnd - pThread->stackSize < (uintptr_t)pSignalContext)
+  if (pVCpu->userStack <= signalContextSize + 24U)
+  {
+    KillCurrentThread();
+    return;
+  }
+
+  pSignalContext = (S_SignalSyscallContext*)ALIGN_DOWN(
+                     pVCpu->userStack - signalContextSize,
+                     ALIGN_16_BYTES);
+  if (MemoryIsMappedWithFlags((void*)((uintptr_t)pSignalContext - 8U),
+                              signalContextSize + 8U,
+                              MEMMGR_MAP_USER | MEMMGR_MAP_RW) == true)
   {
     pSyscallContext = (S_SyscallContext*)(pVCpu->kernelStack -
                                           sizeof(S_SyscallContext));
@@ -2477,6 +2408,7 @@ void CPUThreadSignalFromSyscall(S_KernelThread* pThread,
     pSignalContext->r11 = pSyscallContext->r11;
     pSignalContext->rdi = pSyscallContext->rdi;
     pSignalContext->rsi = pSyscallContext->rsi;
+    pSignalContext->rdx = pSyscallContext->rdx;
     pSignalContext->rcx = pSyscallContext->rcx;
     pSignalContext->rax = pSyscallContext->rax;
     pSignalContext->r15 = pSyscallContext->r15;
@@ -2491,7 +2423,7 @@ void CPUThreadSignalFromSyscall(S_KernelThread* pThread,
     pSyscallContext->rsi = (uintptr_t)pSignalContext;
 
     /* Update user stack */
-    pVCpu->userStack = (uintptr_t)pSignalContext;
+    pVCpu->userStack = (uintptr_t)pSignalContext - 8U;
   }
   else
   {
@@ -2505,16 +2437,43 @@ void CPUThreadSignalReturn(void* pUserContext)
   uint64_t* isFromSyscall;
   uintptr_t userContext;
 
+  if (pUserContext == NULL ||
+      MemoryIsMappedWithFlags(pUserContext,
+                              sizeof(uint64_t),
+                              MEMMGR_MAP_USER) == false)
+  {
+    KillCurrentThread();
+    return;
+  }
+
   /* Skip the origin flag */
   userContext   = (uintptr_t)pUserContext + 8;
   isFromSyscall = (uint64_t*)pUserContext;
   if (*isFromSyscall == SIGNAL_FROM_INTERRUPT_MAGIC)
   {
+    if (MemoryIsMappedWithFlags((void*)userContext,
+                                sizeof(S_SignalInterruptContext) - sizeof(uint64_t),
+                                MEMMGR_MAP_USER) == false)
+    {
+      KillCurrentThread();
+      return;
+    }
     CPURestoreContextFromInterruptSignal(userContext);
   }
   else if (*isFromSyscall == SIGNAL_FROM_SYSCALL_MAGIC)
   {
+    if (MemoryIsMappedWithFlags((void*)userContext,
+                                sizeof(S_SignalSyscallContext) - sizeof(uint64_t),
+                                MEMMGR_MAP_USER) == false)
+    {
+      KillCurrentThread();
+      return;
+    }
     CPURestoreContextFromSyscallSignal(userContext);
+  }
+  else
+  {
+    KillCurrentThread();
   }
 }
 
@@ -2539,8 +2498,11 @@ void CPUSetupLocalStorage(const uint32_t kCPUId)
 
   if (kCPUId == 0)
   {
-    pLocalStorage = KMalloc(sizeof(S_CPULocalData) * (sNumberOfCPUs + 1),
-                            KMALLOC_NO_FREE_POOL);
+    pLocalStorage = KMallocNoFree(sizeof(S_CPULocalData) * (sNumberOfCPUs + 1));
+    CPU_ASSERT(pLocalStorage != NULL,
+               "Failed to allocate CPU local storage",
+               ERR_NO_MEMORY);
+
     pLocalStorage = (S_CPULocalData*)ALIGN_UP((uintptr_t)pLocalStorage,
                                                sizeof(S_CPULocalData));
     spCPULocalData = pLocalStorage;
@@ -2560,10 +2522,10 @@ void CPUSetupLocalStorage(const uint32_t kCPUId)
   /* Updates the kernel GS base in user for kernel (since we have swapgs) */
   __asm__ __volatile__("wrmsr\n\t"
                        :
-                       :"a"(pLocalStorage),
+                       :"a"((uintptr_t)pLocalStorage & 0xFFFFFFFFU),
                         "d"((uintptr_t)pLocalStorage >> 32),
-                        "c"(0xC0000101)
-                       :);
+                        "c"(0xC0000101U)
+                       :"memory");
 }
 
 uint32_t CPUGetId(void)
@@ -2586,11 +2548,11 @@ void SpinlockAcquire(T_Spinlock* pSpinlock)
     pThread = GetCurrentThread();
     ++pThread->preemptionCount;
     CPUMemoryFenceAcquire();
-    SpinLock(pSpinlock);
+    SpinlockAcquireISR(pSpinlock);
   }
   else
   {
-    SpinLock(pSpinlock);
+    SpinlockAcquireISR(pSpinlock);
   }
 }
 
@@ -2605,8 +2567,8 @@ void SpinlockRelease(T_Spinlock* pSpinlock)
     CPU_ASSERT(pThread->preemptionCount > 0,
                 "Preemption count is already zero",
                 ERR_INVALID_VALUE);
-
-    SpinUnlock(pSpinlock);
+    CPUMemoryFenceRelease();
+    SpinlockReleaseISR(pSpinlock);
     --pThread->preemptionCount;
     if (pThread->preemptionCount == 0 && pThread->needReschedule == true)
     {
@@ -2615,20 +2577,10 @@ void SpinlockRelease(T_Spinlock* pSpinlock)
   }
   else
   {
-    SpinUnlock(pSpinlock);
+    CPUMemoryFenceRelease();
+    SpinlockReleaseISR(pSpinlock);
   }
 }
-
-void SpinlockAcquireISR(T_Spinlock* pSpinlock)
-{
-  SpinLock(pSpinlock);
-}
-
-void SpinlockReleaseISR(T_Spinlock* pSpinlock)
-{
-  SpinUnlock(pSpinlock);
-}
-
 
 /* Stack protection support */
 #ifdef _STACK_PROT

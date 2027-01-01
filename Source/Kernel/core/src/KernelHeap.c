@@ -7,7 +7,7 @@
  *
  * @date 28/06/2026
  *
- * @version 1.0
+ * @version 2.0
  *
  * @brief Kernel's heap allocator.
  *
@@ -24,9 +24,11 @@
  * INCLUDES
  ******************************************************************************/
 /* Included headers */
+#include <CPU.h>
 #include <Panic.h>
 #include <stdint.h>
 #include <string.h>
+#include <stddef.h>
 #include <Memory.h>
 #include <stdbool.h>
 #include <Critical.h>
@@ -46,102 +48,64 @@
 /*******************************************************************************
  * CONSTANTS
  ******************************************************************************/
-
 /** @brief Module name */
 #define MODULE_NAME "KHEAP"
 
 /** @brief Memory chunk alignement. */
-#define ALIGN 8
+#define KHEAP_ALIGN 16ULL
+/** @brief Minimum block size. */
+#define KHEAP_MIN_BLOCK_SIZE 32ULL
 
-/** @brief S_Chunk minimal size. */
-#define MIN_SIZE sizeof(S_List)
+/** @brief Default size for dynamically mapped arenas (256 KB). */
+#define KHEAP_ARENA_GROW_SIZE 0x40000ULL
 
-/** @brief Header size. */
-#define HEADER_SIZE __builtin_offsetof(S_Chunk, pData)
+/** @brief Magic numbers for the heap block: used */
+#define KHEAP_MAGIC_USED 0x5553U
+/** @brief Magic numbers for the heap block: free */
+#define KHEAP_MAGIC_FREE 0x4652U
+
+/** @brief Flags for the heap block: None */
+#define KHEAP_FLAG_NONE 0x00U
+/** @brief Flags for the heap block: Used */
+#define KHEAP_FLAG_USED 0x01U
+/** @brief Flags for the heap block: Previous block used */
+#define KHEAP_FLAG_PREV_USED 0x02U
+
 
 /*******************************************************************************
  * STRUCTURES AND TYPES
  ******************************************************************************/
-/* None */
+/** @brief Defines the information for a kernel heap. */
+typedef struct
+{
+  /** @brief Magic number for the heap block. */
+  uint16_t magic;
+  /** @brief Flags for the heap block. */
+  uint16_t flags;
+  /** @brief Size of the heap block. */
+  uint32_t size;
+} S_HeapBlock;
+
+/** @brief Defines the information for a free heap block. */
+typedef struct S_HeapFreeBlock
+{
+  /** @brief Pointer to the next free block in the free list. */
+  struct S_HeapFreeBlock* pNext;
+  /** @brief Pointer to the previous free block in the free list. */
+  struct S_HeapFreeBlock* pPrev;
+} S_HeapFreeBlock;
+
+typedef struct S_HeapArena
+{
+  /** @brief Pointer to the next arena in the list. */
+  struct S_HeapArena* pNext;
+  /** @brief Size of the arena. */
+  size_t size;
+} S_HeapArena;
 
 /*******************************************************************************
  * MACROS
  ******************************************************************************/
-/** @brief Get the container */
-#define CONTAINER(C, l, v) ((C*)(((char*)v) - (uintptr_t)&(((C*)0)->l)))
-
-/** @brief Initializes the list */
-#define LIST_INIT(v, l) _ListInit(&v->l)
-
-/** @brief Remove element from the list */
-#define LIST_REMOVE_FROM(h, d, l)               \
-{                                               \
-  __typeof__(**h) **h_ = h, *d_ = d;            \
-  S_List* head = &(*h_)->l;                     \
-  _RemoveFrom(&head, &d_->l);                   \
-  if (head == NULL)                             \
-  {                                             \
-    *h_ = NULL;                                 \
-  }                                             \
-  else                                          \
-  {                                             \
-    *h_ = CONTAINER(__typeof__(**h), l, head);  \
-  }                                             \
-}
-
-/** @brief Remove element to the list */
-#define LIST_PUSH(h, v, l)                  \
-{                                           \
-  __typeof__(*v) **h_ = h, *v_ = v;         \
-  S_List* head = &(*h_)->l;                 \
-  if (*h_ == NULL)                          \
-  {                                         \
-    head = NULL;                            \
-  }                                         \
-  _Push(&head, &v_->l);                     \
-  *h_ = CONTAINER(__typeof__(*v), l, head); \
-}
-
-/** @brief Pop element from the list */
-#define LIST_POP(h, l)                             \
-__extension__                                      \
-({                                                 \
-  __typeof__(**h) **h_ = h;                        \
-  S_List* head = &(*h_)->l;                        \
-  S_List* res = _Pop(&head);                       \
-  if (head == NULL)                                \
-  {                                                \
-    *h_ = NULL;                                    \
-  }                                                \
-  else                                             \
-  {                                                \
-    *h_ = CONTAINER(__typeof__(**h), l, head);     \
-  }                                                \
-  CONTAINER(__typeof__(**h), l, res);              \
-})
-
-/** @brief Get spFirstChunk iterator of a list */
-#define LIST_ITERATOR_BEGIN(h, l, it)                               \
-{                                                                   \
-  __typeof__(*h) *h_ = h;                                           \
-  S_List* last_##it = h_->l.prev, *iter_##it = &h_->l, *next_##it;  \
-  do                                                                \
-  {                                                                 \
-    if (iter_##it == last_##it)                                     \
-    {                                                               \
-      next_##it = NULL;                                             \
-    }                                                               \
-    else                                                            \
-    {                                                               \
-      next_##it = iter_##it->pNext;                                 \
-    }                                                               \
-    __typeof__(*h)* it = CONTAINER(__typeof__(*h), l, iter_##it);
-
-/** @brief Get end iterator of a list */
-#define LIST_ITERATOR_END(it)       \
-  }while ((iter_##it = next_##it));  \
-}
-
 /**
  * @brief Assert macro used by the driver manager to ensure correctness of
  * execution.
@@ -164,158 +128,100 @@ __extension__                                      \
 /*******************************************************************************
  * STATIC FUNCTIONS DECLARATIONS
  ******************************************************************************/
-
 /**
- * @brief Initializes the memory list.
+ * @brief Get the bin index for inserting a free block of the given size.
  *
- * @details Initializes the memory list with the basic node value.
+ * @details Get the bin index for inserting a free block of the given size.
+ * The bin index is used to determine which free list to insert the block into.
  *
- * @param[out] pNode The list's node to initialize.
+ * @param[in] kSize The size of the free block.
+ *
+ * @return The bin index for inserting the free block.
  */
-static inline void _ListInit(S_List* pNode);
+static inline uint32_t _GetInsertBin(const size_t kSize);
 
 /**
- * @brief Inserts a node before the current node in the list.
+ * @brief Get the bin index for searching a free block of the given size.
  *
- * @details Inserts a node before the current node in the list.
+ * @details Get the bin index for searching a free block of the given size.
+ * The bin index is used to determine which free list to search for a suitable
+ * block.
  *
- * @param[in,out] pCurrent The current node.
- * @param[in,out] pNew The new node to insert before the current node.
+ * @param[in] kReqSize The requested size of the free block.
+ *
+ * @return The bin index for searching the free block.
  */
-static inline void _InsertBefore(S_List* pCurrent, S_List* pNew);
+static inline uint32_t _GetSearchBin(const size_t kReqSize);
 
 /**
- * @brief Inserts a node after the current node in the list.
+ * @brief Write the footer for a free block.
  *
- * @param[in,out] pCurrent The current node.
- * @param[in,out] pNew The new node to insert after the current node.
+ * @details Write the footer for a free block. The footer is used to store the
+ * size of the block and is located at the end of the block.
+ *
+ * @param[in] pBlock Pointer to the free block.
  */
-static inline void _InsertAfter(S_List* pCurrent, S_List* pNew);
+static inline void _WriteFreeFooter(S_HeapBlock* pBlock);
 
 /**
- * @brief Removes a node from the list.
+ * @brief Insert a free block into the appropriate free list.
  *
- * @details Removes a node from the list.
+ * @details Insert a free block into the appropriate free list based on its size.
+ * The block is inserted at the head of the list for its size class.
  *
- * @param[out] pNode The node to remove from the list.
+ * @param[in] pBlock Pointer to the free block to insert.
+ * @param[in] pHeap Pointer to the kernel heap.
  */
-static inline void _Remove(S_List* pNode);
+static void _InsertFreeBlock(S_HeapBlock* pBlock, S_KernelHeap* pHeap);
 
 /**
- * @brief Pushes a node at the end of the list.
+ * @brief Remove a free block from the appropriate free list.
  *
- * @details Pushes a node at the end of the list.
+ * @details Remove a free block from the appropriate free list based on its size.
+ * The block is removed from the list and its pointers are updated accordingly.
  *
- * @param[out] ppList The list to be pushed.
- * @param[in] pNode The node to push to the list.
+ * @param[in] pBlock Pointer to the free block to remove.
+ * @param[in] pHeap Pointer to the kernel heap.
  */
-static inline void _Push(S_List** ppList, S_List* pNode);
+static void _RemoveFreeBlock(S_HeapBlock* pBlock, S_KernelHeap* pHeap);
 
 /**
- * @brief Pops a node from the list.
+ * @brief Add a new arena to the kernel heap.
  *
- * @details Pops a node from the list and returns it.
+ * @details Add a new arena to the kernel heap. The arena is added to the list
+ * of arenas and its size is updated in the heap structure.
  *
- * @param[out] ppList The list to be poped from.
- *
- * @return The node poped from the list is returned.
+ * @param[in] kArenaStart The start address of the new arena.
+ * @param[in] kArenaSize The size of the new arena.
+ * @param[in] pHeap Pointer to the kernel heap.
  */
-static inline S_List* _Pop(S_List** ppList);
+static void _AddArena(const uintptr_t kArenaStart,
+                      const size_t    kArenaSize,
+                      S_KernelHeap*   pHeap);
 
 /**
- * @brief Removes a node from the list.
+ * @brief Allocate memory from the kernel heap.
  *
- * @details Removes a node from the list.
+ * @details Allocate a chunk of memory from the kernel heap and return the
+ * start address of the chunk. The allocated memory can be freed later.
  *
- * @param[out] ppList The list to remove the node from.
- * @param[out] pNode The node to remove from the list.
- */
-static inline void _RemoveFrom(S_List** ppList, S_List* pNode);
-
-/**
- * @brief Initializes a memory chunk structure.
- *
- * @details Initializes a memory chunk structure.
- *
- * @param[out] pChunk The chunk structure to initialize.
- */
-static inline void _MemoryChunkInit(S_Chunk* pChunk);
-
-/**
- * @brief Returns the size of a memory chunk.
- *
- * @param pChunk The chunk to get the size of.
- *
- * @return The size of the memory chunk is returned.
- */
-static inline uint32_t _MemoryChunkSize(const S_Chunk* pChunk);
-
-/**
- * @brief Returns the slot of a memory chunk for the desired size.
- *
- * @details Returns the slot of a memory chunk for the desired size.
- *
- * @param[in] size The size of the chunk to get the slot of.
- *
- * @return The slot of a memory chunk for the desired size.
- */
-static inline int32_t _MemoryChunkSlot(uint32_t size);
-
-/**
- * @brief Removes a memory chunk in the free memory chunks list.
- *
- * @details Removes a memory chunk in the free memory chunks list.
- *
- * @param[in, out] pChunk The chunk to be removed from the list.
- * @param[in, out] pHeap The process heap containing the free chunk list.
- */
-static inline void _RemoveFree(S_Chunk* pChunk, S_ProcessHeap* pHeap);
-
-/**
- * @brief Pushes a memory chunk in the free memory chunks list.
- *
- * @details Pushes a memory chunk in the free memory chunks list.
- *
- * @param[in, out] pChunk The chunk to be placed in the list.
- * @param[in, out] pHeap The process heap containing the free chunk list.
- */
-static inline void _PushFree(S_Chunk* pChunk, S_ProcessHeap* pHeap);
-
-/**
- * @brief Allocate memory from the kernel heap with ability to free later.
- *
- * @details Allocate a chunk of memory form the kernel heap and returns the
- * start address of the chunk.
- *
- * @param[in] kSize The number of byte to allocate.
- * @param[in] pHeap The process heap to allocate from.
+ * @param[in] kSize The number of bytes to allocate.
+ * @param[in] pHeap Pointer to the kernel heap.
  *
  * @return A pointer to the start address of the allocated memory is returned.
- * If the memory cannot be allocated, a kernel panic is raised.
  */
-static void* _KMalloc(const size_t kSize, S_ProcessHeap* pHeap);
+static void* _HeapAlloc(const size_t kSize, S_KernelHeap* pHeap);
 
-                         /**
- * @brief Allocate memory from the kernel heap without ability to free later.
+/**
+ * @brief Free allocated memory from the kernel heap.
  *
- * @details Allocate a chunk of memory form the kernel heap and returns the
- * start address of the chunk.
+ * @details Release allocated memory. If the pointer is NULL or has not been
+ * allocated previously from the heap, nothing is done.
  *
- * @param[in] kSize The number of byte to allocate.
- *
- * @return A pointer to the start address of the allocated memory is returned.
- * If the memory cannot be allocated, a kernel panic is raised.
+ * @param[in, out] ptr The start address of the memory area to free.
+ * @param[in] pHeap Pointer to the kernel heap.
  */
-static void* _KMallocNoFree(const size_t kSize);
-
-/** @brief Frees memory allocated  from the kernel heap.
- *
- * @details Frees a chunk of memory allocated from the kernel heap.
- *
- * @param[in] ptr The pointer to the memory to be freed.
- * @param[in] pHeap The process heap containing the memory chunk.
- */
-static void _KFree(void* ptr, S_ProcessHeap* pHeap);
+static void _HeapFree(void* ptr, S_KernelHeap* pHeap);
 
 /*******************************************************************************
  * GLOBAL VARIABLES
@@ -323,11 +229,11 @@ static void _KFree(void* ptr, S_ProcessHeap* pHeap);
 
 /************************* Imported global variables **************************/
 /** @brief Start address of the kernel's heap. */
-extern uint8_t _KERNEL_HEAP_BASE;
+extern uint8_t _KERNEL_HEAP_BASE[];
 /** @brief End address of the kernel's heap. */
 extern uint8_t _KERNEL_HEAP_SIZE;
 /** @brief Start address of the kernel's non free heap. */
-extern uint8_t _KERNEL_NON_FREE_HEAP_BASE;
+extern uint8_t _KERNEL_NON_FREE_HEAP_BASE[];
 /** @brief End address of the kernel's non free heap. */
 extern uint8_t _KERNEL_NON_FREE_HEAP_SIZE;
 
@@ -335,483 +241,651 @@ extern uint8_t _KERNEL_NON_FREE_HEAP_SIZE;
 /* None */
 
 /************************** Static global variables ***************************/
-
+/** @brief Kernel's heap. */
+static S_KernelHeap sKernelHeap;
 /** @brief Stores the head pointer of the non-free heap. */
 static uintptr_t sNonFreeHeapHead;
 /** @brief Stores the end pointer of the non-free heap. */
 static uintptr_t sNonFreeHeapEnd;
 /** @brief Non free Heap lock */
 static T_Spinlock sLock;
-/** @brief Main kernel heap */
-static S_ProcessHeap sKernelHeap;
+
+/**
+ * @brief 25 block size classes (powers of two + 96 & 192).
+ *        Bin 0 = 32B block (16B-24B payload) up to Bin 24 = 32MB + 16B block.
+ */
+static const size_t kBinSizes[KHEAP_NUM_BINS] =
+{
+  32ULL,        48ULL,        64ULL,        96ULL,
+  128ULL,       192ULL,       256ULL,       512ULL,
+  1024ULL,      2048ULL,      4096ULL,      8192ULL,
+  16384ULL,     32768ULL,     65536ULL,     131072ULL,
+  262144ULL,    524288ULL,    1048576ULL,   2097152ULL,
+  4194304ULL,   8388608ULL,   16777216ULL,  33554432ULL,
+  33554448ULL
+};
 
 /*******************************************************************************
  * FUNCTIONS
  ******************************************************************************/
 
-static inline void _ListInit(S_List* pNode)
+static inline uint32_t _GetInsertBin(const size_t kSize)
 {
-  pNode->pNext = pNode;
-  pNode->pPrev = pNode;
-}
+  uint32_t index;
 
-static inline void _InsertBefore(S_List* pCurrent, S_List* pNew)
-{
-  S_List* pCurrentPrev = pCurrent->pPrev;
-  S_List* pNewPrev     = pNew->pPrev;
-
-  pCurrentPrev->pNext = pNew;
-  pNew->pPrev         = pCurrentPrev;
-  pNewPrev->pNext     = pCurrent;
-  pCurrent->pPrev     = pNewPrev;
-}
-
-static inline void _InsertAfter(S_List* pCurrent, S_List* pNew)
-{
-  S_List* pCurrentNext = pCurrent->pNext;
-  S_List* pNewPrev     = pNew->pPrev;
-
-  pCurrent->pNext     = pNew;
-  pNew->pPrev         = pCurrent;
-  pNewPrev->pNext     = pCurrentNext;
-  pCurrentNext->pPrev = pNewPrev;
-}
-
-static inline void _Remove(S_List* pNode)
-{
-  pNode->pPrev->pNext = pNode->pNext;
-  pNode->pNext->pPrev = pNode->pPrev;
-
-  pNode->pNext = pNode;
-  pNode->pPrev = pNode;
-}
-
-static inline void _Push(S_List** ppList, S_List* pNode)
-{
-  if (*ppList != NULL)
+  if (kSize < 48ULL)
   {
-    _InsertBefore(*ppList, pNode);
+    return 0;
+  }
+  if (kSize < 64ULL)
+  {
+    return 1;
+  }
+  if (kSize < 96ULL)
+  {
+    return 2;
+  }
+  if (kSize < 128ULL)
+  {
+    return 3;
+  }
+  if (kSize < 192ULL)
+  {
+    return 4;
+  }
+  if (kSize < 256ULL)
+  {
+    return 5;
+  }
+  if (kSize >= kBinSizes[KHEAP_NUM_BINS - 1U])
+  {
+    return KHEAP_NUM_BINS - 1U;
   }
 
-  *ppList = pNode;
+  /** Calculate the bin index for larger block sizes. */
+  index = CPUGetLastBitToOne((uint64_t)kSize) - 2U;
+  if (index >= KHEAP_NUM_BINS)
+  {
+    index = KHEAP_NUM_BINS - 1U;
+  }
+
+  return index;
 }
 
-static inline S_List* _Pop(S_List** ppList)
+static inline uint32_t _GetSearchBin(const size_t kReqSize)
 {
+  uint32_t bin;
 
-  S_List* top = *ppList;
-  S_List* nextTop = top->pNext;
-
-  _Remove(top);
-
-  if (top == nextTop)
+  bin = _GetInsertBin(kReqSize);
+  if (kReqSize > kBinSizes[bin] && (bin + 1U) < KHEAP_NUM_BINS)
   {
-    *ppList = NULL;
+    ++bin;
+  }
+
+  return bin;
+}
+
+static inline void _WriteFreeFooter(S_HeapBlock* pBlock)
+{
+  size_t* pFooter;
+
+  pFooter  = (size_t*)((uint8_t*)pBlock + pBlock->size - sizeof(size_t));
+  *pFooter = (size_t)pBlock->size;
+}
+
+static void _InsertFreeBlock(S_HeapBlock* pBlock, S_KernelHeap* pHeap)
+{
+  uint32_t         bin;
+  S_HeapFreeBlock* pFreeBlock;
+  S_HeapFreeBlock* pNextFreeBlock;
+
+  /* Find the bin for the free block */
+  bin = _GetInsertBin(pBlock->size);
+  pFreeBlock = (S_HeapFreeBlock*)((uint8_t*)pBlock + sizeof(S_HeapBlock));
+  pNextFreeBlock = (S_HeapFreeBlock*)pHeap->pFreeBins[bin];
+
+  /* Setuup the free block */
+  pBlock->magic = KHEAP_MAGIC_FREE;
+  pBlock->flags &= ~KHEAP_FLAG_USED;
+  _WriteFreeFooter(pBlock);
+
+  pFreeBlock->pNext = pNextFreeBlock;
+  pFreeBlock->pPrev = NULL;
+
+  if (pNextFreeBlock != NULL)
+  {
+    pNextFreeBlock->pPrev = pFreeBlock;
+  }
+
+  pHeap->pFreeBins[bin] = pFreeBlock;
+  pHeap->memFree += pBlock->size - sizeof(S_HeapBlock);
+}
+
+static void _RemoveFreeBlock(S_HeapBlock* pBlock, S_KernelHeap* pHeap)
+{
+  uint32_t         bin;
+  S_HeapFreeBlock* pFreeBlock;
+  S_HeapFreeBlock* pNextFreeBlock;
+  S_HeapFreeBlock* pPrevFreeBlock;
+
+  /* Find the bin for the free block */
+  bin = _GetInsertBin(pBlock->size);
+  pFreeBlock = (S_HeapFreeBlock*)((uint8_t*)pBlock + sizeof(S_HeapBlock));
+  pNextFreeBlock = pFreeBlock->pNext;
+  pPrevFreeBlock = pFreeBlock->pPrev;
+
+  if (pPrevFreeBlock != NULL)
+  {
+    pPrevFreeBlock->pNext = pNextFreeBlock;
   }
   else
   {
-    *ppList = nextTop;
+    pHeap->pFreeBins[bin] = pNextFreeBlock;
   }
 
-  return top;
-}
-
-static inline void _RemoveFrom(S_List** ppList, S_List* pNode)
-{
-  if (*ppList == pNode)
+  if (pNextFreeBlock != NULL)
   {
-    _Pop(ppList);
+    pNextFreeBlock->pPrev = pPrevFreeBlock;
   }
-  else
+
+  pHeap->memFree -= pBlock->size - sizeof(S_HeapBlock);
+}
+
+static void _AddArena(const uintptr_t kArenaStart,
+                      const size_t    kArenaSize,
+                      S_KernelHeap*   pHeap)
+{
+  uintptr_t    alignedStart;
+  uintptr_t    alignedEnd;
+  S_HeapArena* pArena;
+  S_HeapBlock* pHeadSentinel;
+  S_HeapBlock* pFirstFree;
+  S_HeapBlock* pTailSentinel;
+  size_t       usableBytes;
+
+  /* Align the start address */
+  alignedStart = ALIGN_UP(kArenaStart, KHEAP_ALIGN);
+  alignedEnd   = (kArenaStart + kArenaSize) & ~(KHEAP_ALIGN - 1ULL);
+
+  KHEAP_ASSERT(alignedEnd > alignedStart &&
+               (alignedEnd - alignedStart) >=
+               (sizeof(S_HeapArena) + (2ULL * sizeof(S_HeapBlock)) + KHEAP_MIN_BLOCK_SIZE),
+               "Heap arena too small.",
+               ERR_INVALID_PARAMETER,
+               pHeap != &sKernelHeap);
+
+  /* Setup the arena */
+  pArena             = (S_HeapArena*)alignedStart;
+  pArena->size       = kArenaSize;
+  pArena->pNext      = (S_HeapArena*)pHeap->pFirstArena;
+  pHeap->pFirstArena = pArena;
+
+  pHeadSentinel = (S_HeapBlock*)((uint8_t*)pArena + sizeof(S_HeapArena));
+  pTailSentinel = (S_HeapBlock*)(alignedEnd - sizeof(S_HeapBlock));
+  pFirstFree    = (S_HeapBlock*)((uint8_t*)pHeadSentinel + sizeof(S_HeapBlock));
+
+  pHeadSentinel->magic = KHEAP_MAGIC_USED;
+  pHeadSentinel->flags = KHEAP_FLAG_USED | KHEAP_FLAG_PREV_USED;
+  pHeadSentinel->size  = (uint32_t)sizeof(S_HeapBlock);
+
+  pTailSentinel->magic = KHEAP_MAGIC_USED;
+  pTailSentinel->flags = KHEAP_FLAG_USED;
+  pTailSentinel->size  = (uint32_t)sizeof(S_HeapBlock);
+
+  pFirstFree->magic = KHEAP_MAGIC_FREE;
+  pFirstFree->flags = KHEAP_FLAG_PREV_USED;
+  usableBytes       = (uintptr_t)pTailSentinel - (uintptr_t)pFirstFree;
+  pFirstFree->size  = (uint32_t)usableBytes;
+
+  pHeap->memMeta += sizeof(S_HeapArena) + (sizeof(S_HeapBlock) * 3ULL);
+
+  _InsertFreeBlock(pFirstFree, pHeap);
+}
+
+static void* _HeapAlloc(const size_t kSize, S_KernelHeap* pHeap)
+{
+  uint32_t         bin;
+  uint32_t         insertBin;
+  size_t           blockSize;
+  uint32_t         intState;
+  void*            allocated;
+  uint8_t          retry;
+  S_HeapBlock*     pBlock;
+  S_HeapBlock*     pCandidate;
+  S_HeapBlock*     pRemainder;
+  S_HeapBlock*     pNextBlock;
+  S_HeapFreeBlock* pNode;
+  E_Return         err;
+  size_t           remSize;
+  size_t           overhead;
+  size_t           expandSize;
+  size_t           targetBlockSize;
+  void*            pNewRegion;
+
+  /* Check the allocation size */
+  if (kSize == 0 || kSize > KHEAP_MAX_ALLOC_SIZE)
   {
-    _Remove(pNode);
+    return NULL;
   }
-}
 
-static inline void _MemoryChunkInit(S_Chunk* pChunk)
-{
-  LIST_INIT(pChunk, all);
-  pChunk->used = false;
-  LIST_INIT(pChunk, free);
-}
-
-static inline uint32_t _MemoryChunkSize(const S_Chunk* pChunk)
-{
-  return ((int8_t*)(pChunk->all.pNext) - (int8_t*)(&pChunk->all)) - HEADER_SIZE;
-}
-
-static inline int32_t _MemoryChunkSlot(uint32_t size)
-{
-  int32_t n = -1;
-
-  while (size > 0)
+  /* Get the block size */
+  blockSize = ALIGN_UP(kSize + sizeof(S_HeapBlock), KHEAP_ALIGN);
+  if (blockSize < KHEAP_MIN_BLOCK_SIZE)
   {
-    ++n;
-    size /= 2;
+    blockSize = KHEAP_MIN_BLOCK_SIZE;
   }
-  return n;
-}
 
-static inline void _RemoveFree(S_Chunk* pChunk, S_ProcessHeap* pHeap)
-{
-  uint32_t len = _MemoryChunkSize(pChunk);
-  int      n   = _MemoryChunkSlot(len);
+  allocated = NULL;
+  pBlock = NULL;
 
-  LIST_REMOVE_FROM(&pHeap->spFreeChunk[n], pChunk, free);
-  pHeap->sMemFree -= len;
-}
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  SpinlockAcquireISR(&pHeap->lock);
 
-static inline void _PushFree(S_Chunk* pChunk, S_ProcessHeap* pHeap)
-{
-  uint32_t len = _MemoryChunkSize(pChunk);
-  int      n   = _MemoryChunkSlot(len);
-
-  LIST_PUSH(&pHeap->spFreeChunk[n], pChunk, free);
-  pHeap->sMemFree += len;
-}
-
-static void* _KMalloc(const size_t kSize, S_ProcessHeap* pHeap)
-{
-  size_t    n;
-  size_t    size;
-  S_Chunk*  pChunk;
-  S_Chunk*  pChunk2;
-  size_t    size2;
-  size_t    len;
-  void*     allocated;
-  size_t    alignLeft;
-  uint32_t  intState;
-
-  if (kSize != 0)
+  for (retry = 0; retry < 2U; ++retry)
   {
-    KERNEL_ENTER_CRITICAL_LOCAL(intState);
-    SpinlockAcquireISR(&pHeap->lock);
-
-    /* Ensure to stay aligned */
-    alignLeft = (HEADER_SIZE + kSize) & (ALIGN - 1);
-    if (alignLeft != 0)
+    /* First check the exact insert bin in case a sufficiently large block exists */
+    insertBin = _GetInsertBin(blockSize);
+    pNode = (S_HeapFreeBlock*)pHeap->pFreeBins[insertBin];
+    while (pNode != NULL)
     {
-      size = kSize + ALIGN - alignLeft;
-    }
-    else
-    {
-      size = kSize;
-    }
-
-    if (size < MIN_SIZE)
-    {
-      size = MIN_SIZE;
-    }
-
-    n = _MemoryChunkSlot(size - 1) + 1;
-
-    if (n < NUM_SIZES)
-    {
-      while (pHeap->spFreeChunk[n] == 0)
+      pCandidate = (S_HeapBlock*)((uint8_t*)pNode - sizeof(S_HeapBlock));
+      if (pCandidate->size >= blockSize)
       {
-        ++n;
-        if (n >= NUM_SIZES)
+        pBlock = pCandidate;
+        break;
+      }
+      pNode = pNode->pNext;
+    }
+
+    if (pBlock != NULL)
+    {
+      break;
+    }
+
+    /* Get the bin for the request */
+    bin = _GetSearchBin(blockSize);
+    if (bin <= insertBin && (bin + 1U) < KHEAP_NUM_BINS)
+    {
+      bin = insertBin + 1U;
+    }
+
+    for (; bin < KHEAP_NUM_BINS; ++bin)
+    {
+      pNode = (S_HeapFreeBlock*)pHeap->pFreeBins[bin];
+      if (bin < KHEAP_NUM_BINS - 1U)
+      {
+        if (pNode != NULL)
         {
-          while (1) {};
-          allocated = NULL;
+          pBlock = (S_HeapBlock*)((uint8_t*)pNode - sizeof(S_HeapBlock));
           break;
         }
       }
-
-      if (n < NUM_SIZES)
+      else
       {
-        pChunk = LIST_POP(&pHeap->spFreeChunk[n], free);
-
-        size2 = _MemoryChunkSize(pChunk);
-        len = 0;
-
-        if (size + sizeof(S_Chunk) <= size2)
+        while (pNode != NULL)
         {
-          pChunk2 = (S_Chunk*)(((int8_t*)pChunk) + HEADER_SIZE + size);
-
-          _MemoryChunkInit(pChunk2);
-          _InsertAfter(&pChunk->all, &pChunk2->all);
-
-          len = _MemoryChunkSize(pChunk2);
-          n   = _MemoryChunkSlot(len);
-
-          LIST_PUSH(&pHeap->spFreeChunk[n], pChunk2, free);
-
-          pHeap->sMemMeta += HEADER_SIZE;
-          pHeap->sMemFree += len;
+          pCandidate = (S_HeapBlock*)((uint8_t*)pNode - sizeof(S_HeapBlock));
+          if (pCandidate->size >= blockSize)
+          {
+            pBlock = pCandidate;
+            break;
+          }
+          pNode = pNode->pNext;
         }
 
-        pChunk->used = true;
+        if (pBlock != NULL)
+        {
+          break;
+        }
+      }
+    }
 
-        pHeap->sMemFree -= size2;
-        pHeap->sMemUsed += size2 - len - HEADER_SIZE;
+    if (pBlock != NULL)
+    {
+      break;
+    }
 
-        allocated = (void*)pChunk->pData;
+    /* Check if we should expand */
+    if (retry == 0 && pHeap->canExpand == true && pHeap->isExpanding == false)
+    {
+      bin = _GetSearchBin(blockSize);
+      targetBlockSize = blockSize;
+      if (bin < (KHEAP_NUM_BINS - 1U) && kBinSizes[bin] > targetBlockSize)
+      {
+        targetBlockSize = kBinSizes[bin];
+      }
+
+      /* Get the expand block size */
+      overhead = sizeof(S_HeapArena) + (3ULL * sizeof(S_HeapBlock)) + KHEAP_ALIGN;
+      expandSize = overhead + targetBlockSize;
+
+      if (expandSize < KHEAP_ARENA_GROW_SIZE)
+      {
+        expandSize = KHEAP_ARENA_GROW_SIZE;
+      }
+      /* Align the expand block */
+      expandSize = ALIGN_UP(expandSize, KERNEL_PAGE_SIZE);
+
+      /* Set as expanding an release the lock */
+      pHeap->isExpanding = true;
+      SpinlockReleaseISR(&pHeap->lock);
+      KERNEL_EXIT_CRITICAL_LOCAL(intState);
+
+      /* Allocate the memory */
+      pNewRegion = MemoryKernelAllocate(expandSize,
+                                        MEMMGR_MAP_RW | MEMMGR_MAP_KERNEL,
+                                        &err);
+
+      KERNEL_ENTER_CRITICAL_LOCAL(intState);
+      SpinlockAcquireISR(&pHeap->lock);
+
+      pHeap->isExpanding = false;
+
+      /* Add new arena */
+      if (err == NO_ERROR)
+      {
+        _AddArena((uintptr_t)pNewRegion, expandSize, pHeap);
+      }
+      else
+      {
+        break;
+      }
+    }
+    else if (retry == 0 && pHeap->isExpanding == true)
+    {
+      while (pHeap->isExpanding == true)
+      {
+        SpinlockReleaseISR(&pHeap->lock);
+        KERNEL_EXIT_CRITICAL_LOCAL(intState);
+        CPUPause();
+        KERNEL_ENTER_CRITICAL_LOCAL(intState);
+        SpinlockAcquireISR(&pHeap->lock);
       }
     }
     else
     {
-      while (1) {};
-      allocated = NULL;
+      break;
+    }
+  }
+
+  /* We found an available block */
+  if (pBlock != NULL)
+  {
+    KHEAP_ASSERT(pBlock->magic == KHEAP_MAGIC_FREE,
+                 "Corrupted heap block.",
+                 ERR_INVALID_VALUE,
+                 pHeap != &sKernelHeap);
+
+    /* Get the block */
+    _RemoveFreeBlock(pBlock, pHeap);
+
+    /* Update the block */
+    remSize = pBlock->size - blockSize;
+    if (remSize >= KHEAP_MIN_BLOCK_SIZE)
+    {
+      pRemainder = (S_HeapBlock*)((uint8_t*)pBlock + blockSize);
+      pRemainder->size = (uint32_t)remSize;
+      pRemainder->flags = KHEAP_FLAG_PREV_USED;
+
+      pBlock->size = (uint32_t)blockSize;
+
+      /* Insert the fragmented block */
+      pHeap->memMeta += sizeof(S_HeapBlock);
+      _InsertFreeBlock(pRemainder, pHeap);
+    }
+    else
+    {
+      /* Just take the whole block and mark the next as prev used */
+      pNextBlock = (S_HeapBlock*)((uint8_t*)pBlock + pBlock->size);
+      pNextBlock->flags |= KHEAP_FLAG_PREV_USED;
     }
 
-    SpinlockReleaseISR(&pHeap->lock);
-    KERNEL_EXIT_CRITICAL_LOCAL(intState);
+    /* Update the used block */
+    pBlock->flags |= KHEAP_FLAG_USED;
+    pBlock->magic = KHEAP_MAGIC_USED;
+    pHeap->memUsed += ((size_t)pBlock->size - sizeof(S_HeapBlock));
+
+    allocated = (uint8_t*)pBlock + sizeof(S_HeapBlock);
+  }
+
+
+  SpinlockReleaseISR(&pHeap->lock);
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
+
+  return allocated;
+}
+
+static void _HeapFree(void* ptr, S_KernelHeap* pHeap)
+{
+  S_HeapBlock* pBlock;
+  S_HeapBlock* pNext;
+  S_HeapBlock* pPrev;
+  size_t       prevSize;
+  uint32_t     intState;
+
+  if (ptr == NULL)
+  {
+    return;
+  }
+
+  KHEAP_ASSERT((((uintptr_t)ptr) & (KHEAP_ALIGN - 1ULL)) == 0ULL,
+               "Invalid free unaligned memory.",
+               ERR_INVALID_PARAMETER,
+               pHeap != &sKernelHeap);
+
+  pBlock = ((S_HeapBlock*)((uint8_t*)ptr - sizeof(S_HeapBlock)));
+
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  SpinlockAcquireISR(&pHeap->lock);
+
+  KHEAP_ASSERT(pBlock->magic == KHEAP_MAGIC_USED,
+               "Invalid free corrupted or non allocated memory.",
+               ERR_INVALID_VALUE,
+               pHeap != &sKernelHeap);
+
+  /* Update memory usage and merge blocks */
+  pHeap->memUsed -= ((size_t)pBlock->size - sizeof(S_HeapBlock));
+  pNext = (S_HeapBlock*)((uint8_t*)pBlock + pBlock->size);
+  if ((pNext->flags & KHEAP_FLAG_USED) == 0U)
+  {
+    KHEAP_ASSERT(pNext->magic == KHEAP_MAGIC_FREE,
+                 "Corrupted heap block.",
+                 ERR_INVALID_VALUE,
+                 pHeap != &sKernelHeap);
+
+    /* Perform the merge */
+    _RemoveFreeBlock(pNext, pHeap);
+    pBlock->size += pNext->size;
+    pHeap->memMeta -= sizeof(S_HeapBlock);
+  }
+  if ((pBlock->flags & KHEAP_FLAG_PREV_USED) == 0U)
+  {
+    prevSize = *(const size_t*)((const uint8_t*)pBlock - sizeof(size_t));
+    pPrev    = (S_HeapBlock*)((uint8_t*)pBlock - prevSize);
+
+    KHEAP_ASSERT(pPrev->magic == KHEAP_MAGIC_FREE &&
+                 (size_t)pPrev->size == prevSize,
+                 "Corrupted heap block.",
+                 ERR_INVALID_VALUE,
+                 pHeap != &sKernelHeap);
+
+    /* Perform the merge */
+    _RemoveFreeBlock(pPrev, pHeap);
+    pPrev->size += pBlock->size;
+    pBlock = pPrev;
+    pHeap->memMeta -= sizeof(S_HeapBlock);
+  }
+
+  /* Insert the new block */
+  pNext = (S_HeapBlock*)((uint8_t*)pBlock + pBlock->size);
+  pNext->flags &= ~KHEAP_FLAG_PREV_USED;
+
+  _InsertFreeBlock(pBlock, pHeap);
+
+  SpinlockReleaseISR(&pHeap->lock);
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
+}
+
+void KernelHeapInit(void)
+{
+  /* Initialize the no-free pools */
+  sNonFreeHeapHead = (uintptr_t)_KERNEL_NON_FREE_HEAP_BASE;
+  sNonFreeHeapEnd  = sNonFreeHeapHead + (uintptr_t)&_KERNEL_NON_FREE_HEAP_SIZE;
+  SPINLOCK_INIT(sLock);
+
+  /* Initialize the kernel heap */
+  memset(&sKernelHeap, 0, sizeof(S_KernelHeap));
+  sKernelHeap.pFirstArena = NULL;
+  sKernelHeap.memFree    = 0;
+  sKernelHeap.memUsed    = 0;
+  sKernelHeap.memMeta    = 0;
+  sKernelHeap.canExpand   = false;
+  sKernelHeap.isExpanding = false;
+  SPINLOCK_INIT(sKernelHeap.lock);
+
+  /* Add the initial heap arena */
+  _AddArena((uintptr_t)_KERNEL_HEAP_BASE,
+            (size_t)&_KERNEL_HEAP_SIZE,
+            &sKernelHeap);
+}
+
+void KernelHeapEnableExpansion(void)
+{
+  uint32_t intState;
+
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  SpinlockAcquireISR(&sKernelHeap.lock);
+
+  sKernelHeap.canExpand = true;
+
+  SpinlockReleaseISR(&sKernelHeap.lock);
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
+}
+
+E_Return CreateProcessHeap(S_KernelHeap** ppHeap)
+{
+  E_Return      error;
+  uintptr_t     baseAddr;
+  uintptr_t     arenaStart;
+  S_KernelHeap* pHeap;
+  size_t        headerBytes;
+  size_t        initialArenaBytes;
+
+  headerBytes = ALIGN_UP(sizeof(S_KernelHeap), KHEAP_ALIGN);
+  if (KERNEL_PROCESS_HEAP_SIZE <=
+      (headerBytes + sizeof(S_HeapArena) + (2ULL * sizeof(S_HeapBlock)) + KHEAP_MIN_BLOCK_SIZE))
+  {
+    return ERR_INVALID_PARAMETER;
+  }
+
+  /* Map the initial process heap region in kernel space */
+  baseAddr = (uintptr_t)MemoryKernelAllocate(KERNEL_PROCESS_HEAP_SIZE,
+                                             MEMMGR_MAP_RW | MEMMGR_MAP_KERNEL,
+                                             &error);
+  if (error != NO_ERROR)
+  {
+    return error;
+  }
+
+  /* Place S_KernelHeap descriptor at the start of the mapped region */
+  pHeap = (S_KernelHeap*)baseAddr;
+  memset(pHeap, 0, sizeof(S_KernelHeap));
+
+  pHeap->canExpand   = true;
+  pHeap->isExpanding = false;
+  SPINLOCK_INIT(pHeap->lock);
+
+  /* Remaining space in the initial mapping becomes Arena 0 */
+  arenaStart        = baseAddr + headerBytes;
+  initialArenaBytes = KERNEL_PROCESS_HEAP_SIZE - headerBytes;
+  _AddArena(arenaStart, initialArenaBytes, pHeap);
+
+  *ppHeap = pHeap;
+
+  return NO_ERROR;
+}
+
+
+void DestroyProcessHeap(S_KernelHeap* pHeap)
+{
+  E_Return     error;
+  S_HeapArena* pArena;
+  S_HeapArena* pNextArena;
+  uintptr_t    heapBase;
+  uintptr_t    heapInitialEnd;
+
+  heapBase       = (uintptr_t)pHeap;
+  heapInitialEnd = heapBase + KERNEL_PROCESS_HEAP_SIZE;
+
+  /* Walk all arenas and free any dynamically expanded arenas first */
+  pArena = (S_HeapArena*)pHeap->pFirstArena;
+  while (pArena != NULL)
+  {
+    pNextArena = pArena->pNext;
+
+    /* Arena 0 lives inside [heapBase, heapInitialEnd) and is freed with pHeap below */
+    if ((uintptr_t)pArena < heapBase || (uintptr_t)pArena >= heapInitialEnd)
+    {
+      error = MemoryKernelFree(pArena, pArena->size);
+      KHEAP_ASSERT(error == NO_ERROR,
+                   "Failed to unmap expanded process heap arena.",
+                   error,
+                   false);
+    }
+
+    pArena = pNextArena;
+  }
+
+  /* Finally unmap the initial region containing S_KernelHeap + Arena 0 */
+  error = MemoryKernelFree(pHeap, KERNEL_PROCESS_HEAP_SIZE);
+  KHEAP_ASSERT(error == NO_ERROR,
+               "Failed to unmap initial process heap.",
+               error,
+               false);
+}
+
+void* KMallocNoFree(const size_t kSize)
+{
+  void*     allocated;
+  uintptr_t allocAlign;
+  uint32_t  intState;
+
+  if (kSize == 0 || kSize > KHEAP_MAX_ALLOC_SIZE)
+  {
+    return NULL;
+  }
+
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  SpinlockAcquireISR(&sLock);
+
+  allocAlign = ALIGN_UP(sNonFreeHeapHead, KHEAP_ALIGN);
+  if (allocAlign <= sNonFreeHeapEnd && kSize <= (sNonFreeHeapEnd - allocAlign))
+  {
+    allocated = (void*)allocAlign;
+    sNonFreeHeapHead = kSize + allocAlign;
   }
   else
   {
     allocated = NULL;
   }
 
-  return allocated;
-}
-
-static void* _KMallocNoFree(const size_t kSize)
-{
-  void*     allocated;
-  uintptr_t allocAlign;
-  uint32_t  intState;
-
-  allocated = NULL;
-
-  if (kSize != 0)
-  {
-    KERNEL_ENTER_CRITICAL_LOCAL(intState);
-    SpinlockAcquireISR(&sLock);
-
-    allocAlign = (sNonFreeHeapHead + (ALIGN - 1)) & ~((uintptr_t)ALIGN - 1);
-    if (allocAlign + kSize <= sNonFreeHeapEnd)
-    {
-      allocated = (void*)allocAlign;
-      sNonFreeHeapHead = kSize + allocAlign;
-    }
-
-    SpinlockReleaseISR(&sLock);
-    KERNEL_EXIT_CRITICAL_LOCAL(intState);
-  }
-
-  return allocated;
-}
-
-void _KFree(void* ptr, S_ProcessHeap* pHeap)
-{
-  S_Chunk*  pChunk;
-  S_Chunk*  pNext;
-  S_Chunk*  pPrev;
-  uint32_t  intState;
-
-  KHEAP_ASSERT(
-    pHeap->baseAddress <= (uintptr_t)ptr && pHeap->endAddress > (uintptr_t)ptr,
-    "Failed to free memory.",
-    ERR_NO_MEMORY,
-    pHeap != &sKernelHeap);
-
-
-  KERNEL_ENTER_CRITICAL_LOCAL(intState);
-  SpinlockAcquireISR(&pHeap->lock);
-
-  pChunk = (S_Chunk*)((int8_t*)ptr - HEADER_SIZE);
-
-  pNext = CONTAINER(S_Chunk, all, pChunk->all.pNext);
-  pPrev = CONTAINER(S_Chunk, all, pChunk->all.pPrev);
-
-  pHeap->sMemUsed -= _MemoryChunkSize(pChunk);
-
-  if (pNext->used == false)
-  {
-    _RemoveFree(pNext, pHeap);
-    _Remove(&pNext->all);
-
-    pHeap->sMemMeta -= HEADER_SIZE;
-    pHeap->sMemFree += HEADER_SIZE;
-  }
-
-  if (pPrev->used == false)
-  {
-    _RemoveFree(pPrev, pHeap);
-    _Remove(&pChunk->all);
-
-    _PushFree(pPrev, pHeap);
-    pHeap->sMemMeta -= HEADER_SIZE;
-    pHeap->sMemFree += HEADER_SIZE;
-  }
-  else
-  {
-    pChunk->used = false;
-    LIST_INIT(pChunk, free);
-    _PushFree(pChunk, pHeap);
-  }
-
-  SpinlockReleaseISR(&pHeap->lock);
+  SpinlockReleaseISR(&sLock);
   KERNEL_EXIT_CRITICAL_LOCAL(intState);
+
+  return allocated;
 }
 
-
-void KernelHeapInit(void)
+void* KMalloc(const size_t kSize)
 {
-  S_Chunk* pSecond;
-  uint32_t len;
-  int32_t  n;
-  void*    pMem      = &_KERNEL_HEAP_BASE;
-  uint32_t size      = (uint32_t)(uintptr_t)&_KERNEL_HEAP_SIZE;
-  int8_t*  pMemStart = (int8_t*)
-                       (((uintptr_t)pMem + ALIGN - 1) & (~(ALIGN - 1)));
-  int8_t*  pMemEnd   = (int8_t*)(((uintptr_t)pMem + size) & (~(ALIGN - 1)));
-
-  /* Initialize the pools */
-  sNonFreeHeapHead = (uintptr_t)&_KERNEL_NON_FREE_HEAP_BASE;
-  sNonFreeHeapEnd  = sNonFreeHeapHead + (uintptr_t)&_KERNEL_NON_FREE_HEAP_SIZE;
-
-  /* Initialize the free pool */
-  memset(&sKernelHeap, 0, sizeof(S_ProcessHeap));
-  sKernelHeap.baseAddress  = (uintptr_t)pMemStart;
-  sKernelHeap.endAddress   = (uintptr_t)pMemEnd;
-  sKernelHeap.currentHead  = (uintptr_t)pMemStart;
-  sKernelHeap.sMemUsed     = 0;
-  sKernelHeap.sMemFree     = 0;
-  sKernelHeap.sMemMeta     = 0;
-  sKernelHeap.spFirstChunk = (S_Chunk*)pMemStart;
-  sKernelHeap.spLastChunk  = ((S_Chunk*)pMemEnd) - 1;
-  pSecond                  = sKernelHeap.spFirstChunk + 1;
-
-  _MemoryChunkInit(sKernelHeap.spFirstChunk);
-  _MemoryChunkInit(pSecond);
-  _MemoryChunkInit(sKernelHeap.spLastChunk);
-
-  _InsertAfter(&sKernelHeap.spFirstChunk->all, &pSecond->all);
-  _InsertAfter(&pSecond->all, &sKernelHeap.spLastChunk->all);
-
-  sKernelHeap.spFirstChunk->used = true;
-  sKernelHeap.spLastChunk->used  = true;
-
-  len = _MemoryChunkSize(pSecond);
-  n   = _MemoryChunkSlot(len);
-
-  LIST_PUSH(&sKernelHeap.spFreeChunk[n], pSecond, free);
-  sKernelHeap.sMemFree = len - HEADER_SIZE;
-  sKernelHeap.sMemMeta = sizeof(S_Chunk) * 2 + HEADER_SIZE;
-
-  SPINLOCK_INIT(sKernelHeap.lock);
-  SPINLOCK_INIT(sLock);
-}
-
-E_Return CreateProcessHeap(S_ProcessHeap** ppHeap)
-{
-  E_Return       error;
-  uintptr_t      addressStart;
-  S_ProcessHeap* pHeap;
-  S_Chunk*       pSecond;
-  uint32_t       len;
-  int32_t        n;
-  void*          pMem;
-  size_t         size;
-  int8_t*        pMemStart;
-  int8_t*        pMemEnd;
-
-  /* Allocate the memory from kernel space */
-  addressStart = (uintptr_t)MemoryKernelAllocate(KERNEL_PROCESS_HEAP_SIZE,
-                                              MEMMGR_MAP_RW | MEMMGR_MAP_KERNEL,
-                                              &error);
-  if (error == NO_ERROR)
-  {
-    /* Allocate the pHeap structure on the alloted memory */
-    pHeap = (S_ProcessHeap*)addressStart;
-    addressStart += sizeof(S_ProcessHeap);
-
-    /* Initialize the heap */
-    pMem = (void*)addressStart;
-    size = KERNEL_PROCESS_HEAP_SIZE - sizeof(S_ProcessHeap);
-    pMemStart = (int8_t*)(((uintptr_t)pMem + ALIGN - 1) & (~(ALIGN - 1)));
-    pMemEnd   = (int8_t*)(((uintptr_t)pMem + size) &  (~(ALIGN - 1)));
-
-    memset(pHeap, 0, sizeof(S_ProcessHeap));
-    pHeap->baseAddress  = (uintptr_t)pMemStart;
-    pHeap->endAddress   = (uintptr_t)pMemEnd;
-    pHeap->currentHead  = (uintptr_t)pMemStart;
-    pHeap->sMemUsed     = 0;
-    pHeap->sMemFree     = 0;
-    pHeap->sMemMeta     = 0;
-
-    pHeap->spFirstChunk = (S_Chunk*)pMemStart;
-    pHeap->spLastChunk  = ((S_Chunk*)pMemEnd) - 1;
-    pSecond             = pHeap->spFirstChunk + 1;
-
-    _MemoryChunkInit(pHeap->spFirstChunk);
-    _MemoryChunkInit(pSecond);
-    _MemoryChunkInit(pHeap->spLastChunk);
-
-    _InsertAfter(&pHeap->spFirstChunk->all, &pSecond->all);
-    _InsertAfter(&pSecond->all, &pHeap->spLastChunk->all);
-
-    pHeap->spFirstChunk->used = true;
-    pHeap->spLastChunk->used  = true;
-
-    len = _MemoryChunkSize(pSecond);
-    n   = _MemoryChunkSlot(len);
-
-    LIST_PUSH(&pHeap->spFreeChunk[n], pSecond, free);
-    pHeap->sMemFree = len - HEADER_SIZE;
-    pHeap->sMemMeta = sizeof(S_Chunk) * 2 + HEADER_SIZE;
-
-    SPINLOCK_INIT(pHeap->lock);
-
-    *ppHeap = pHeap;
-  }
-
-  return error;
-}
-
-void DestroyProcessHeap(S_ProcessHeap* pHeap)
-{
-  E_Return error;
-
-  error = MemoryKernelFree(pHeap, KERNEL_PROCESS_HEAP_SIZE);
-  KHEAP_ASSERT(error == NO_ERROR, "Failed to unmap kernel heap.", error, false);
-}
-
-void* KMalloc(const size_t kSize, const E_KMallocPool kPool)
-{
-  void* alloc;
-
-  alloc = NULL;
-
-  if (kPool == KMALLOC_NO_FREE_POOL)
-  {
-    alloc = _KMallocNoFree(kSize);
-  }
-  else if (kPool == KMALLOC_FREE_POOL)
-  {
-    alloc = _KMalloc(kSize, &sKernelHeap);
-  }
-  KHEAP_ASSERT(alloc != NULL,
-               "Failed to allocate memory.",
-               ERR_NO_MEMORY,
-               false);
-
-  return alloc;
-}
-
-void* KMallocUser(const size_t kSize, S_ProcessHeap* pHeap)
-{
-  void* alloc;
-
-  /* Get the current process heap if none is specified */
-  if (pHeap == NULL)
-  {
-    pHeap = GetCurrentProcess()->pHeap;
-  }
-
-  alloc = _KMalloc(kSize, pHeap);
-
-  return alloc;
+  return _HeapAlloc(kSize, &sKernelHeap);
 }
 
 void KFree(void* ptr)
 {
-  _KFree(ptr, &sKernelHeap);
+  _HeapFree(ptr, &sKernelHeap);
 }
 
-void KFreeUser(void* ptr, S_ProcessHeap* pHeap)
+void* KMallocUser(const size_t kSize, S_KernelHeap* pHeap)
 {
   /* Get the current process heap if none is specified */
   if (pHeap == NULL)
@@ -819,7 +893,18 @@ void KFreeUser(void* ptr, S_ProcessHeap* pHeap)
     pHeap = GetCurrentProcess()->pHeap;
   }
 
-  _KFree(ptr, pHeap);
+  return _HeapAlloc(kSize, pHeap);
+}
+
+void KFreeUser(void* ptr, S_KernelHeap* pHeap)
+{
+  /* Get the current process heap if none is specified */
+  if (pHeap == NULL)
+  {
+    pHeap = GetCurrentProcess()->pHeap;
+  }
+
+  _HeapFree(ptr, pHeap);
 }
 
 /************************************ EOF *************************************/

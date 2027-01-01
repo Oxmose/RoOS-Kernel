@@ -25,6 +25,7 @@
 /* Included headers */
 #include <MMIO.h>
 #include <ACPI.h>
+#include <errno.h>
 #include <Panic.h>
 #include <Memory.h>
 #include <ProcFS.h>
@@ -151,6 +152,8 @@ typedef struct
   uint32_t lastCounterLow;
   /** @brief Accumulated upper 32 bits for 32-bit main counters */
   uint64_t counterHigh;
+  /** @brief Spinlock for synchronizing access to the HPET controller */
+  T_Spinlock lock;
 } S_HPETController;
 
 /*******************************************************************************
@@ -357,7 +360,11 @@ static E_Return _Attach(void)
   /* Init structures */
   memset(&sDrvCtrl, 0, sizeof(S_HPETController));
 
-  pTimerDrv = KMalloc(sizeof(S_KernelTimer), KMALLOC_NO_FREE_POOL);
+  pTimerDrv = KMallocNoFree(sizeof(S_KernelTimer));
+  HPET_ASSERT(pTimerDrv != NULL,
+              "Failed to allocate memory for HPET driver",
+              ERR_NO_MEMORY);
+
   memset(pTimerDrv, 0, sizeof(S_KernelTimer));
   pTimerDrv->pEnable     = _Enable;
   pTimerDrv->pDisable    = _Disable;
@@ -434,6 +441,7 @@ static E_Return _Init(S_HPETController* pCtrl)
       pCtrl->disabledNesting = 1U;
       pCtrl->lastCounterLow  = 0U;
       pCtrl->counterHigh     = 0ULL;
+      SPINLOCK_INIT(pCtrl->lock);
 
       /* Halt counter and disable legacy routing before resetting counter */
       regValue = _MMIORead64(&pCtrl->pRegisters->configuration);
@@ -471,6 +479,7 @@ static uint64_t _GetTimeNs(void* pDrvCtrl)
   else
   {
     KERNEL_ENTER_CRITICAL_LOCAL(intState);
+    SpinlockAcquireISR(&pCtrl->lock);
     currentLow = _MMIORead32(&pCtrl->pRegisters->counterValue);
     if (currentLow < pCtrl->lastCounterLow)
     {
@@ -478,6 +487,7 @@ static uint64_t _GetTimeNs(void* pDrvCtrl)
     }
     pCtrl->lastCounterLow = currentLow;
     counter = pCtrl->counterHigh | (uint64_t)currentLow;
+    SpinlockReleaseISR(&pCtrl->lock);
     KERNEL_EXIT_CRITICAL_LOCAL(intState);
   }
 
@@ -552,12 +562,12 @@ static void* _ProcFSOpen(void*       pDriverData,
     }
     else
     {
-      pEntryOffset = (void*)-1;
+      pEntryOffset = (void*)-ENOMEM;
     }
   }
   else
   {
-    pEntryOffset = (void*)-1;
+    pEntryOffset = (void*)-EINVAL;
   }
 
   return pEntryOffset;
@@ -569,14 +579,14 @@ static int32_t _ProcFSClose(void* pDriverData, void* pFileHandle)
 
   (void)pDriverData;
 
-  if (pFileHandle != (void*)-1 && pFileHandle != NULL)
+  if ((uintptr_t)pFileHandle > 0 && (uintptr_t)pFileHandle < (uintptr_t)-4095)
   {
     KFreeUser(pFileHandle, NULL);
     retCode = 0;
   }
   else
   {
-    retCode = -1;
+    retCode = -EINVAL;
   }
 
   return retCode;
@@ -592,7 +602,9 @@ static ssize_t _ProcFSRead(void*  pDriverData,
 
   (void)pDriverData;
 
-  if (pFileHandle != (void*)-1 && pFileHandle != NULL)
+  if ((uintptr_t)pFileHandle > 0 &&
+      (uintptr_t)pFileHandle < (uintptr_t)-4095 &&
+      pBuffer != NULL)
   {
     pEntryOffset = (size_t*)pFileHandle;
 
@@ -609,7 +621,7 @@ static ssize_t _ProcFSRead(void*  pDriverData,
   }
   else
   {
-    retCode = -1;
+    retCode = -EINVAL;
   }
 
   return retCode;
@@ -620,7 +632,7 @@ static E_Return _CreateProcFSEntry(void)
   E_Return                 retCode;
 
   retCode = ProcFSCreateEntry(PROCFS_DIR_PATH,
-                              0,
+                              0444,
                               NULL,
                               &sProcFSOps,
                               NULL,

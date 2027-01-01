@@ -15,8 +15,8 @@
  *
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
-#ifndef __CPU_X86_64_X64_CPU_H_
-#define __CPU_X86_64_X64_CPU_H_
+#ifndef CPU_X86_64_X64_CPU_H_
+#define CPU_X86_64_X64_CPU_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -229,6 +229,8 @@ typedef struct
   uint64_t rdi;
   /** @brief CPU's rsi register. */
   uint64_t rsi;
+  /** @brief CPU's rdx register. */
+  uint64_t rdx;
   /** @brief CPU's rcx register. */
   uint64_t rcx;
   /** @brief CPU's rax register. */
@@ -256,6 +258,8 @@ typedef struct
   uint64_t r11;
   /** @brief CPU's rcx register. */
   uint64_t rcx;
+  /** @brief CPU's rdx register. */
+  uint64_t rdx;
   /** @brief CPU's rsi register. */
   uint64_t rsi;
   /** @brief CPU's rdi register. */
@@ -536,23 +540,6 @@ void CPUBIOSCall(S_BIOSRegisters* pRegs,
                  const size_t     kBufferSize,
                  uintptr_t*       pInitialDataLocation);
 
-/**
- * @brief Locks a spinlock.
- *
- * @details Locks a spinlock. This function is safe in kernel mode.
- *
- * @param[in, out] pLock The pointer to the lock to lock.
-*/
-void SpinLock(T_Spinlock* pLock);
-
-/**
- * @brief Unlocks a spinlock.
- *
- * @details Unlocks a spinlock. This function is safe in kernel mode.
- *
- * @param[out] pLock The pointer to the lock to unlock.
-*/
-void SpinUnlock(T_Spinlock* pLock);
-#endif /* #ifndef __CPU_X86_64_X64_CPU_H_ */
+#endif /* #ifndef CPU_X86_64_X64_CPU_H_ */
 
 /************************************ EOF *************************************/

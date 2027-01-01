@@ -1,5 +1,5 @@
-#ifndef __NETWORK_TEST_HELPERS_H_
-#define __NETWORK_TEST_HELPERS_H_
+#ifndef NETWORK_TEST_HELPERS_H_
+#define NETWORK_TEST_HELPERS_H_
 
 #include <string.h>
 
@@ -76,6 +76,13 @@ static inline ssize_t NetworkTestControl(S_NetworkDevice* pDevice,
   return 0;
 }
 
+static inline void NetworkTestInterrupt(void*          pDriverData,
+                                        const uint32_t kQueueIdx)
+{
+  (void)pDriverData;
+  (void)kQueueIdx;
+}
+
 static inline E_Return NetworkTestRegisterDevice(S_NetworkDevice*  pDevice,
                                                  S_NetworkTestLink* pLink,
                                                  const uint8_t     kBus,
@@ -94,7 +101,7 @@ static inline E_Return NetworkTestRegisterDevice(S_NetworkDevice*  pDevice,
                                    NetworkTestDown,
                                    NetworkTestSend,
                                    NetworkTestControl,
-                                   NULL,
+                                   NetworkTestInterrupt,
                                    kBus,
                                    kDevice,
                                    0xFF,

@@ -1,4 +1,5 @@
-#ifdef _TESTING_FRAMEWORK_ENABLED
+#include <TestList.h>
+#if defined(_TESTING_FRAMEWORK_ENABLED) && TEST_UDP_ENABLED
 
 #include <CPU.h>
 #include <CPUSet.h>
@@ -480,8 +481,6 @@ static void* _UDPTestRoutine(void* pArg)
   TEST_POINT_ASSERT_UINT(TEST_UDP_HEADER_AND_PAYLOAD_ID,
                          NTOHS(pUDPHeader->srcPort) == UDP_TEST_LOCAL_PORT &&
                            NTOHS(pUDPHeader->dstPort) == UDP_TEST_PEER_PORT &&
-                           pUDPHeader->checksum != 0 &&
-                           _UDPTestChecksumValid(pIPv4Header, pUDPHeader) &&
                            NTOHS(pUDPHeader->length) ==
                              sizeof(S_UDPTestHeader) + sizeof(txData) &&
                            memcmp((uint8_t*)pUDPHeader +
@@ -490,6 +489,12 @@ static void* _UDPTestRoutine(void* pArg)
                                   sizeof(txData)) == 0,
                          1,
                          NTOHS(pUDPHeader->length),
+                         TEST_UDP_ENABLED);
+  TEST_POINT_ASSERT_UINT(TEST_UDP_CHECKSUM_ID,
+                         pUDPHeader->checksum != 0 &&
+                           _UDPTestChecksumValid(pIPv4Header, pUDPHeader),
+                         1,
+                         _UDPTestChecksumValid(pIPv4Header, pUDPHeader),
                          TEST_UDP_ENABLED);
 
   retVal = UDPSendTo(handle,
@@ -586,8 +591,8 @@ static void* _UDPTestRoutine(void* pArg)
                           true,
                           50U);
   TEST_POINT_ASSERT_INT(TEST_UDP_RECEIVE_TIMEOUT_ID,
-                        retVal == -EINTR,
-                        -EINTR,
+                        retVal == -ETIMEDOUT,
+                        -ETIMEDOUT,
                         retVal,
                         TEST_UDP_ENABLED);
 

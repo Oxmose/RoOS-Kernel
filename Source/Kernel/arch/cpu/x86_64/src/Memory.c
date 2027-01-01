@@ -33,6 +33,7 @@
 #include <KernelHeap.h>
 #include <DeviceTree.h>
 #include <KernelError.h>
+#include <KernelOutput.h>
 
 /* Configuration files */
 #include <config.h>
@@ -867,13 +868,19 @@ static bool _PageFaultHandler(void)
 
   if (staleEntry != true)
   {
+    if (pCurrentThread == NULL || pCurrentThread->pVCpu == NULL ||
+        !CPUIsReturningToUser(pCurrentThread))
+    {
+      PANIC(ERR_UNAUTHORIZED_ACTION, MODULE_NAME, "Kernel page fault exception", true, false);
+    }
+
     /* Set reason page fault and reason data the address,
      * also get the reason code in the interrupt info.
      */
-    pCurrentThread->errorTable.exceptionId = PAGE_FAULT_EXC_LINE;
+    pCurrentThread->errorTable.exceptionId  = PAGE_FAULT_EXC_LINE;
     pCurrentThread->errorTable.segfaultAddr = faultAddress;
-    pCurrentThread->errorTable.instAddr = CPUGetContextIP(pCurrentThread);
-    pCurrentThread->errorTable.pExecVCpu = pCurrentThread->pVCpu;
+    pCurrentThread->errorTable.instAddr     = CPUGetContextIP(pCurrentThread);
+    pCurrentThread->errorTable.pExecVCpu    = pCurrentThread->pVCpu;
 
     SignalThread(pCurrentThread, THREAD_SIGSEGV);
   }
@@ -965,7 +972,7 @@ static void _AddBlock(S_MemoryList* pList,
       merged = true;
     }
     /* If the new block is after but needs merging */
-    else if (baseAddress == pRange->limit)
+    else if (pRange->limit != 0 && baseAddress == pRange->limit)
     {
       /* Check if next if not overlapping */
       if (pCursor->pNext != NULL)
@@ -1008,6 +1015,7 @@ static void _AddBlock(S_MemoryList* pList,
         pRange->limit = limit;
         merged = true;
       }
+      break;
     }
     else if (baseAddress < pRange->base)
     {
@@ -1025,7 +1033,7 @@ static void _AddBlock(S_MemoryList* pList,
   {
     if (pList->pAllocPool == NULL)
     {
-      pRange = KMalloc(sizeof(S_MemoryRange), KMALLOC_FREE_POOL);
+      pRange = KMalloc(sizeof(S_MemoryRange));
     }
     else
     {
@@ -1062,6 +1070,7 @@ static void _RemoveBlock(S_MemoryList* pList,
   S_MemoryRange*     pRange;
   uintptr_t          limit;
   uintptr_t          saveLimit;
+  bool               hasMore;
 
   MEM_ASSERT(pList != NULL,
              "Tried to remove a memory block from a NULL list",
@@ -1074,18 +1083,32 @@ static void _RemoveBlock(S_MemoryList* pList,
              ERR_UNAUTHORIZED_ACTION,
              pList->pAllocPool != NULL);
 
+  if (kLength == 0)
+  {
+    return;
+  }
+
   limit = baseAddress + kLength;
+  hasMore = true;
 
   SpinlockAcquire(&pList->lock);
 
   /* Try to find all the regions that might be impacted */
   pCursor = pList->pQueue->pHead;
-  while (pCursor != NULL && limit != 0)
+  while (pCursor != NULL && hasMore == true)
   {
     pRange = (S_MemoryRange *)pCursor->pData;
 
+    /* List is sorted by base ascending; stop once past limit */
+    if (limit != 0 && pRange->base >= limit)
+    {
+      break;
+    }
+
+
     /* Check if fully contained */
-    if (pRange->base >= baseAddress && pRange->limit <= limit)
+    if (pRange->base >= baseAddress &&
+        (limit == 0 || (pRange->limit != 0 && pRange->limit <= limit)))
     {
       pSaveCursor = pCursor;
       pCursor = pCursor->pNext;
@@ -1094,7 +1117,7 @@ static void _RemoveBlock(S_MemoryList* pList,
       baseAddress = pRange->limit;
       if (limit == pRange->limit)
       {
-        limit = 0;
+        hasMore = false;
       }
 
       if (pList->pAllocPool == NULL)
@@ -1110,32 +1133,39 @@ static void _RemoveBlock(S_MemoryList* pList,
       KQueueDestroyNode(&pSaveCursor);
     }
     /* If up containted */
-    else if (pRange->base < baseAddress && pRange->limit <= limit)
+    else if (pRange->base < baseAddress &&
+             (pRange->limit == 0 || pRange->limit > baseAddress) &&
+             (limit == 0 || (pRange->limit != 0 && pRange->limit <= limit)))
     {
+      saveLimit     = pRange->limit;
       pRange->limit = baseAddress;
 
       /* Update the rest to remove */
-      if (limit == pRange->limit)
+      if (limit == saveLimit || saveLimit == 0)
       {
-        limit = 0;
+        hasMore = false;
       }
       else
       {
-        baseAddress = pRange->limit;
+        baseAddress = saveLimit;
       }
       pCursor = pCursor->pNext;
     }
     /* If down containted */
-    else if (pRange->base >= baseAddress && pRange->limit > limit)
+    else if (pRange->base >= baseAddress &&
+             pRange->base < limit &&
+             limit != 0 && (pRange->limit == 0 || pRange->limit > limit))
     {
       /* Update the rest to remove */
       pRange->base = limit;
+      pCursor->priority = KERNEL_VIRTUAL_ADDR_MAX - pRange->base;
 
       /* We are done*/
-      limit = 0;
+      hasMore = false;
     }
     /* If inside */
-    else if (pRange->base < baseAddress && pRange->limit > limit)
+    else if (pRange->base < baseAddress &&
+             limit != 0 && (pRange->limit == 0 || pRange->limit > limit))
     {
       /* Save next limit */
       saveLimit = pRange->limit;
@@ -1149,7 +1179,7 @@ static void _RemoveBlock(S_MemoryList* pList,
       /* Create new node */
       if (pList->pAllocPool == NULL)
       {
-        pRange = KMalloc(sizeof(S_MemoryRange), KMALLOC_FREE_POOL);
+        pRange = KMalloc(sizeof(S_MemoryRange));
       }
       else
       {
@@ -1173,7 +1203,7 @@ static void _RemoveBlock(S_MemoryList* pList,
                      KERNEL_VIRTUAL_ADDR_MAX - baseAddress);
 
       /* We are done*/
-      limit = 0;
+      hasMore = false;
     }
     else
     {
@@ -1205,8 +1235,8 @@ static uintptr_t _GetBlock(S_MemoryList* pList, const size_t kLength)
   {
     pRange = (S_MemoryRange *)pCursor->pData;
 
-    if (pRange->base + kLength <= pRange->limit ||
-        ((pRange->base + kLength > pRange->base) && pRange->limit == 0))
+    if (kLength <= (pRange->limit - pRange->base) ||
+        (pRange->limit == 0 && pRange->base == 0))
     {
       retBlock = pRange->base;
 
@@ -1262,8 +1292,8 @@ static uintptr_t _GetBlockFromEnd(S_MemoryList* pList, const size_t kLength)
   {
     pRange = (S_MemoryRange *)pCursor->pData;
 
-    if (pRange->base + kLength <= pRange->limit ||
-        ((pRange->base + kLength > pRange->base) && pRange->limit == 0))
+    if (kLength <= (pRange->limit - pRange->base) ||
+        (pRange->limit == 0 && pRange->base == 0))
     {
       retBlock = pRange->limit - kLength;
 
@@ -1328,6 +1358,12 @@ static uintptr_t _AllocateFrames(const size_t kFrameCount)
     }
   }
 
+  KERNEL_DEBUG(MEMORY_DEBUG_ENABLED,
+               MODULE_NAME,
+               "Allocated %zu frames at physical address 0x%p",
+               kFrameCount,
+               (void*)baseAddr);
+
   return baseAddr;
 }
 
@@ -1339,6 +1375,12 @@ static void _ReleaseFrames(const uintptr_t kBaseAddress,
   uint16_t* pRefCount;
 
   physAddr = kBaseAddress;
+
+  KERNEL_DEBUG(MEMORY_DEBUG_ENABLED,
+               MODULE_NAME,
+               "Releasing %zu frames at physical address 0x%p",
+               kFrameCount,
+               (void*)physAddr);
 
   /* Increment the reference count */
   for (i = 0; i < kFrameCount; ++i)
@@ -1772,6 +1814,7 @@ static void _ReleasePageDir(const uintptr_t kPhysTable,
   uintptr_t  levelAddrCount;
   uint32_t   i;
   uint16_t*  pRefCount;
+  bool       release;
 
   MEM_ASSERT(kLevel > 0,
              "Invalid page directory level in release",
@@ -1842,13 +1885,15 @@ static void _ReleasePageDir(const uintptr_t kPhysTable,
                      ERR_UNAUTHORIZED_ACTION,
                      false);
           *pRefCount = *pRefCount - 1;
+          release = *pRefCount == 0;
+
+          _UnlockReferenceCount(frameAddr);
 
           /* If not one uses the frame, release the frame */
-          if (*pRefCount == 0)
+          if (release == true)
           {
-            _ReleaseFrames(frameAddr, 1);
+            _AddBlock(&sPhysMemList, frameAddr, KERNEL_PAGE_SIZE);
           }
-          _UnlockReferenceCount(frameAddr);
         }
       }
     }
@@ -1892,6 +1937,7 @@ static uintptr_t _GetPhysAddr(const uintptr_t kVirtualAddress,
   uintptr_t* pPageTable[4];
   uint16_t   pmlEntry[4];
   int8_t     j;
+  uintptr_t  entry;
 
   retPhysAddr = MEMMGR_PHYS_ADDR_ERROR;
 
@@ -1918,21 +1964,38 @@ static uintptr_t _GetPhysAddr(const uintptr_t kVirtualAddress,
       pPageTable[j] = (uintptr_t *)GET_VIRT_MEM_ADDR(kPageDir);
     }
 
-    if ((pPageTable[j][pmlEntry[j]] & PAGE_FLAG_PRESENT) != 0)
+    entry = pPageTable[j][pmlEntry[j]];
+    if ((entry & PAGE_FLAG_PRESENT) != 0)
     {
+      if (j == 2 && (entry & PAGE_FLAG_PAGE_SIZE_1GB) != 0)
+      {
+        if (pFlags != NULL)
+        {
+          *pFlags = (uint32_t)entry;
+        }
+        retPhysAddr = ((entry & sPhysAddressWidthMask) & ~(KERNEL_MEM_1GB - 1ULL)) |
+                      (kVirtualAddress & (KERNEL_MEM_1GB - 1ULL));
+        return retPhysAddr;
+      }
+
+      if (j == 1 && (entry & PAGE_FLAG_PAGE_SIZE_2MB) != 0)
+      {
+        if (pFlags != NULL)
+        {
+          *pFlags = (uint32_t)entry;
+        }
+        retPhysAddr = ((entry & sPhysAddressWidthMask) & ~(KERNEL_MEM_2MB - 1ULL)) |
+                      (kVirtualAddress & (KERNEL_MEM_2MB - 1ULL));
+        return retPhysAddr;
+      }
+
       if (j == 0)
       {
         if (pFlags != NULL)
         {
-          retPhysAddr = pPageTable[j][pmlEntry[j]];
-          *pFlags = retPhysAddr;
-          retPhysAddr = (retPhysAddr & sPhysAddressWidthMask) & ~PAGE_SIZE_MASK;
+          *pFlags = (uint32_t)entry;
         }
-        else
-        {
-          retPhysAddr = (pPageTable[j][pmlEntry[j]] & sPhysAddressWidthMask) &
-                        ~PAGE_SIZE_MASK;
-        }
+        retPhysAddr = (entry & sPhysAddressWidthMask) & ~PAGE_SIZE_MASK;
       }
     }
     else
@@ -1970,19 +2033,23 @@ static void _DetectMemory(void)
   while (kpPhysMemNode != NULL)
   {
     /* Align the base address and size */
-    baseAddress = ALIGN_UP(FDTTOCPU64(kpPhysMemNode->baseAddress),
-                           KERNEL_PAGE_SIZE);
-    initSize = baseAddress - FDTTOCPU64(kpPhysMemNode->baseAddress);
-    initSize = ALIGN_DOWN(FDTTOCPU64(kpPhysMemNode->size) - initSize,
-                          KERNEL_PAGE_SIZE);
+    baseAddress = ALIGN_UP(kpPhysMemNode->baseAddress,  KERNEL_PAGE_SIZE);
+    initSize = baseAddress - kpPhysMemNode->baseAddress;
+    if (kpPhysMemNode->size > initSize)
+    {
+      initSize = ALIGN_DOWN(kpPhysMemNode->size - initSize, KERNEL_PAGE_SIZE);
 
-    MEM_ASSERT(baseAddress + initSize <= KERNEL_MAX_MEM_PHYS,
-               "Kernel does not support physical memory over 511GB",
-               ERR_NOT_SUPPORTED,
-               false);
+      if (initSize > 0U)
+      {
+        MEM_ASSERT(baseAddress + initSize <= KERNEL_MAX_MEM_PHYS,
+                   "Kernel does not support physical memory over 511GB",
+                   ERR_NOT_SUPPORTED,
+                   false);
 
-    /* Add block to the free frames */
-    _AddBlock(&sPhysMemList, baseAddress, initSize);
+        /* Add block to the free frames */
+        _AddBlock(&sPhysMemList, baseAddress, initSize);
+      }
+    }
 
     /* Go to next node */
     kpPhysMemNode = kpPhysMemNode->pNextNode;
@@ -1993,9 +2060,8 @@ static void _DetectMemory(void)
   kpCursor = kpResMemNode;
   while (kpCursor != NULL)
   {
-    baseAddress = ALIGN_DOWN(FDTTOCPU64(kpCursor->baseAddress),
-                             KERNEL_PAGE_SIZE);
-    size = ALIGN_UP(FDTTOCPU64(kpCursor->size), KERNEL_PAGE_SIZE);
+    baseAddress = ALIGN_DOWN(kpCursor->baseAddress, KERNEL_PAGE_SIZE);
+    size = ALIGN_UP(kpCursor->size, KERNEL_PAGE_SIZE);
 
     _RemoveBlock(&sPhysMemList, baseAddress, size);
 
@@ -2025,11 +2091,11 @@ static void _DetectMemory(void)
 static uintptr_t _MapTranslationTable(void)
 {
   uintptr_t              baseAddress;
-  size_t                 size;
   size_t                 initSize;
   size_t                 frameCount;
   size_t                 nbEntries;
   size_t                 neededSize;
+  uintptr_t              maxPhysAddr;
   uintptr_t              frameTable;
   uintptr_t              alignedAddr;
   uintptr_t              physFrameTable;
@@ -2043,27 +2109,28 @@ static uintptr_t _MapTranslationTable(void)
              ERR_NO_MEMORY,
              false);
 
-  /* Compute the memory needed for the flat map */
-  size = 0;
+  /* Compute the highest physical address needed for the flat map */
+  maxPhysAddr = 0;
   while (kpPhysMemNode != NULL)
   {
-    baseAddress = ALIGN_DOWN(FDTTOCPU64(kpPhysMemNode->baseAddress),
-                             KERNEL_MEM_2MB);
-    initSize = FDTTOCPU64(kpPhysMemNode->baseAddress) - baseAddress;
-    initSize = ALIGN_UP(FDTTOCPU64(kpPhysMemNode->size) + initSize,
-                        KERNEL_MEM_2MB);
+    baseAddress = ALIGN_DOWN(kpPhysMemNode->baseAddress, KERNEL_MEM_2MB);
+    initSize = kpPhysMemNode->baseAddress - baseAddress;
+    initSize = ALIGN_UP(kpPhysMemNode->size + initSize, KERNEL_MEM_2MB);
 
     MEM_ASSERT(baseAddress + initSize <= KERNEL_MAX_MEM_PHYS,
                "Kernel does not support physical memory over 511GB",
                ERR_NOT_SUPPORTED,
                false);
 
-    size += initSize;
+    if (baseAddress + initSize > maxPhysAddr)
+    {
+      maxPhysAddr = baseAddress + initSize;
+    }
     kpPhysMemNode = kpPhysMemNode->pNextNode;
   }
 
   /* Get the number of frames needed for the mapping */
-  nbEntries  = (size + KERNEL_MEM_2MB - 1) / KERNEL_MEM_2MB;
+  nbEntries  = (maxPhysAddr + KERNEL_MEM_2MB - 1) / KERNEL_MEM_2MB;
   frameCount = (nbEntries + KERNEL_PGDIR_ENTRY_COUNT - 1) /
                KERNEL_PGDIR_ENTRY_COUNT;
   MEM_ASSERT(frameCount > 0 && frameCount < 512,
@@ -2074,6 +2141,12 @@ static uintptr_t _MapTranslationTable(void)
   neededSize = frameCount * KERNEL_PAGE_SIZE;
   frameTable = (uintptr_t)NULL;
 
+  KERNEL_DEBUG(MEMORY_DEBUG_ENABLED,
+               MODULE_NAME,
+               "Mapping translation table for %zu entries (%zu frames)",
+               nbEntries,
+               frameCount);
+
   /* Find a contiguous range containing a 2MB-aligned block >= 2MB */
   SpinlockAcquire(&sPhysMemList.lock);
   pCursor = sPhysMemList.pQueue->pHead;
@@ -2081,6 +2154,12 @@ static uintptr_t _MapTranslationTable(void)
   {
     pRange      = (S_MemoryRange*)pCursor->pData;
     alignedAddr = ALIGN_UP(MAX(pRange->base, KERNEL_MEM_2MB), KERNEL_MEM_2MB);
+
+    KERNEL_DEBUG(MEMORY_DEBUG_ENABLED,
+                 MODULE_NAME,
+                 "Checking range 0x%p - 0x%p for translation table",
+                 (void*)pRange->base,
+                 (void*)pRange->limit);
 
     if (alignedAddr >= pRange->base &&
         alignedAddr + neededSize > alignedAddr &&
@@ -2102,6 +2181,12 @@ static uintptr_t _MapTranslationTable(void)
   /* Reserve only the exact aligned contiguous slice */
   _RemoveBlock(&sPhysMemList, frameTable, neededSize);
 
+  KERNEL_DEBUG(MEMORY_DEBUG_ENABLED,
+               MODULE_NAME,
+               "Reserved %zu bytes for translation table at 0x%p",
+               neededSize,
+               (void*)frameTable);
+
   /* Map the table */
   physFrameTable = (uintptr_t)_physicalMapTranslationPage - KERNEL_MEM_OFFSET;
   _physicalMapDir[KERNEL_PGDIR_ENTRY_COUNT - 1] = physFrameTable |
@@ -2116,8 +2201,9 @@ static uintptr_t _MapTranslationTable(void)
                                    PAGE_FLAG_READ_WRITE |
                                    PAGE_FLAG_GLOBAL |
                                    PAGE_FLAG_PRESENT;
-  physFrameTable = KERNEL_MEM_PML4_ENTRY * 512ULL * KERNEL_MEM_1GB +
-                   511ULL * KERNEL_MEM_2MB;
+  physFrameTable = _MakeCanonical(KERNEL_MEM_PML4_ENTRY * 512ULL * KERNEL_MEM_1GB +
+                                  511ULL * KERNEL_MEM_1GB,
+                                  false);
   CPUInvalidateTLBEntry(physFrameTable);
 
   return frameTable;
@@ -2133,6 +2219,7 @@ static void _CreateFlatMap(void)
   uintptr_t              frameTable;
   uintptr_t              nextPtable;
   uintptr_t*             pTable;
+  uintptr_t              tableVirt;
   uintptr_t              startTranslationAddr;
   const S_FDTMemoryNode* kpPhysMemNode;
 
@@ -2153,11 +2240,9 @@ static void _CreateFlatMap(void)
     while (kpPhysMemNode != NULL)
     {
       /* Align the base address and size */
-      baseAddress = ALIGN_DOWN(FDTTOCPU64(kpPhysMemNode->baseAddress),
-                               KERNEL_MEM_2MB);
-      initSize = FDTTOCPU64(kpPhysMemNode->baseAddress) - baseAddress;
-      initSize = ALIGN_UP(FDTTOCPU64(kpPhysMemNode->size) + initSize,
-                          KERNEL_MEM_2MB);
+      baseAddress = ALIGN_DOWN(kpPhysMemNode->baseAddress, KERNEL_MEM_2MB);
+      initSize = kpPhysMemNode->baseAddress - baseAddress;
+      initSize = ALIGN_UP(kpPhysMemNode->size + initSize, KERNEL_MEM_2MB);
 
       /* Add to the page-to-frame directory */
       size = 0;
@@ -2171,9 +2256,20 @@ static void _CreateFlatMap(void)
         /* If not present, add a new frame */
         if ((_physicalMapDir[frameTable] & PAGE_FLAG_PRESENT) == 0)
         {
+          MEM_ASSERT(usedFrames < KERNEL_PGDIR_ENTRY_COUNT,
+                     "Exceeded flat map translation page capacity",
+                     ERR_NO_MEMORY,
+                     false);
+
           /* Get the frame and increment */
           nextPtable = startTranslationAddr + usedFrames * KERNEL_PAGE_SIZE;
           ++usedFrames;
+          tableVirt = _MakeCanonical(
+              KERNEL_MEM_PML4_ENTRY * 512ULL * KERNEL_MEM_1GB +
+              511ULL * KERNEL_MEM_1GB +
+              (nextPtable - startTranslationAddr), false);
+          memset((void*)tableVirt, 0, KERNEL_PAGE_SIZE);
+
           nextPtable = _MakeCanonical(nextPtable, true);
 
           _physicalMapDir[frameTable] = nextPtable |
@@ -2187,9 +2283,8 @@ static void _CreateFlatMap(void)
                                      ~PAGE_SIZE_MASK) -
                                         startTranslationAddr,
                                     true);
-        nextPtable = KERNEL_MEM_PML4_ENTRY * 512ULL *
-                         KERNEL_MEM_1GB +
-                     511ULL * KERNEL_MEM_2MB * 512ULL +
+        nextPtable = KERNEL_MEM_PML4_ENTRY * 512ULL * KERNEL_MEM_1GB +
+                     511ULL * KERNEL_MEM_1GB +
                      nextPtable;
         pTable = (uintptr_t *)_MakeCanonical(nextPtable, false);
         pTable[frameEntry] = ((frameTable * KERNEL_MEM_1GB) +
@@ -2214,11 +2309,9 @@ static void _CreateFlatMap(void)
     while (kpPhysMemNode != NULL)
     {
       /* Align the base address and size */
-      baseAddress = ALIGN_DOWN(FDTTOCPU64(kpPhysMemNode->baseAddress),
-                               KERNEL_MEM_1GB);
-      initSize = FDTTOCPU64(kpPhysMemNode->baseAddress) - baseAddress;
-      initSize = ALIGN_UP(FDTTOCPU64(kpPhysMemNode->size) + initSize,
-                          KERNEL_MEM_1GB);
+      baseAddress = ALIGN_DOWN(kpPhysMemNode->baseAddress, KERNEL_MEM_1GB);
+      initSize = kpPhysMemNode->baseAddress - baseAddress;
+      initSize = ALIGN_UP(kpPhysMemNode->size + initSize, KERNEL_MEM_1GB);
 
       MEM_ASSERT(baseAddress + initSize <= KERNEL_MAX_MEM_PHYS,
                  "Kernel does not support physical memory over 511GB",
@@ -2297,13 +2390,23 @@ static void _CreateFramesMetadata(void)
 
     _RemoveBlock(&sPhysMemList, refCountFrames, metaPages * KERNEL_PAGE_SIZE);
 
-    pMetaTable = KMalloc(sizeof(S_FrameMetadataTable), KMALLOC_NO_FREE_POOL);
+    pMetaTable = KMallocNoFree(sizeof(S_FrameMetadataTable));
+    MEM_ASSERT(pMetaTable != NULL,
+               "Failed to allocate meta table.",
+               ERR_NO_MEMORY,
+               false);
+
     pMetaTable->firstFrame     = base;
     pMetaTable->lastFrame      = limit;
     pMetaTable->pRefCountTable = NULL;
     pMetaTable->pNext          = NULL;
 
-    pPending = KMalloc(sizeof(S_PendingFrameMeta), KMALLOC_FREE_POOL);
+    pPending = KMalloc(sizeof(S_PendingFrameMeta));
+    MEM_ASSERT(pPending != NULL,
+               "Failed to allocate pending meta table.",
+               ERR_NO_MEMORY,
+               false);
+
     pPending->pTable         = pMetaTable;
     pPending->refCountFrames = refCountFrames;
     pPending->metaPages      = metaPages;
@@ -2510,6 +2613,14 @@ static void _MapKernelRegion(uintptr_t*      pLastSectionStart,
                  0,
                  KERNEL_PAGE_SIZE);
         }
+      }
+      else if (i == 0)
+      {
+        PANIC(ERR_UNAUTHORIZED_ACTION,
+              MODULE_NAME,
+              "Kernel page already mapped in _MapKernelRegion",
+              false,
+              false);
       }
     }
 
@@ -2763,7 +2874,6 @@ static E_Return _MemoryMapUser(uintptr_t*     pTableLevel,
         if (error != NO_ERROR)
         {
           /* The recursive partially errored mapping was released*/
-          *pPageCount = startPageCount;
           break;
         }
       }
@@ -2801,11 +2911,12 @@ static E_Return _MemoryUnmapUser(uintptr_t*    pTableLevel,
                                  size_t*       pPageCount,
                                  const uint8_t kLevel)
 {
-  uint32_t   i;
-  uint32_t   addrEntryIdx;
-  uintptr_t  nextDirLevelFrame;
-  uintptr_t* pNextDirLevelPage;
-  E_Return   error;
+  uint32_t        i;
+  uint32_t        addrEntryIdx;
+  uintptr_t       nextDirLevelFrame;
+  uintptr_t*      pNextDirLevelPage;
+  E_Return        error;
+  S_IPIParameters ipiParams;
 
   if (*pPageCount == 0)
   {
@@ -2889,6 +3000,11 @@ static E_Return _MemoryUnmapUser(uintptr_t*    pTableLevel,
       {
         /* Unset the mapping */
         pTableLevel[addrEntryIdx] = 0;
+
+        CPUInvalidateTLBEntry(*pVirtAddress);
+        ipiParams.function = IPI_FUNC_TLB_INVAL;
+        ipiParams.pData    = (void*)*pVirtAddress;
+        CPUSendIPI(CPU_IPI_BROADCAST_TO_OTHER, &ipiParams);
 
         /* Update position */
         *pVirtAddress += KERNEL_PAGE_SIZE;
@@ -3025,27 +3141,27 @@ void MemoryInit(void)
 
   /* Initialize structures */
   sPhysMemList.pQueue = KQueueCreate(NULL);
+  MEM_ASSERT(sPhysMemList.pQueue != NULL,
+             "Failed to create physical memory list",
+             ERR_NO_MEMORY,
+             false);
+
   sPhysMemList.pAllocPool = NULL;
   SPINLOCK_INIT(sPhysMemList.lock);
 
   sKernelFreePagesList.pQueue = KQueueCreate(NULL);
+  MEM_ASSERT(sKernelFreePagesList.pQueue != NULL,
+             "Failed to create kernel free pages list",
+             ERR_NO_MEMORY,
+             false);
+
   sKernelFreePagesList.pAllocPool = NULL;
   SPINLOCK_INIT(sKernelFreePagesList.lock);
 
   sPhysAddressWidthMask = ((1ULL << sPhysAddressWidth) - 1);
   sCanonicalBound = ((1ULL << (sVirtAddressWidth - 1)) - 1);
 
-  /* Setup the PAT as follows:
-   * WC UC- WT WB UC UC- WT WB
-   */
-  __asm__ __volatile__("mov $0x277, %%rcx\n\t"
-                       "rdmsr\n\t"
-                       "and $0xFFFFFFFFF8FFFFFF, %%rdx\n\t"
-                       "or  $0x01000000, %%rdx\n\t"
-                       "wrmsr\n\t"
-                       :
-                       :
-                       : "rax", "rcx", "rdx");
+  MemoryAPInit();
 
   /* Setup the memory frames mapping */
   spKernelPageDir[KERNEL_MEM_PML4_ENTRY] =
@@ -3113,6 +3229,24 @@ void MemoryInit(void)
              "Failed to register the page fault handler",
              error,
              false);
+
+  /* Once the memory is initialized, we can enable the kernel heap expansion */
+  KernelHeapEnableExpansion();
+}
+
+void MemoryAPInit(void)
+{
+  /* Setup the PAT as follows:
+   * WC UC- WT WB UC UC- WT WB
+   */
+  __asm__ __volatile__("mov $0x277, %%rcx\n\t"
+                       "rdmsr\n\t"
+                       "and $0xFFFFFFFFF8FFFFFF, %%rdx\n\t"
+                       "or  $0x01000000, %%rdx\n\t"
+                       "wrmsr\n\t"
+                       :
+                       :
+                       : "rax", "rcx", "rdx");
 }
 
 void* MemoryKernelMap(const void*    kPhysicalAddress,
@@ -3218,7 +3352,7 @@ E_Return MemoryKernelUnmap(const void* kVirtualAddress, const size_t kSize)
 
     /* Check if actually kernel addresses */
     if ((uintptr_t)kVirtualAddress >= sKernelVirtualMemBounds.base &&
-        (uintptr_t)kVirtualAddress + kSize < sKernelVirtualMemBounds.limit &&
+        (uintptr_t)kVirtualAddress + kSize <= sKernelVirtualMemBounds.limit + 1U &&
         (uintptr_t)kVirtualAddress + kSize >= (uintptr_t)kVirtualAddress)
     {
       SpinlockAcquire(&sLock);
@@ -3301,6 +3435,7 @@ uintptr_t MemoryMapStack(const size_t     kSize,
       newFrame = _AllocateFrames(1);
       if (newFrame == 0)
       {
+        error = ERR_NO_MEMORY;
         break;
       }
 
@@ -3388,7 +3523,7 @@ void MemoryUnmapStack(const uintptr_t  kEndAddress,
   if (kIsKernel == true)
   {
     /* Check if actually kernel addresses */
-    MEM_ASSERT((uintptr_t)kEndAddress <= sKernelVirtualMemBounds.limit &&
+    MEM_ASSERT((uintptr_t)kEndAddress <= sKernelVirtualMemBounds.limit + 1U &&
                    (uintptr_t)kEndAddress - kSize >=
                        sKernelVirtualMemBounds.base,
                "Trying to release kernel stack our of kernel space",
@@ -3460,13 +3595,11 @@ uintptr_t MemoryMgrGetPhysAddr(const uintptr_t        kVirtualAddress,
     pMemInfo = kpProcess->pMemoryData;
     pageDir = pMemInfo->PDPhysAddress;
 
-    SpinlockAcquire(&sLock);
     SpinlockAcquire(&pMemInfo->lock);
 
     retPhysAddr = _GetPhysAddr(kVirtualAddress, pageDir, pFlags);
 
     SpinlockRelease(&pMemInfo->lock);
-    SpinlockRelease(&sLock);
   }
 
   return retPhysAddr;
@@ -3502,6 +3635,7 @@ void* MemoryKernelAllocate(const size_t   kSize,
         newFrame = _AllocateFrames(1);
         if (newFrame == 0)
         {
+          error = ERR_NO_MEMORY;
           break;
         }
 
@@ -3582,7 +3716,7 @@ E_Return MemoryKernelFree(const void* kVirtualAddress, const size_t kSize)
       (kSize & PAGE_SIZE_MASK) == 0 &&
       kSize >= KERNEL_PAGE_SIZE &&
       (uintptr_t)kVirtualAddress >= sKernelVirtualMemBounds.base &&
-      (uintptr_t)kVirtualAddress + kSize <= sKernelVirtualMemBounds.limit &&
+      (uintptr_t)kVirtualAddress + kSize <= sKernelVirtualMemBounds.limit + 1U &&
       (uintptr_t)kVirtualAddress + kSize >= (uintptr_t)kVirtualAddress)
   {
     /* Get the page count */
@@ -3680,6 +3814,7 @@ E_Return MemoryCreateProcessDataAndHeap(S_KernelProcess* pProcess)
 
               /* Finish initialization */
               pMemProcInfo->freePageTable.pAllocPool = pProcess->pHeap;
+              pMemProcInfo->allocatedMemory = 0;
               SPINLOCK_INIT(pMemProcInfo->freePageTable.lock);
 
               /* Add free pages */
@@ -3717,6 +3852,11 @@ E_Return MemoryCreateProcessDataAndHeap(S_KernelProcess* pProcess)
         /* When the scheduler is not initialized, use the kernel page dir */
         pMemProcInfo->PDPhysAddress = (uintptr_t)spKernelPageDir -
                                       KERNEL_MEM_OFFSET;
+        pMemProcInfo->freePageTable.pQueue     = NULL;
+        pMemProcInfo->freePageTable.pAllocPool = NULL;
+        SPINLOCK_INIT(pMemProcInfo->freePageTable.lock);
+        SPINLOCK_INIT(pMemProcInfo->lock);
+        pMemProcInfo->allocatedMemory = 0;
       }
 
       pProcess->pMemoryData = pMemProcInfo;
@@ -3842,6 +3982,7 @@ E_Return MemoryUserMapDirect(const void*      kPhysicalAddress,
         _RemoveBlock(&pMemProcInfo->freePageTable,
                      (uintptr_t)kVirtualAddress,
                      kSize);
+        pMemProcInfo->allocatedMemory += kSize;
       }
     }
     else
@@ -3903,6 +4044,11 @@ E_Return MemoryUserUnmap(const void*      kVirtualAddress,
                  error,
                  false);
 
+      if (error == NO_ERROR && pMemProcInfo->allocatedMemory >= kSize)
+      {
+        pMemProcInfo->allocatedMemory -= kSize;
+      }
+
       SpinlockRelease(&pMemProcInfo->lock);
 
       if (error == NO_ERROR && kAddToPagePool == true)
@@ -3939,7 +4085,8 @@ void* MemoryUserAllocate(const size_t     kSize,
   S_ProcessMemoryMetadata* pMemInfo;
 
   /* Check size and flags */
-  if ((kSize & PAGE_SIZE_MASK) == 0 &&
+  if (pProcess != NULL && pError != NULL &&
+      (kSize & PAGE_SIZE_MASK) == 0 &&
       kSize >= KERNEL_PAGE_SIZE &&
       (kFlags & MEMMGR_MAP_HARDWARE) != MEMMGR_MAP_HARDWARE)
   {
@@ -3960,13 +4107,14 @@ void* MemoryUserAllocate(const size_t     kSize,
         newFrame = _AllocateFrames(1);
         if (newFrame == 0)
         {
+          *pError = ERR_NO_MEMORY;
           break;
         }
 
         *pError = _MemoryMap(pageBaseAddress + i * KERNEL_PAGE_SIZE,
                              newFrame,
                              1,
-                             kFlags,
+                             kFlags | MEMMGR_MAP_USER,
                              pMemInfo->PDPhysAddress);
         if (*pError != NO_ERROR)
         {
@@ -4005,6 +4153,10 @@ void* MemoryUserAllocate(const size_t     kSize,
         }
         _ReleaseUserPages(pageBaseAddress, pageCount, pProcess);
         pageBaseAddress = (uintptr_t)NULL;
+      }
+      else
+      {
+        pMemInfo->allocatedMemory += kSize;
       }
 
       SpinlockRelease(&pMemInfo->lock);
@@ -4048,33 +4200,50 @@ E_Return MemoryUserFree(const void*      kVirtualAddress,
 
     SpinlockAcquire(&pMemInfo->lock);
 
-    /* Free the frames and memory */
-    for (i = 0; i < pageCount; ++i)
+    /* Verify full range is currently mapped to user space before freeing */
+    if (_IsMapped((uintptr_t)kVirtualAddress,
+                  pageCount,
+                  pMemInfo->PDPhysAddress,
+                  true,
+                  MEMMGR_MAP_USER) == true)
     {
-      frameAddr = _GetPhysAddr((uintptr_t)kVirtualAddress +
-                                   KERNEL_PAGE_SIZE * i,
-                               pMemInfo->PDPhysAddress,
-                               NULL);
-      MEM_ASSERT(frameAddr != MEMMGR_PHYS_ADDR_ERROR,
-                 "Invalid physical frame",
-                 ERR_UNAUTHORIZED_ACTION,
-                 false);
-      _ReleaseFrames(frameAddr, 1);
+      for (i = 0; i < pageCount; ++i)
+      {
+        frameAddr = _GetPhysAddr((uintptr_t)kVirtualAddress +
+                                    KERNEL_PAGE_SIZE * i,
+                                pMemInfo->PDPhysAddress,
+                                NULL);
+        MEM_ASSERT(frameAddr != MEMMGR_PHYS_ADDR_ERROR,
+                  "Invalid physical frame",
+                  ERR_UNAUTHORIZED_ACTION,
+                  false);
+        _ReleaseFrames(frameAddr, 1);
+      }
+
+      /* Unmap the memory */
+      error = _MemoryUnmap((uintptr_t)kVirtualAddress,
+                          pageCount,
+                          pMemInfo->PDPhysAddress);
+      MEM_ASSERT(error == NO_ERROR,
+                "Invalid unmapping frame",
+                ERR_UNAUTHORIZED_ACTION,
+                false);
+
+      if (pMemInfo->allocatedMemory >= kSize)
+      {
+        pMemInfo->allocatedMemory -= kSize;
+      }
+
+      SpinlockRelease(&pMemInfo->lock);
+
+      /* Release pages */
+      _ReleaseUserPages((uintptr_t)kVirtualAddress, pageCount, pProcess);
     }
-
-    /* Unmap the memory */
-    error = _MemoryUnmap((uintptr_t)kVirtualAddress,
-                         pageCount,
-                         pMemInfo->PDPhysAddress);
-    MEM_ASSERT(error == NO_ERROR,
-               "Invalid unmapping frame",
-               ERR_UNAUTHORIZED_ACTION,
-               false);
-
-    SpinlockRelease(&pMemInfo->lock);
-
-    /* Release pages */
-    _ReleaseUserPages((uintptr_t)kVirtualAddress, pageCount, pProcess);
+    else
+    {
+      SpinlockRelease(&pMemInfo->lock);
+      error = ERR_UNAUTHORIZED_ACTION;
+    }
   }
   else
   {
@@ -4165,6 +4334,15 @@ void* SyscallMemoryMap(void* pParam0,
   fd     = (int32_t)(uintptr_t)pParam3;
   offset = (size_t)pParam4;
 
+  /* Validate user output pointer strictly as user-accessible RW memory first */
+  if ((uintptr_t)addr < USER_MEMORY_START ||
+      (uintptr_t)addr + sizeof(void*) > USER_MEMORY_END ||
+      MemoryIsMappedWithFlags(addr, sizeof(void*),
+                              MEMMGR_MAP_USER | MEMMGR_MAP_RW) == false)
+  {
+    return (void*)-1;
+  }
+
   /* Translate the flags to the internal format */
   transFlags = MEMMGR_MAP_USER;
   if ((prot & PROT_NONE) != 0)
@@ -4190,38 +4368,30 @@ void* SyscallMemoryMap(void* pParam0,
   (void)offset;
   (void)fd;
 
-  if (MemoryIsMappedWithFlags(addr, sizeof(void*),
-      MEMMGR_MAP_USER | MEMMGR_MAP_KERNEL | MEMMGR_MAP_RW) == true)
+  mapped = MemoryUserAllocate(length, transFlags, GetCurrentProcess(), &error);
+  if (mapped == NULL || error != NO_ERROR)
   {
-    mapped = MemoryUserAllocate(length, transFlags, GetCurrentProcess(), &error);
-    if (mapped == NULL || error != NO_ERROR)
+    mapped = (void*)-1;
+    if (error == ERR_NO_MEMORY)
     {
-      mapped = (void*)-1;
-      if (error == ERR_NO_MEMORY)
-      {
-        *addr = (void*)(-ENOMEM);
-      }
-      else if (error == ERR_INVALID_PARAMETER)
-      {
-        *addr = (void*)(-EINVAL);
-      }
-      else if (error == ERR_UNAUTHORIZED_ACTION)
-      {
-        *addr = (void*)(-EPERM);
-      }
-      else
-      {
-        *addr = (void*)(-EFAULT);
-      }
+      *addr = (void*)(-ENOMEM);
+    }
+    else if (error == ERR_INVALID_PARAMETER)
+    {
+      *addr = (void*)(-EINVAL);
+    }
+    else if (error == ERR_UNAUTHORIZED_ACTION)
+    {
+      *addr = (void*)(-EPERM);
     }
     else
     {
-      *addr = NULL;
+      *addr = (void*)(-EFAULT);
     }
   }
   else
   {
-    mapped = (void*)-1;
+    *addr = NULL;
   }
 
   return mapped;

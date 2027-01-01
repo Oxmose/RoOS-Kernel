@@ -1,4 +1,5 @@
-#ifdef _TESTING_FRAMEWORK_ENABLED
+#include <TestList.h>
+#if defined(_TESTING_FRAMEWORK_ENABLED) && TEST_IPV4_ENABLED
 
 #include <CPU.h>
 #include <CPUSet.h>
@@ -410,8 +411,8 @@ static void* _IPv4TestRoutine(void* pArg)
     retVal = 0;
   }
   TEST_POINT_ASSERT_INT(TEST_IPV4_MISSING_GATEWAY_ID,
-                        retVal == -EINVAL,
-                        -EINVAL,
+                        retVal == -ENETUNREACH,
+                        -ENETUNREACH,
                         retVal,
                         TEST_IPV4_ENABLED);
 

@@ -1,7 +1,7 @@
 /*******************************************************************************
- * @file FastQueue.h
+ * @file FastQueue.c
  *
- * @see FastQueue.c
+ * @see FastQueue.h
  *
  * @author Alexy Torres Aurora Dugo
  *
@@ -24,6 +24,8 @@
 /* Included headers */
 #include <CPU.h>
 #include <Panic.h>
+#include <stdint.h>
+#include <string.h>
 #include <KernelHeap.h>
 
 /* Configuration files */
@@ -94,21 +96,44 @@ S_FastQueue* FQueueCreate(const size_t kElementCount, const size_t kElementSize)
 {
   S_FastQueue* pNewQueue;
   size_t       maxSize;
+  size_t       bufferBytes;
 
-  /* Create new queue */
-  pNewQueue = KMalloc(sizeof(S_FastQueue), KMALLOC_FREE_POOL);
-  pNewQueue->pBuffer = KMalloc((kElementCount + 1) * kElementSize,
-                               KMALLOC_FREE_POOL);
-
-  maxSize = kElementCount + 1;
-
-  FQUEUE_ASSERT((maxSize != 0) && ((maxSize & (maxSize - 1)) == 0),
-                "FAST Queues must have a size of 2^n - 1",
+  FQUEUE_ASSERT(kElementCount >= 1U && kElementCount < SIZE_MAX,
+                "Invalid element count for FastQueue",
                 ERR_INVALID_PARAMETER);
 
+  FQUEUE_ASSERT(kElementSize >= 1U,
+                "Invalid element size for FastQueue",
+                ERR_INVALID_PARAMETER);
+
+  maxSize = kElementCount + 1U;
+
+  FQUEUE_ASSERT((maxSize & (maxSize - 1U)) == 0U,
+                "FAST Queues must have a size of 2^n - 1",
+                ERR_INVALID_PARAMETER);
+  FQUEUE_ASSERT(maxSize <= (SIZE_MAX / kElementSize),
+                "FastQueue buffer size overflow",
+                ERR_INVALID_PARAMETER);
+
+  bufferBytes = maxSize * kElementSize;
+
+  /* Create new queue */
+  pNewQueue = KMalloc(sizeof(S_FastQueue));
+  if (pNewQueue == NULL)
+  {
+    return NULL;
+  }
+
+  pNewQueue->pBuffer = KMalloc(bufferBytes);
+  if (pNewQueue->pBuffer == NULL)
+  {
+    KFree(pNewQueue);
+    return NULL;
+  }
+
   /* Init the structure */
-  pNewQueue->head = 0;
-  pNewQueue->tail = 0;
+  pNewQueue->head        = 0U;
+  pNewQueue->tail        = 0U;
   pNewQueue->maxSize     = maxSize;
   pNewQueue->elementSize = kElementSize;
 
@@ -129,16 +154,20 @@ void FQueueDestroy(S_FastQueue* pQueue)
 void FQueuePush(S_FastQueue* pQueue, const void* kpData)
 {
   size_t nextIdx;
+  size_t head;
+  size_t tail;
+
+  head = pQueue->head;
+  tail = pQueue->tail;
+  CPUMemoryFenceAcquire();
 
   /* Get the next write index */
-  nextIdx = (pQueue->head + 1) & (pQueue->maxSize - 1);
+  nextIdx = (head + 1U) & (pQueue->maxSize - 1U);
 
-  FQUEUE_ASSERT(nextIdx != pQueue->tail,
-                "Full Fast Queue",
-                ERR_UNAUTHORIZED_ACTION);
+  FQUEUE_ASSERT(nextIdx != tail, "Full Fast Queue", ERR_UNAUTHORIZED_ACTION);
 
   /* Copy the data */
-  memcpy(pQueue->pBuffer + pQueue->head * pQueue->elementSize,
+  memcpy((uint8_t*)pQueue->pBuffer + (head * pQueue->elementSize),
          kpData,
          pQueue->elementSize);
 
@@ -149,24 +178,29 @@ void FQueuePush(S_FastQueue* pQueue, const void* kpData)
 
 bool FQueuePop(S_FastQueue* pQueue, void* pData)
 {
-  bool available;
+  bool   available;
+  size_t head;
+  size_t tail;
+
+  tail = pQueue->tail;
+  head = pQueue->head;
 
   /* Check if available */
-  if (pQueue->tail != pQueue->head)
+  if (tail != head)
   {
-    /* Wait for all read to be done */
+    /* Pair with producer's release fence before reading slot */
     CPUMemoryFenceAcquire();
 
     /* Copy the data */
     memcpy(pData,
-           pQueue->pBuffer + pQueue->tail * pQueue->elementSize,
+           (const uint8_t*)pQueue->pBuffer + (tail * pQueue->elementSize),
            pQueue->elementSize);
 
-    /* Wait for all read to be done */
-    CPUMemoryFenceAcquire();
+    /* Ensure slot read completes before publishing updated tail */
+    CPUMemoryFenceRelease();
 
     /* Get the next read index */
-    pQueue->tail = (pQueue->tail + 1) & (pQueue->maxSize - 1);
+    pQueue->tail = (tail + 1U) & (pQueue->maxSize - 1U);
 
     available = true;
   }

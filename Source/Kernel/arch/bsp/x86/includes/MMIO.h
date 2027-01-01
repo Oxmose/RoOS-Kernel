@@ -17,8 +17,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __X86_MMIO_H_
-#define __X86_MMIO_H_
+#ifndef X86_MMIO_H_
+#define X86_MMIO_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -188,6 +188,6 @@ static inline uint64_t _MMIORead64(const volatile void* pAddr)
   return value;
 }
 
-#endif /* #ifndef __X86_MMIO_H_ */
+#endif /* #ifndef X86_MMIO_H_ */
 
 /************************************ EOF *************************************/

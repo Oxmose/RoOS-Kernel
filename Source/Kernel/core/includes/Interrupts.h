@@ -18,8 +18,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __CORE_INTERRUPTS_H_
-#define __CORE_INTERRUPTS_H_
+#ifndef CORE_INTERRUPTS_H_
+#define CORE_INTERRUPTS_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -191,7 +191,7 @@ uint32_t InterruptDisable(void);
  * @brief Acknowleges an interrupt.
  *
  * @details Acknowleges an interrupt. Used for hardware interrupts.
- * @param[in] kTriggerMode The trigger mode of the interrupt.
+ * @param[in] kInterruptId The interrupt to acknowledge.
  */
 void InterruptSetEOI(const uint32_t kInterruptId);
 
@@ -226,10 +226,10 @@ void FreeInterruptLine(const int32_t kInterruptId);
  * interrupts between the cores. The function will return the next core
  * identifier to be used for the next interrupt to be handled.
  *
- * @return The number of interrupts handled.
+ * @return The next core identifier to be used for the interrupt.
  */
 uint32_t GetBalancedInterruptHandlerCore(void);
 
-#endif /* #ifndef __CORE_INTERRUPTS_H_ */
+#endif /* #ifndef CORE_INTERRUPTS_H_ */
 
 /************************************ EOF *************************************/

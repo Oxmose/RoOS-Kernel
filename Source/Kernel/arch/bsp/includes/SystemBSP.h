@@ -16,8 +16,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __BSP_SYSTEM_BSP_H_
-#define __BSP_SYSTEM_BSP_H_
+#ifndef BSP_SYSTEM_BSP_H_
+#define BSP_SYSTEM_BSP_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -64,6 +64,6 @@
  */
 void SystemShutdown(void);
 
-#endif /* #ifndef __BSP_SYSTEM_BSP_H_ */
+#endif /* #ifndef BSP_SYSTEM_BSP_H_ */
 
 /************************************ EOF *************************************/

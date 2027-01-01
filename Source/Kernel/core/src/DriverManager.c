@@ -45,9 +45,6 @@
 /** @brief Compatible property name in FDT */
 #define COMPATIBLE_PROP_NAME "compatible"
 
-/** @brief Pre init attach property name in FDT */
-#define PRE_INIT_PROP_NAME "pre-init-attach"
-
 /** @brief Status property name in FDT */
 #define STATUS_PROP_NAME "status"
 
@@ -81,6 +78,30 @@
 /*******************************************************************************
  * STATIC FUNCTIONS DECLARATIONS
  ******************************************************************************/
+/**
+ * @brief Checks if a FDT node is enabled.
+ *
+ * @details Checks if a FDT node is enabled. The function checks the status
+ * property of the node and returns true if the node is enabled, false
+ * otherwise.
+ *
+ * @param[in] kpNode The node to check.
+ *
+ * @return True if the node is enabled, false otherwise.
+ */
+static bool _IsFdtNodeEnabled(const S_FDTNode* kpNode);
+
+/**
+ * @brief Attaches a compatible FDT driver to a node.
+ *
+ * @details Attaches a compatible FDT driver to a node. The function checks the
+ * compatible property of the node and searches for a matching driver in the
+ * registered drivers table. If a matching driver is found, its attach function
+ * is called.
+ *
+ * @param[in] kpNode The node to attach the driver to.
+ */
+static void _AttachCompatibleFdtDriver(const S_FDTNode* kpNode);
 
 /**
  * @brief Walks the FDT nodes starting from the current node.
@@ -100,7 +121,7 @@ static void _WalkFdtNodes(const S_FDTNode* kpNode);
  * @details Initializes the layer drivers. This function will walk the list of
  * registered layer drivers and call their attach function.
  *
- * @param[in] kPreInit Tells if the pre-init attach nodes should be attached.
+ * @param[in] kPreInit Tells if the pre-init-attach driver should be probed.
  */
 static void _InitLayerDrivers(const bool kPreInit);
 
@@ -110,9 +131,13 @@ static void _InitLayerDrivers(const bool kPreInit);
 
 /************************* Imported global variables **************************/
 /** @brief Start address of the registered layer kernel drivers table */
-extern uintptr_t _START_LYR_DRV_TABLE_ADDR;
+extern const uintptr_t _START_LYR_DRV_TABLE_ADDR[];
+/** @brief End address of the registered layer kernel drivers table */
+extern const uintptr_t _END_LYR_DRV_TABLE_ADDR[];
 /** @brief Start address of the registered FDT kernel drivers table */
-extern uintptr_t _START_FDT_DRV_TABLE_ADDR;
+extern const uintptr_t _START_FDT_DRV_TABLE_ADDR[];
+/** @brief End address of the registered FDT kernel drivers table */
+extern const uintptr_t _END_FDT_DRV_TABLE_ADDR[];
 
 /************************* Exported global variables **************************/
 /* None */
@@ -123,120 +148,196 @@ extern uintptr_t _START_FDT_DRV_TABLE_ADDR;
 /*******************************************************************************
  * FUNCTIONS
  ******************************************************************************/
-static void _WalkFdtNodes(const S_FDTNode* kpNode)
+static bool _IsFdtNodeEnabled(const S_FDTNode* kpNode)
 {
-  const char*     kpCompatible;
-  const char*     kpStatus;
-  S_FDTDriver*    pDriver;
-  uintptr_t       driverTableCursor;
-  size_t          propLen;
-  E_Return        retCode;
-  if (kpNode != NULL)
-  {
-    /* Manage disabled nodes */
-    kpStatus = FDTGetProp(kpNode, STATUS_PROP_NAME, &propLen);
-    if (kpStatus == NULL || (propLen == 5 && strcmp(kpStatus, "okay") == 0))
-    {
-      /* Get the node compatible */
-      kpCompatible = FDTGetProp(kpNode, COMPATIBLE_PROP_NAME, &propLen);
-      if (kpCompatible != NULL && propLen > 0)
-      {
-        /* Get the head of the registered drivers section */
-        driverTableCursor = (uintptr_t)&_START_FDT_DRV_TABLE_ADDR;
-        pDriver = *(S_FDTDriver**)driverTableCursor;
+  const char* kpStatus;
+  size_t      propLen;
+  bool        isEnabled;
 
-        /* Compare with the list of registered drivers */
-        while (pDriver != NULL)
-        {
-          if (strcmp(pDriver->pCompatible, kpCompatible) == 0)
-          {
-            retCode =pDriver->pDriverAttach(kpNode);
-            if (retCode != NO_ERROR)
-            {
-              KERNEL_ERROR("%s failed to attach to node %s with error %d\n",
-                            pDriver->pName,
-                            kpNode->pName,
-                            retCode);
-            }
-            else
-            {
-              KERNEL_INFO("%s attached to node %s\n",
-                          pDriver->pName,
-                          kpNode->pName);
-            }
-          }
-          driverTableCursor += sizeof(uintptr_t);
-          pDriver = *(S_FDTDriver**)driverTableCursor;
-        }
-      }
+  isEnabled = true;
+  propLen   = 0U;
+  kpStatus  = (const char*)FDTGetProp(kpNode, STATUS_PROP_NAME, &propLen);
+
+  if (kpStatus != NULL)
+  {
+    if (propLen == 0U)
+    {
+      /* Empty boolean status; property is invalid/not okay */
+      isEnabled = false;
+    }
+    else if ((propLen == 5U && strncmp(kpStatus, "okay", 5U) == 0) ||
+             (propLen == 3U && strncmp(kpStatus, "ok", 3U) == 0))
+    {
+      isEnabled = true;
+    }
+    else
+    {
+      isEnabled = false;
+    }
+  }
+
+  return isEnabled;
+}
+
+static void _AttachCompatibleFdtDriver(const S_FDTNode* kpNode)
+{
+  const char*        kpCompatible;
+  const char*        kpCompatCursor;
+  const S_FDTDriver* kpDriver;
+  const uintptr_t*   kpDriverTableCursor;
+  size_t             propLen;
+  size_t             offset;
+  size_t             entryLen;
+  E_Return           retCode;
+  bool               attached;
+
+  propLen      = 0U;
+  kpCompatible = (const char*)FDTGetProp(kpNode, COMPATIBLE_PROP_NAME, &propLen);
+  if (kpCompatible == NULL || propLen == 0U)
+  {
+    return;
+  }
+
+  /* Walk compatible stringlist from most specific to most generic */
+  offset   = 0U;
+  attached = false;
+  while (offset < propLen && !attached)
+  {
+    kpCompatCursor = kpCompatible + offset;
+    entryLen       = strnlen(kpCompatCursor, propLen - offset);
+
+    /* Ensure string is NUL-terminated within propLen */
+    if (entryLen == 0U || (offset + entryLen) >= propLen)
+    {
+      break;
     }
 
-    /* Got to next nodes */
-    _WalkFdtNodes(FDTGetChild(kpNode));
-    _WalkFdtNodes(FDTGetNextNode(kpNode));
+    kpDriverTableCursor = _START_FDT_DRV_TABLE_ADDR;
+    while (kpDriverTableCursor < _END_FDT_DRV_TABLE_ADDR)
+    {
+      kpDriver = (const S_FDTDriver*)(*kpDriverTableCursor);
+      if (kpDriver == NULL)
+       {
+        break;
+      }
+
+      DRVMGR_ASSERT(kpDriver->pCompatible != NULL &&
+                    kpDriver->pDriverAttach != NULL,
+                    "Invalid FDT driver descriptor (NULL callback/compatible).",
+                    ERR_INVALID_PARAMETER);
+
+      if (strcmp(kpDriver->pCompatible, kpCompatCursor) == 0)
+      {
+        retCode = kpDriver->pDriverAttach(kpNode);
+        if (retCode != NO_ERROR)
+         {
+          KERNEL_ERROR("%s failed to attach to node %s with error %d\n",
+                       (kpDriver->pName != NULL) ? kpDriver->pName : "UNKNOWN",
+                       (kpNode->pName != NULL) ? kpNode->pName : "UNKNOWN",
+                       retCode);
+        }
+        else
+        {
+          KERNEL_INFO("%s attached to node %s\n",
+                      (kpDriver->pName != NULL) ? kpDriver->pName : "UNKNOWN",
+                      (kpNode->pName != NULL) ? kpNode->pName : "UNKNOWN");
+          attached = true;
+          break;
+         }
+       }
+
+      ++kpDriverTableCursor;
+    }
+
+    offset += entryLen + 1U;
+  }
+}
+
+static void _WalkFdtNodes(const S_FDTNode* kpNode)
+{
+  /* Iterate siblings in a loop to keep stack depth O(tree_depth) */
+  while (kpNode != NULL)
+  {
+    /* Prune entire subtree if node status is disabled */
+    if (_IsFdtNodeEnabled(kpNode))
+    {
+      _AttachCompatibleFdtDriver(kpNode);
+
+      /* Walk children only when parent node is enabled */
+      _WalkFdtNodes(FDTGetChild(kpNode));
+    }
+    kpNode = FDTGetNextNode(kpNode);
   }
 }
 
 static void _InitLayerDrivers(const bool kPreInit)
 {
-  uint32_t       currentLayer;
-  uint32_t       maxLayer;
-  S_LayerDriver* pLayerDriver;
-  uintptr_t      driverTableCursor;
-  E_Return       retCode;
+  uint32_t             currentLayer;
+  uint32_t             maxLayer;
+  const S_LayerDriver* kpLayerDriver;
+  const uintptr_t*     kpDriverTableCursor;
+  E_Return             retCode;
 
   /* Initialize the layer drivers */
   if (kPreInit == true)
   {
-    maxLayer     = 0;
-    currentLayer = 0;
+    maxLayer     = 0U;
+    currentLayer = 0U;
   }
   else
   {
-    maxLayer     = 1;
-    currentLayer = 1;
+    maxLayer     = 1U;
+    currentLayer = 1U;
   }
+
   while (currentLayer <= maxLayer)
   {
-    if (kPreInit == true && currentLayer > 0)
-    {
-      break;
-    }
     KERNEL_DEBUG(DRIVER_MGR_DEBUG_ENABLED,
                   MODULE_NAME,
                   "Attaching layer drivers for layer %d",
                   currentLayer);
-    driverTableCursor = (uintptr_t)&_START_LYR_DRV_TABLE_ADDR;
-    pLayerDriver = *(S_LayerDriver**) driverTableCursor;
-    while (pLayerDriver != NULL)
+    kpDriverTableCursor = _START_LYR_DRV_TABLE_ADDR;
+    while (kpDriverTableCursor < _END_LYR_DRV_TABLE_ADDR)
     {
-      if (pLayerDriver->layer > maxLayer)
+      kpLayerDriver = (const S_LayerDriver*)(*kpDriverTableCursor);
+      if (kpLayerDriver == NULL)
       {
-        maxLayer = pLayerDriver->layer;
+        break;
       }
-      if (pLayerDriver->layer == currentLayer)
+
+      DRVMGR_ASSERT(kpLayerDriver->pDriverAttach != NULL,
+                    "Invalid layer driver descriptor (NULL attach callback).",
+                    ERR_INVALID_PARAMETER);
+
+      if (kPreInit == false && kpLayerDriver->layer > maxLayer)
+      {
+        maxLayer = kpLayerDriver->layer;
+      }
+      if (kpLayerDriver->layer == currentLayer)
       {
         KERNEL_DEBUG(DRIVER_MGR_DEBUG_ENABLED,
                       MODULE_NAME,
                       "Attaching layer driver %s",
-                      pLayerDriver->pName);
-        retCode = pLayerDriver->pDriverAttach();
+                      kpLayerDriver->pName);
+        retCode = kpLayerDriver->pDriverAttach();
         if (retCode != NO_ERROR)
         {
           KERNEL_ERROR("Failed to attach layer driver %s with error %d\n",
-                        pLayerDriver->pName,
+                        kpLayerDriver->pName,
                         retCode);
         }
       }
-      driverTableCursor += sizeof(uintptr_t);
-      pLayerDriver = *(S_LayerDriver**)driverTableCursor;
+      ++kpDriverTableCursor;
     }
 
     KERNEL_DEBUG(DRIVER_MGR_DEBUG_ENABLED,
                   MODULE_NAME,
                   "Finished attaching layer drivers for layer %d",
                   currentLayer);
-
+    if (kPreInit == true || currentLayer == UINT32_MAX)
+    {
+      break;
+    }
     ++currentLayer;
   }
 }
@@ -248,14 +349,18 @@ void DriverManagerInit(const bool kPreInit)
   /* Initialize the layer drivers */
   _InitLayerDrivers(kPreInit);
 
-  /* Get the FDT root node and walk it to register drivers */
   if (kPreInit == false)
   {
+    /* Get the FDT root node and walk it to register drivers */
     kpFdtRootNode = FDTGetRoot();
     if (kpFdtRootNode != NULL)
     {
       /* Perform the registration */
       _WalkFdtNodes(kpFdtRootNode);
+    }
+    else
+    {
+      KERNEL_ERROR("Failed to get FDT root node.\n");
     }
   }
 }

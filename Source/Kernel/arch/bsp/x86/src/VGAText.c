@@ -25,6 +25,7 @@
 #include <CPU.h>
 #include <IOCTL.h>
 #include <Panic.h>
+#include <errno.h>
 #include <stdint.h>
 #include <string.h>
 #include <stddef.h>
@@ -439,7 +440,7 @@ static E_Return _Attach(void)
   void*      mappedFrameBufferAddr;
   S_CPUMask  cpuMask;
   uint32_t   i;
-  const char threadName[THREAD_NAME_MAX_LENGTH] = "Vga-Display";
+  const char threadName[THREAD_NAME_MAX_LENGTH] = "kdisplay";
 
   if (CONFIG_USE_VESA == 0)
   {
@@ -1122,12 +1123,12 @@ static void* _VFSOpen(void*       pDrvCtrl,
     }
     else
     {
-      retVal = (void*)-1;
+      retVal = (void*)-EPERM;
     }
   }
   else
   {
-    retVal = (void*)-1;
+    retVal = (void*)-EINVAL;
   }
 
   return retVal;
@@ -1139,13 +1140,13 @@ static int32_t _VFSClose(void* pDrvCtrl, void* pHandle)
 
   (void)pDrvCtrl;
 
-  if (pHandle != (void*)-1)
+  if (pHandle == NULL)
   {
     retVal = 0;
   }
   else
   {
-    retVal = -1;
+    retVal = -EINVAL;
   }
 
   /* Nothing to do */
@@ -1162,9 +1163,9 @@ static ssize_t _VFSWrite(void*       pDrvCtrl,
 
   (void)pDrvCtrl;
 
-  if (pHandle == (void*)-1 || (kpBuffer == NULL && count > 0U))
+  if (pHandle != NULL || (kpBuffer == NULL && count > 0U))
   {
-    return -1;
+    return -EINVAL;
   }
 
   kpCharBuffer = kpBuffer;
@@ -1187,19 +1188,27 @@ static ssize_t _VFSIOCTL(void*    pDriverData,
   int32_t                 retVal;
   S_IOCTLScrollArguments* pScrollArgs;
   uint32_t                intState;
+  uint32_t                reqMapFlags;
 
   (void)pDriverData;
 
-  if (pHandle != (void*)-1)
+  if (pHandle == NULL)
   {
+    reqMapFlags = MEMMGR_MAP_KERNEL | MEMMGR_MAP_RW;
+    if (GetCurrentThread()->type == THREAD_TYPE_USER)
+    {
+      reqMapFlags |= MEMMGR_MAP_USER;
+    }
+
     /* Switch on the operation */
     retVal = 0;
     switch(operation)
     {
       case VFS_IOCTL_CONS_RESTORE_CURSOR:
-        if (pArgs == NULL)
+        if (pArgs == NULL ||
+            MemoryIsMappedWithFlags(pArgs, sizeof(S_ConsoleCursor), reqMapFlags) == false)
         {
-          return -1;
+          return -EINVAL;
         }
         KERNEL_ENTER_CRITICAL_LOCAL(intState);
         SpinlockAcquireISR(&sVGADriverCtrl.bufferLock);
@@ -1208,9 +1217,10 @@ static ssize_t _VFSIOCTL(void*    pDriverData,
         KERNEL_EXIT_CRITICAL_LOCAL(intState);
         break;
       case VFS_IOCTL_CONS_SAVE_CURSOR:
-        if (pArgs == NULL)
+        if (pArgs == NULL ||
+            MemoryIsMappedWithFlags(pArgs, sizeof(S_ConsoleCursor), reqMapFlags) == false)
         {
-          return -1;
+          return -EINVAL;
         }
         KERNEL_ENTER_CRITICAL_LOCAL(intState);
         SpinlockAcquireISR(&sVGADriverCtrl.bufferLock);
@@ -1219,9 +1229,10 @@ static ssize_t _VFSIOCTL(void*    pDriverData,
         KERNEL_EXIT_CRITICAL_LOCAL(intState);
         break;
       case VFS_IOCTL_CONS_SCROLL:
-        if (pArgs == NULL)
+        if (pArgs == NULL ||
+            MemoryIsMappedWithFlags(pArgs, sizeof(S_IOCTLScrollArguments), reqMapFlags) == false)
         {
-          return -1;
+          return -EINVAL;
         }
         pScrollArgs = pArgs;
         KERNEL_ENTER_CRITICAL_LOCAL(intState);
@@ -1232,9 +1243,10 @@ static ssize_t _VFSIOCTL(void*    pDriverData,
         KERNEL_EXIT_CRITICAL_LOCAL(intState);
         break;
       case VFS_IOCTL_CONS_SET_COLORSCHEME:
-        if (pArgs == NULL)
+        if (pArgs == NULL ||
+            MemoryIsMappedWithFlags(pArgs, sizeof(S_ColorScheme), reqMapFlags) == false)
         {
-          return -1;
+          return -EINVAL;
         }
         KERNEL_ENTER_CRITICAL_LOCAL(intState);
         SpinlockAcquireISR(&sVGADriverCtrl.bufferLock);
@@ -1243,9 +1255,10 @@ static ssize_t _VFSIOCTL(void*    pDriverData,
         KERNEL_EXIT_CRITICAL_LOCAL(intState);
         break;
       case VFS_IOCTL_CONS_SAVE_COLORSCHEME:
-        if (pArgs == NULL)
+        if (pArgs == NULL ||
+            MemoryIsMappedWithFlags(pArgs, sizeof(S_ColorScheme), reqMapFlags) == false)
         {
-          return -1;
+          return -EINVAL;
         }
         KERNEL_ENTER_CRITICAL_LOCAL(intState);
         SpinlockAcquireISR(&sVGADriverCtrl.bufferLock);
@@ -1260,12 +1273,12 @@ static ssize_t _VFSIOCTL(void*    pDriverData,
         _Flush();
         break;
       default:
-        retVal = -1;
+        retVal = -EINVAL;
     }
   }
   else
   {
-    retVal = -1;
+    retVal = -EINVAL;
   }
 
   return retVal;

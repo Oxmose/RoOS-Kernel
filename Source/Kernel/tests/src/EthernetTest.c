@@ -1,4 +1,5 @@
-#ifdef _TESTING_FRAMEWORK_ENABLED
+#include <TestList.h>
+#if defined(_TESTING_FRAMEWORK_ENABLED) && TEST_ETHERNET_ENABLED
 
 #include <CPU.h>
 #include <errno.h>
@@ -337,14 +338,15 @@ static void* _EthernetTestRoutine(void* pArg)
                           TEST_ETHERNET_ENABLED);
     NetBufferFree(pBuffer);
   }
+  retVal = EthernetTransmitFrame(NULL,
+                                dstMAC,
+                                ETH_TYPE_IPV4,
+                                true,
+                                false);
   TEST_POINT_ASSERT_INT(TEST_ETHERNET_NULL_TRANSMIT_ID,
-                        EthernetTransmitFrame(NULL,
-                                              dstMAC,
-                                              ETH_TYPE_IPV4,
-                                              true,
-                                              false) == -ENOMEM,
-                        -ENOMEM,
-                        -ENOMEM,
+                        retVal == -EINVAL,
+                        -EINVAL,
+                        retVal,
                         TEST_ETHERNET_ENABLED);
 
   pBuffer = NetBufferAllocate(&device, ETH_HEADER_LEN);
