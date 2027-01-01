@@ -266,7 +266,8 @@ void ConsolePutChar(const char kCharacter);
  * @param[out] pBuffer The buffer used to receive data.
  * @param[in] kBufferSize The number of bytes to read.
  *
- * @return The function returns the number of bytes read or -1 on error.
+ * @return The function returns the number of bytes read or a negative error
+ * code on error.
  */
 ssize_t ConsoleRead(char* pBuffer, const size_t kBufferSize);
 

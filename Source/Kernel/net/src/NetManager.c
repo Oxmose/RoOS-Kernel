@@ -178,7 +178,7 @@ static void* _VFSOpen(void*       pNetDevice,
  * @param[in] pHandle The handle that was created when calling the open
  * function.
  *
- * @return The function returns 0 on success and -1 on error;
+ * @return The function returns 0 on success and a negative error code on error.
  */
 static int32_t _VFSClose(void* pNetDevice, void* pHandle);
 
@@ -193,7 +193,8 @@ static int32_t _VFSClose(void* pNetDevice, void* pHandle);
  * @param[in] kpBuffer The buffer that contains the string to write.
  * @param[in] count The number of bytes of the string to write.
  *
- * @return The function returns the number of bytes written or -1 on error;
+ * @return The function returns the number of bytes written or a negative error
+ * code on error.
  */
 static ssize_t _VFSWrite(void*       pNetDevice,
                          void*       pHandle,
@@ -211,7 +212,8 @@ static ssize_t _VFSWrite(void*       pNetDevice,
  * @param[in] pBuffer The buffer that receives the string to read.
  * @param[in] count The number of bytes of the string to read.
  *
- * @return The function returns the number of bytes read or -1 on error;
+ * @return The function returns the number of bytes read or a negative error
+ * code on error.
  */
 static ssize_t _VFSRead(void*  pNetDevice,
                         void*  pHandle,
@@ -230,7 +232,7 @@ static ssize_t _VFSRead(void*  pNetDevice,
  * @param[in] operation The operation to perform.
  * @param[in, out] pArgs The arguments for the IOCTL operation.
  *
- * @return The function returns 0 on success and -1 on error;
+ * @return The function returns 0 on success and a negative error code on error.
  */
 static ssize_t _VFSIOCTL(void*    pNetDevice,
                          void*    pHandle,
@@ -326,7 +328,7 @@ static void* _VFSOpen(void*       pNetDevice,
   }
   else
   {
-    pDesc = (void*)-1;
+    pDesc = (void*)-EINVAL;
   }
 
   return pDesc;
@@ -344,7 +346,7 @@ static int32_t _VFSClose(void* pNetDevice, void* pHandle)
   }
   else
   {
-    retVal = -1;
+    retVal = -EBADF;
   }
 
   return retVal;
@@ -394,9 +396,12 @@ static ssize_t _VFSIOCTL(void*    pNetDevice,
 
   (void)pArgs;
 
-  if (pNetDevice != NULL &&
-      (uintptr_t)pHandle > 0 &&
-      (uintptr_t)pHandle < (uintptr_t)-4095)
+  if ((uintptr_t)pHandle == 0 || (uintptr_t)pHandle > (uintptr_t)-4095)
+  {
+    return -EBADF;
+  }
+
+  if (pNetDevice != NULL)
   {
     pNetDeviceInstance = (S_NetworkDevice*)pNetDevice;
     KERNEL_DEBUG(NET_MGR_DEBUG_ENABLED,

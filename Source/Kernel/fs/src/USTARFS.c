@@ -263,7 +263,7 @@ static void* _VFSOpen(void*       pDrvCtrl,
  * @param[in] pHandle The handle that was created when calling the open
  * function.
  *
- * @return The function returns 0 on success and -1 on error;
+ * @return The function returns 0 on success and a negative error code on error.
  */
 static int32_t _VFSClose(void* pDrvCtrl, void* pHandle);
 
@@ -278,7 +278,8 @@ static int32_t _VFSClose(void* pDrvCtrl, void* pHandle);
  * @param[out] pBuffer The buffer that receives the string to read.
  * @param[in] count The number of bytes of the string to read.
  *
- * @return The function returns the number of bytes read or -1 on error;
+ * @return The function returns the number of bytes read or a negative error
+ * code on error.
  */
 static ssize_t _VFSRead(void*  pDrvCtrl,
                         void*  pHandle,
@@ -297,7 +298,8 @@ static ssize_t _VFSRead(void*  pDrvCtrl,
  * @param[in] kpBuffer The buffer that contains the string to write.
  * @param[in] count The number of bytes of the string to write.
  *
- * @return The function returns the number of bytes written or -1 on error;
+ * @return The function returns the number of bytes written or a negative error
+ * code on error.
  */
 static ssize_t _VFSWrite(void*       pDrvCtrl,
                          void*       pHandle,
@@ -316,7 +318,7 @@ static ssize_t _VFSWrite(void*       pDrvCtrl,
  * @param[in] operation The operation to perform.
  * @param[in, out] pArgs The arguments for the IOCTL operation.
  *
- * @return The function returns 0 on success and -1 on error;
+ * @return The function returns 0 on success and a negative error code on error.
  */
 static ssize_t _VFSIOCTL(void*    pDriverData,
                          void*    pHandle,
@@ -334,7 +336,7 @@ static ssize_t _VFSIOCTL(void*    pDriverData,
  * function.
  * @param[out] pDirEntry The directory entry to fill by the driver.
  *
- * @return The function returns 0 on success and -1 on error;
+ * @return The function returns 0 on success and a negative error code on error.
  */
 static int32_t _VFSReadDir(void*             pDriverData,
                            void*             pHandle,
@@ -352,7 +354,7 @@ static int32_t _VFSReadDir(void*             pDriverData,
  * @param[in, out] pArgs The arguments for the seek operation.
  *
  * @return The function returns the new offset from the beginning of the file on
- * success and -1 on error;
+ * success and a negative error code on error.
  */
 static ssize_t _VFSSeek(void*                 pDriverData,
                         void*                 pHandle,
@@ -370,7 +372,7 @@ static ssize_t _VFSSeek(void*                 pDriverData,
  * @param[in, out] pArgs The arguments for the tell operation.
  *
  * @return The function returns the offset from the beginning of the file on
- * success and -1 on error;
+ * success and a negative error code on error.
  */
 static ssize_t _VFSTell(void* pDriverData, void* pHandle, void* pArgs);
 
@@ -913,7 +915,7 @@ static int32_t _VFSClose(void* pDrvCtrl, void* pHandle)
   }
   else
   {
-    retCode = -EINVAL;
+    retCode = -EBADF;
   }
 
   return retCode;
@@ -935,10 +937,12 @@ static ssize_t _VFSRead(void*  pDrvCtrl,
   S_SeekIOCTLArguments   seekArgs;
   E_Return               err;
 
-  if (pDrvCtrl != NULL &&
-      (uintptr_t)pHandle > 0 &&
-      (uintptr_t)pHandle < (uintptr_t)-4095 &&
-      pBuffer != NULL)
+  if ((uintptr_t)pHandle == 0 || (uintptr_t)pHandle > (uintptr_t)-4095)
+  {
+    return -EBADF;
+  }
+
+  if (pDrvCtrl != NULL && pBuffer != NULL)
   {
     /* Check handle */
     pFileDesc = (S_USTARFileDescriptor*)pHandle;
@@ -1046,7 +1050,7 @@ static ssize_t _VFSWrite(void*       pDrvCtrl,
   (void)count;
 
   /* Not supported */
-  return -EINVAL;
+  return -ENOSYS;
 }
 
 static ssize_t _VFSIOCTL(void*    pDriverData,
@@ -1056,9 +1060,12 @@ static ssize_t _VFSIOCTL(void*    pDriverData,
 {
   ssize_t retVal;
 
-  if ((uintptr_t)pHandle == 0 ||
-      (uintptr_t)pHandle >= (uintptr_t)-4095 ||
-      pDriverData == NULL)
+  if ((uintptr_t)pHandle == 0 || (uintptr_t)pHandle > (uintptr_t)-4095)
+  {
+    return -EBADF;
+  }
+
+  if (pDriverData == NULL)
   {
     return -EINVAL;
   }
@@ -1072,7 +1079,7 @@ static ssize_t _VFSIOCTL(void*    pDriverData,
       retVal = _VFSTell(pDriverData, pHandle, pArgs);
       break;
     default:
-      retVal = -EINVAL;
+      retVal = -ENOSYS;
   }
 
   return retVal;
@@ -1097,10 +1104,12 @@ static int32_t _VFSReadDir(void*             pDriverData,
   bool                   isChildDir;
   char                   fullName[USTAR_PREFIX_NAME_LENGTH + USTAR_FILENAME_MAX_LENGTH + 2];
 
-  if (pDriverData != NULL &&
-      (uintptr_t)pHandle > 0 &&
-      (uintptr_t)pHandle < (uintptr_t)-4095 &&
-      pDirEntry != NULL)
+  if ((uintptr_t)pHandle == 0 || (uintptr_t)pHandle > (uintptr_t)-4095)
+  {
+    return -EBADF;
+  }
+
+  if (pDriverData != NULL && pDirEntry != NULL)
   {
     firstOffset = 0;
     pFileDesc = pHandle;
@@ -1175,7 +1184,7 @@ static int32_t _VFSReadDir(void*             pDriverData,
 
                         if (filePathSize > VFS_FILENAME_MAX_LENGTH)
                         {
-                          retCode = -1;
+                          retCode = -ENAMETOOLONG;
                           break;
                         }
                         memcpy(pDirEntry->pName,
@@ -1420,9 +1429,12 @@ static ssize_t _VFSSeek(void*                 pDriverData,
   ssize_t                newOffset;
   E_Return               err;
 
-  if ((uintptr_t)pHandle > 0 &&
-      (uintptr_t)pHandle < (uintptr_t)-4095 &&
-      pDriverData != NULL &&
+  if ((uintptr_t)pHandle == 0 || (uintptr_t)pHandle > (uintptr_t)-4095)
+  {
+    return -EBADF;
+  }
+
+  if (pDriverData != NULL &&
       pArgs != NULL &&
       MemoryIsMappedWithFlags(pArgs,
                               sizeof(S_SeekIOCTLArguments),
@@ -1504,9 +1516,12 @@ static ssize_t _VFSTell(void* pDriverData, void* pHandle, void* pArgs)
 
   (void)pArgs;
 
-  if ((uintptr_t)pHandle > 0 &&
-      (uintptr_t)pHandle < (uintptr_t)-4095 &&
-      pDriverData != NULL)
+  if ((uintptr_t)pHandle == 0 || (uintptr_t)pHandle > (uintptr_t)-4095)
+  {
+    return -EBADF;
+  }
+
+  if (pDriverData != NULL)
   {
     pDesc  = pHandle;
     pData  = pDriverData;

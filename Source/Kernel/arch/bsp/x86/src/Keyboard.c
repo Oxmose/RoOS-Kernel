@@ -188,7 +188,8 @@ static bool _KeyboardInterruptHandler(void);
  * @param[out] pBuffer The buffer used to receive data.
  * @param[in] kBufferSize The number of bytes to read.
  *
- * @return The function returns the number of bytes read or -1 on error.
+ * @return The function returns the number of bytes read or a negative error
+ * code on error.
  */
 static ssize_t _KeyboardRead(void*        pDrvCtrl,
                              char*        pBuffer,
@@ -236,7 +237,7 @@ static void* _KeyboardVFSOpen(void*       pDrvCtrl,
  * @param[in] pHandle The handle that was created when calling the open
  * function.
  *
- * @return The function returns 0 on success and -1 on error;
+ * @return The function returns 0 on success and a negative error code on error.
  */
 static int32_t _KeyboardVFSClose(void* pDrvCtrl, void* pHandle);
 
@@ -252,7 +253,8 @@ static int32_t _KeyboardVFSClose(void* pDrvCtrl, void* pHandle);
  * @param[out] pBuffer The buffer that receives the string to read.
  * @param[in] count The number of bytes of the string to read.
  *
- * @return The function returns the number of bytes read or -1 on error;
+ * @return The function returns the number of bytes read or a negative error
+ * code on error.
  */
 static ssize_t _KeyboardVFSRead(void*  pDrvCtrl,
                                 void*  pHandle,
@@ -884,7 +886,7 @@ static int32_t _KeyboardVFSClose(void* pDrvCtrl, void* pHandle)
   }
   else
   {
-    retCode = -EINVAL;
+    retCode = -EBADF;
   }
 
   return retCode;
@@ -897,7 +899,12 @@ static ssize_t _KeyboardVFSRead(void*  pDrvCtrl,
 {
   ssize_t retVal;
 
-  if (pHandle == NULL && pBuffer != NULL)
+  if (pHandle != NULL)
+  {
+    return -EBADF;
+  }
+
+  if (pBuffer != NULL)
   {
     retVal = _KeyboardRead(pDrvCtrl, pBuffer, count);
   }

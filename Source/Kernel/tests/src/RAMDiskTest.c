@@ -143,7 +143,7 @@ void RAMDiskTest(void)
     TEST_POINT_ASSERT_INT(TEST_RAMDISK(31), retVal == -EINVAL, -EINVAL, retVal,
                           TEST_RAMDISK_ENABLED);
     retVal = VFSIOCTL(fd, 0xDEADBEEF, NULL);
-    TEST_POINT_ASSERT_INT(TEST_RAMDISK(32), retVal == -EINVAL, -EINVAL, retVal,
+    TEST_POINT_ASSERT_INT(TEST_RAMDISK(32), retVal == -ENOSYS, -ENOSYS, retVal,
                           TEST_RAMDISK_ENABLED);
     TEST_POINT_ASSERT_INT(TEST_RAMDISK(33), VFSClose(fd) == 0, 1, 0,
                           TEST_RAMDISK_ENABLED);

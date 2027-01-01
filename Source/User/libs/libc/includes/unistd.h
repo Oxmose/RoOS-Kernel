@@ -92,7 +92,8 @@ int usleep(useconds_t usec);
  * @param[in] buf The buffer to write from.
  * @param[in] count The number of bytes to write.
  *
- * @return ssize_t The number of bytes written, or -1 on error.
+ * @return ssize_t The number of bytes written, or -1 on error and sets errno to
+ * indicate the error.
  */
 ssize_t write(int fd, const void* buf, size_t count);
 
@@ -106,7 +107,8 @@ ssize_t write(int fd, const void* buf, size_t count);
  * @param[out] buf The buffer to read into.
  * @param[in] count The number of bytes to read.
  *
- * @return ssize_t The number of bytes read, or -1 on error.
+ * @return ssize_t The number of bytes read, or -1 on error and sets errno to
+ * indicate the error.
  */
 ssize_t read(int fd, void* buf, size_t count);
 
@@ -118,7 +120,8 @@ ssize_t read(int fd, void* buf, size_t count);
  *
  * @param[in] fd The file descriptor to close.
  *
- * @return int Returns 0 on success, or -1 on error.
+ * @return int Returns 0 on success, or -1 on error and sets errno to indicate
+ * the error.
  */
 int close(int fd);
 

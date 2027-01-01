@@ -109,6 +109,10 @@ static void _TestStorageDevices(void)
                           TEST_STORAGE_ENABLED);
     if (fd >= 0)
     {
+      retVal = VFSReaddir(fd, &entry);
+      TEST_POINT_ASSERT_INT(TEST_STORAGE_DEVICE(9 + i),
+                            retVal == -ENOSYS, -ENOSYS, retVal,
+                            TEST_STORAGE_ENABLED);
       TEST_POINT_ASSERT_INT(TEST_STORAGE_DEVICE(7 + i),
                             VFSClose(fd) == 0, 1, 0,
                             TEST_STORAGE_ENABLED);

@@ -24,6 +24,7 @@
 
 /* Included headers */
 #include <IOCTL.h>
+#include <errno.h>
 #include <string.h>
 #include <stdint.h>
 #include <stddef.h>
@@ -193,7 +194,7 @@ ssize_t ConsoleRead(char* pBuffer, size_t kBufferSize)
   }
   else
   {
-    retVal = -1;
+    retVal = -EBADF;
   }
 
   return retVal;

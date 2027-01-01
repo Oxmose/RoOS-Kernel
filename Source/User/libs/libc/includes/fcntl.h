@@ -70,7 +70,8 @@
  * @param[in] flags The flags that specify how the file should be opened.
  * @param[in] mode The permissions to use in case a new file is created.
  *
- * @return Returns the file descriptor on success, or -1 on error.
+ * @return Returns the file descriptor on success, or -1 on error and sets errno
+ * to indicate the error.
  */
 int open(const char* pathname, int flags, mode_t mode);
 

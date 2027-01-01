@@ -395,7 +395,7 @@ E_Return UnregisterVFSDriver(T_VFSDriver driver);
  * @param[in] mode The opening mode.
  *
  * @return The function returns a file descriptor pointing to the opened file.
- * On error, the function returns -1.
+ * On error, the function returns a negative error code.
  */
 int32_t VFSOpen(const char* kpPath, int32_t flags, int32_t mode);
 
@@ -408,7 +408,7 @@ int32_t VFSOpen(const char* kpPath, int32_t flags, int32_t mode);
  * @param[in] fd The file descriptor of the file to close.
  *
  * @return The function returns 0 on success.
- * On error, the function returns -1.
+ * On error, the function returns a negative error code.
  */
 int32_t VFSClose(int32_t fd);
 
@@ -423,7 +423,7 @@ int32_t VFSClose(int32_t fd);
  * @param[in] count The maximal number of bytes to read.
  *
  * @return The function returns the number of byte read into the buffer or
- * -1 on error.
+ * a negative error code on error.
  */
 ssize_t VFSRead(int32_t fd, void* pBuffer, size_t count);
 
@@ -448,14 +448,14 @@ ssize_t VFSWrite(int32_t fd, const void* kpBuffer, size_t count);
  * @details Reads a directory entry. The function fills a pointer to a
  * dirent structure representing the next directory entry in the directory
  * stream pointed to by pDirEntry. It returns 0 on reaching the end of the
- * directory stream or -1 if an error occurred.
+ * directory stream or a negative error code if an error occurred.
  *
  * @param[in] fd The file descriptor of the file to use.
  * @param[out] pDirEntry The directory entry to fill by the driver.
  *
  * @return The function returns 0 on reaching the end of the
- * directory stream or -1 if an error occurred. Otherwise the function returns
- * 1.
+ * directory stream or a negative error code if an error occurred. Otherwise the
+ * function returns 1.
  */
 int32_t VFSReaddir(int32_t fd, S_DirectoryEntry* pDirEntry);
 
@@ -532,7 +532,7 @@ ssize_t VFSGetNextPathTokenPosition(const char* kpStr, const size_t kStrSize);
  * @param[in] pParam3 Unused parameter.
  * @param[in] pParam4 Unused parameter.
  *
- * @return The opened file descriptor or -1 on error.
+ * @return The opened file descriptor or a negative error code on error.
  */
 void* SyscallVFSOpen(void* pParam0,
                      void* pParam1,
@@ -549,7 +549,7 @@ void* SyscallVFSOpen(void* pParam0,
  * @param[in] pParam3 Unused parameter.
  * @param[in] pParam4 Unused parameter.
  *
- * @return 0 on success or -1 on error.
+ * @return 0 on success or a negative error code on error.
  */
 void* SyscallVFSClose(void* pParam0,
                       void* pParam1,
@@ -566,7 +566,7 @@ void* SyscallVFSClose(void* pParam0,
  * @param[in] pParam3 Unused parameter.
  * @param[in] pParam4 Unused parameter.
  *
- * @return The number of bytes read or -1 on error.
+ * @return The number of bytes read or a negative error code on error.
  */
 void* SyscallVFSRead(void* pParam0,
                      void* pParam1,
@@ -583,7 +583,8 @@ void* SyscallVFSRead(void* pParam0,
  * @param[in] pParam3 Unused parameter.
  * @param[in] pParam4 Unused parameter.
  *
- * @return 1 on success, 0 at the end of the directory, or -1 on error.
+ * @return 1 on success, 0 at the end of the directory, or a negative error code
+ * on error.
  */
 void* SyscallVFSReadDir(void* pParam0,
                         void* pParam1,
@@ -600,7 +601,7 @@ void* SyscallVFSReadDir(void* pParam0,
  * @param[in] pParam3 Unused parameter.
  * @param[in] pParam4 Unused parameter.
  *
- * @return The number of bytes written or -1 on error.
+ * @return The number of bytes written or a negative error code on error.
  */
 void* SyscallVFSWrite(void* pParam0,
                       void* pParam1,

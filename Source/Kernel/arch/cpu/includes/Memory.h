@@ -550,8 +550,8 @@ bool MemoryIsMappedWithFlags(const void*    kVirtualAddress,
  * offset for the memory mapping.
  *
  * @return The function returns the address of the mapped memory region on
- * success, or (void*)-1 on failure. The error code is stored in the address
- * pointed to by pParam0.
+ * success, or a negative error code on failure. The error code is stored in the
+ * address pointed to by pParam0.
  */
 void* SyscallMemoryMap(void* pParam0,
                        void* pParam1,

@@ -277,7 +277,7 @@ static void* _VFSOpen(void*       pDiskDevice,
  * @param[in] pHandle The handle that was created when calling the open
  * function.
  *
- * @return The function returns 0 on success and -1 on error;
+ * @return The function returns 0 on success and a negative error code on error.
  */
 static int32_t _VFSClose(void* pDiskDevice, void* pHandle);
 
@@ -292,7 +292,8 @@ static int32_t _VFSClose(void* pDiskDevice, void* pHandle);
  * @param[in] kpBuffer The buffer that contains the string to write.
  * @param[in] count The number of bytes of the string to write.
  *
- * @return The function returns the number of bytes written or -1 on error;
+ * @return The function returns the number of bytes written or a negative error
+ * code on error.
  */
 static ssize_t _VFSWrite(void*       pDiskDevice,
                          void*       pHandle,
@@ -310,7 +311,8 @@ static ssize_t _VFSWrite(void*       pDiskDevice,
  * @param[in] pBuffer The buffer that receives the string to read.
  * @param[in] count The number of bytes of the string to read.
  *
- * @return The function returns the number of bytes read or -1 on error;
+ * @return The function returns the number of bytes read or a negative error
+ * code on error.
  */
 static ssize_t _VFSRead(void*  pDiskDevice,
                         void*  pHandle,
@@ -328,7 +330,7 @@ static ssize_t _VFSRead(void*  pDiskDevice,
  * function.
  * @param[out] pDirEntry The directory entry to fill by the driver.
  *
- * @return The function returns 0 on success and -1 on error;
+ * @return The function returns 0 on success and a negative error code on error.
  */
 static int32_t _VFSReadDir(void*             pDiskDevice,
                            void*             pHandle,
@@ -346,7 +348,7 @@ static int32_t _VFSReadDir(void*             pDiskDevice,
  * @param[in] operation The operation to perform.
  * @param[in, out] pArgs The arguments for the IOCTL operation.
  *
- * @return The function returns 0 on success and -1 on error;
+ * @return The function returns 0 on success and a negative error code on error.
  */
 static ssize_t _VFSIOCTL(void*    pDiskDevice,
                          void*    pHandle,
@@ -564,7 +566,7 @@ static int32_t _VFSClose(void* pDiskDevice, void* pHandle)
   }
   else
   {
-    retVal = -EINVAL;
+    retVal = -EBADF;
   }
 
   return retVal;
@@ -594,11 +596,12 @@ static ssize_t _VFSWrite(void*       pDiskDevice,
   pDevice = pDiskDevice;
   pDesc = pHandle;
 
-  if (pDevice != NULL &&
-      (uintptr_t)pHandle > 0 &&
-      (uintptr_t)pHandle < (uintptr_t)-4095 &&
-      pDesc->sectorSize > 0 &&
-      (pDesc->flags & O_WRONLY) != 0)
+  if ((uintptr_t)pHandle == 0 || (uintptr_t)pHandle >= (uintptr_t)-4095)
+  {
+    return -EBADF;
+  }
+
+  if (pDevice != NULL && pDesc->sectorSize > 0 && (pDesc->flags & O_WRONLY) != 0)
   {
     if (count == 0)
     {
@@ -775,14 +778,15 @@ static ssize_t _VFSRead(void*  pDiskDevice,
   size_t                  mappingSize;
   void*                   pTransferBuffer;
 
+  if ((uintptr_t)pHandle == 0 || (uintptr_t)pHandle >= (uintptr_t)-4095)
+  {
+    return -EBADF;
+  }
+
   pDevice = pDiskDevice;
   pDesc = pHandle;
 
-  if (pDevice != NULL &&
-      (uintptr_t)pHandle > 0 &&
-      (uintptr_t)pHandle < (uintptr_t)-4095 &&
-      pDesc->sectorSize > 0 &&
-      (pDesc->flags & O_RDONLY) != 0)
+  if (pDevice != NULL && pDesc->sectorSize > 0 && (pDesc->flags & O_RDONLY) != 0)
   {
     if (count == 0)
     {
@@ -880,7 +884,7 @@ static int32_t _VFSReadDir(void*             pDiskDevice,
   (void)pHandle;
   (void)pDirEntry;
 
-  return -EINVAL;
+  return -ENOSYS;
 }
 
 static ssize_t _VFSIOCTL(void*    pDiskDevice,
@@ -907,7 +911,7 @@ static ssize_t _VFSIOCTL(void*    pDiskDevice,
   }
   else
   {
-    retVal = -EINVAL;
+    retVal = -EBADF;
   }
 
   return retVal;

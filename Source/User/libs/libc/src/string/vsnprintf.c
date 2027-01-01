@@ -20,6 +20,7 @@
  * INCLUDES
  ******************************************************************************/
 /* Included headers */
+#include <errno.h>
 #include <stddef.h>
 #include <string.h>
 #include <stdbool.h>
@@ -710,6 +711,7 @@ int vsnprintf(char*             pBuffer,
 
   if (kpFmt == NULL || (pBuffer == NULL && size > 0U))
   {
+    errno = EINVAL;
     return -1;
   }
   else
@@ -717,6 +719,7 @@ int vsnprintf(char*             pBuffer,
     written = _FormatArgs(pBuffer, size, kpFmt, args);
     if (written > (size_t)__INT_MAX__)
     {
+      errno = EOVERFLOW;
       return -1;
     }
     return (int)written;
