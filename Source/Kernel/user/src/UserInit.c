@@ -128,7 +128,6 @@ static ssize_t _ReadLine(const int32_t kFd, char* pBuffer, const size_t kSize)
     readBytes = VFSRead(kFd, pBuffer + read, 1);
     if (readBytes < 0)
     {
-      readBytes = -1;
       break;
     }
     else if (readBytes == 0)
@@ -164,7 +163,7 @@ static ssize_t _ReadLine(const int32_t kFd, char* pBuffer, const size_t kSize)
   }
   else
   {
-    read = -1;
+    read = -readBytes;
   }
 
   return (ssize_t)read;

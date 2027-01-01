@@ -1059,7 +1059,7 @@ static int32_t _GenericClose(void* pDrvCtrl, void* pHandle)
   }
   else
   {
-    retVal = -EINVAL;
+    retVal = -EBADF;
   }
 
   return retVal;
@@ -1076,7 +1076,7 @@ static ssize_t _GenericWrite(void*       pDrvCtrl,
   (void)count;
 
   /* Generic write has no effect */
-  return -EINVAL;
+  return -ENOSYS;
 }
 
 static ssize_t _GenericRead(void*  pDrvCtrl,
@@ -1090,7 +1090,7 @@ static ssize_t _GenericRead(void*  pDrvCtrl,
   (void)count;
 
   /* Generic read has no effect */
-  return -EINVAL;
+  return -ENOSYS;
 }
 
 static int32_t _GenericReadDir(void*             pDriverData,
@@ -1103,9 +1103,12 @@ static int32_t _GenericReadDir(void*             pDriverData,
   (void)pDriverData;
 
   /* Check if it was correctly opened */
-  if ((uintptr_t)pHandle > 0 &&
-      (uintptr_t)pHandle < (uintptr_t)-4095 &&
-      pDirEntry != NULL)
+  if ((uintptr_t)pHandle == 0 || (uintptr_t)pHandle > (uintptr_t)-4095)
+  {
+    return -EBADF;
+  }
+
+  if (pDirEntry != NULL)
   {
     pDesc = pHandle;
     if (pDesc->pMountPt != NULL)
@@ -1176,7 +1179,7 @@ static ssize_t _GenericIOCTL(void*    pDriverData,
   (void)pArgs;
 
   /* Generic IOCTL has no effect */
-  return -ENOTTY;
+  return -ENOSYS;
 }
 
 static void _PruneEmptyAncestors(S_VFSNode* pParent)
@@ -1315,7 +1318,7 @@ void DestroyProcessFDTable(S_KernelProcess* pProcess)
   /* Release the FD table */
   retCode = VectorDestroy(pTable->pFDTable);
   VFS_ASSERT(retCode == NO_ERROR,
-             "Failed to get file descriptor",
+             "Failed to destroy file descriptor table",
              retCode,
              false);
 

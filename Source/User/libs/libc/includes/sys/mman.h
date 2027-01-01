@@ -112,7 +112,7 @@ void* mmap(void*  addr,
  * @param[in] addr The starting address of the mapping to be removed.
  * @param[in] length The length of the mapping to be removed.
  *
- * @return 0 on success, -1 on error.
+ * @return 0 on success, -1 on error and sets errno to indicate the error.
  */
 int munmap(void* addr, size_t length);
 

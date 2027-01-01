@@ -40,7 +40,7 @@
 #define TEST_INTERRUPT_ENABLED                    0
 #define TEST_OS_UHASHTABLE_ENABLED                0
 #define TEST_SCHEDULER_ENABLED                    0
-#define TEST_VFS_ENABLED                          1
+#define TEST_VFS_ENABLED                          0
 #define TEST_PROCFS_ENABLED                       0
 #define TEST_OS_VECTOR_ENABLED                    0
 #define TEST_RAMDISK_ENABLED                      0
@@ -55,7 +55,7 @@
 #define TEST_LIBC_ENABLED                         0
 #define TEST_ARP_ENABLED                          0
 #define TEST_ETHERNET_ENABLED                     0
-#define TEST_ICMP_ENABLED                         0
+#define TEST_ICMP_ENABLED                         1
 #define TEST_IPV4_ENABLED                         0
 #define TEST_NETBUFFER_ENABLED                    0
 #define TEST_NETMANAGER_ENABLED                   0

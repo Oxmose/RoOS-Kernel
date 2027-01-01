@@ -145,8 +145,8 @@ static void _TestUSTARFile(const char* kpPath,
                           -EACCES,
                           bytesRead, TEST_USTARFS_ENABLED);
     bytesRead = VFSIOCTL(fd, 0xFFFFFFFF, NULL);
-    TEST_POINT_ASSERT_INT(TEST_USTARFS(testId + 17), bytesRead == -EINVAL,
-                          -EINVAL,
+    TEST_POINT_ASSERT_INT(TEST_USTARFS(testId + 17), bytesRead == -ENOSYS,
+                          -ENOSYS,
                           bytesRead, TEST_USTARFS_ENABLED);
     TEST_POINT_ASSERT_INT(TEST_USTARFS(testId + 18), VFSClose(fd) == 0, 0, 0,
                 TEST_USTARFS_ENABLED);
@@ -346,8 +346,8 @@ void USTARFSTest(void)
       TEST_POINT_ASSERT_INT(TEST_USTARFS(1005), retVal == -EINVAL,
                             -EINVAL, retVal, TEST_USTARFS_ENABLED);
       retVal = VFSIOCTL(dirFd, 0xFFFFFFFF, NULL);
-      TEST_POINT_ASSERT_INT(TEST_USTARFS(1006), retVal == -EINVAL,
-                            -EINVAL, retVal, TEST_USTARFS_ENABLED);
+      TEST_POINT_ASSERT_INT(TEST_USTARFS(1006), retVal == -ENOSYS,
+                            -ENOSYS, retVal, TEST_USTARFS_ENABLED);
       TEST_POINT_ASSERT_INT(TEST_USTARFS(1007), VFSClose(dirFd) == 0, 1, 0,
                             TEST_USTARFS_ENABLED);
 

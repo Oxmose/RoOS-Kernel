@@ -2483,7 +2483,7 @@ static int32_t _ProcFSClose(void* pDriverData, void* pFileHandle)
   }
   else
   {
-    retCode = -EINVAL;
+    retCode = -EBADF;
   }
 
   return retCode;
@@ -2499,9 +2499,12 @@ static ssize_t _ProcFSRead(void*  pDriverData,
 
   (void)pDriverData;
 
-  if ((uintptr_t)pFileHandle > 0 &&
-      (uintptr_t)pFileHandle < (uintptr_t)-4095 &&
-      pBuffer != NULL)
+  if ((uintptr_t)pFileHandle == 0 || (uintptr_t)pFileHandle > (uintptr_t)-4095)
+  {
+    return -EBADF;
+  }
+
+  if (pBuffer != NULL)
   {
     pEntryOffset = (size_t*)pFileHandle;
 

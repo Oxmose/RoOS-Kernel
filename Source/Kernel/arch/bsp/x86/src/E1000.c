@@ -3939,7 +3939,7 @@ static ssize_t _IOControl(struct S_NetworkDevice* pDevice,
                      pDriver->pPCIDevice->slot,
                      pDriver->pPCIDevice->function,
                      kCommand);
-        retCode = -EINVAL;
+        retCode = -ENOSYS;
         break;
     }
 

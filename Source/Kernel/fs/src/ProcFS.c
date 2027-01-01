@@ -168,7 +168,7 @@ static void* _ProcFSVFSOpen(void*       pDrvCtrl,
  * @param[in] pHandle The handle that was created when calling the open
  * function.
  *
- * @return The function returns 0 on success and -1 on error;
+ * @return The function returns 0 on success and a negative error code on error.
  */
 static int32_t _ProcFSVFSClose(void* pDrvCtrl, void* pHandle);
 
@@ -183,7 +183,8 @@ static int32_t _ProcFSVFSClose(void* pDrvCtrl, void* pHandle);
  * @param[in] kpBuffer The buffer that contains the string to write.
  * @param[in] count The number of bytes of the string to write.
  *
- * @return The function returns the number of bytes written or -1 on error;
+ * @return The function returns the number of bytes written or a negative error
+ * code on error.
  */
 static ssize_t _ProcFSVFSWrite(void*       pDrvCtrl,
                                void*       pHandle,
@@ -201,7 +202,8 @@ static ssize_t _ProcFSVFSWrite(void*       pDrvCtrl,
  * @param[in] pBuffer The buffer that receives the string to read.
  * @param[in] count The number of bytes of the string to read.
  *
- * @return The function returns the number of bytes read or -1 on error;
+ * @return The function returns the number of bytes read or a negative error
+ * code on error.
  */
 static ssize_t _ProcFSVFSRead(void*  pDrvCtrl,
                               void*  pHandle,
@@ -219,7 +221,7 @@ static ssize_t _ProcFSVFSRead(void*  pDrvCtrl,
  * function.
  * @param[out] pDirEntry The directory entry to fill by the driver.
  *
- * @return The function returns 0 on success and -1 on error;
+ * @return The function returns 0 on success and a negative error code on error.
  */
 static int32_t _ProcFSVFSReadDir(void*             pDriverData,
                                  void*             pHandle,
@@ -237,7 +239,7 @@ static int32_t _ProcFSVFSReadDir(void*             pDriverData,
  * @param[in] operation The operation to perform.
  * @param[in, out] pArgs The arguments for the IOCTL operation.
  *
- * @return The function returns 0 on success and -1 on error;
+ * @return The function returns 0 on success and a negative error code on error.
  */
 static ssize_t _ProcFSVFSIOCTL(void*    pDriverData,
                                void*    pHandle,
@@ -676,7 +678,7 @@ static int32_t _ProcFSVFSClose(void* pDrvCtrl, void* pHandle)
   }
   else
   {
-    retVal = -1;
+    retVal = -EBADF;
   }
 
   return retVal;
@@ -693,9 +695,12 @@ static ssize_t _ProcFSVFSWrite(void*       pDrvCtrl,
 
   (void)pDrvCtrl;
 
-  if (kpBuffer != NULL &&
-      (uintptr_t)pHandle > 0 &&
-      (uintptr_t)pHandle < (uintptr_t)-4095)
+  if ((uintptr_t)pHandle == 0 || (uintptr_t)pHandle > (uintptr_t)-4095)
+  {
+    return -EBADF;
+  }
+
+  if (kpBuffer != NULL)
   {
     pEntry = (S_ProcFSEntry*)pHandle;
 
@@ -716,12 +721,12 @@ static ssize_t _ProcFSVFSWrite(void*       pDrvCtrl,
     }
     else
     {
-      retVal = -1;
+      retVal = -EACCES;
     }
   }
   else
   {
-    retVal = -1;
+    retVal = -EINVAL;
   }
 
   return retVal;
@@ -738,9 +743,12 @@ static ssize_t _ProcFSVFSRead(void*  pDrvCtrl,
 
   (void)pDrvCtrl;
 
-  if (pBuffer != NULL &&
-      (uintptr_t)pHandle > 0 &&
-      (uintptr_t)pHandle < (uintptr_t)-4095)
+  if ((uintptr_t)pHandle == 0 || (uintptr_t)pHandle > (uintptr_t)-4095)
+  {
+    return -EBADF;
+  }
+
+  if (pBuffer != NULL)
   {
     pEntry = (S_ProcFSEntry*)pHandle;
 
@@ -761,12 +769,12 @@ static ssize_t _ProcFSVFSRead(void*  pDrvCtrl,
     }
     else
     {
-      retVal = -1;
+      retVal = -EACCES;
     }
   }
   else
   {
-    retVal = -1;
+    retVal = -EINVAL;
   }
 
   return retVal;
@@ -785,9 +793,12 @@ static int32_t _ProcFSVFSReadDir(void*             pDriverData,
 
   (void)pDriverData;
 
-  if (pDirEntry != NULL &&
-      (uintptr_t)pHandle > 0 &&
-      (uintptr_t)pHandle < (uintptr_t)-4095)
+  if ((uintptr_t)pHandle == 0 || (uintptr_t)pHandle > (uintptr_t)-4095)
+  {
+    return -EBADF;
+  }
+
+  if (pDirEntry != NULL)
   {
     pEntry = (S_ProcFSEntry*)pHandle;
 
@@ -870,12 +881,12 @@ static int32_t _ProcFSVFSReadDir(void*             pDriverData,
     }
     else
     {
-      retVal = -1;
+      retVal = -EACCES;
     }
   }
   else
   {
-    retVal = -1;
+    retVal = -EINVAL;
   }
 
   return retVal;
@@ -913,12 +924,12 @@ static ssize_t _ProcFSVFSIOCTL(void*    pDriverData,
     }
     else
     {
-      retVal = -1;
+      retVal = -EACCES;
     }
   }
   else
   {
-    retVal = -1;
+    retVal = -EBADF;
   }
 
   /* Not supported */

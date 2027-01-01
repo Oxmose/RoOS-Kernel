@@ -496,7 +496,8 @@ static void _InitializeIPI(void);
  * @param[in] flags The flags for opening the file.
  * @param[in] mode The mode for opening the file.
  *
- * @return The pointer to the file handle or -1 in case of error.
+ * @return The pointer to the file handle or a negative error code in case of
+ * error.
  */
 static void* _ProcFSOpen(void*       pDriverData,
                          const char* kpPath,
@@ -1870,7 +1871,7 @@ static int32_t _ProcFSClose(void* pDriverData, void* pFileHandle)
   }
   else
   {
-    retCode = -EINVAL;
+    retCode = -EBADF;
   }
 
   return retCode;
@@ -1958,7 +1959,7 @@ static ssize_t _ProcFSRead(void*  pDriverData,
   }
   else
   {
-    retCode = -EINVAL;
+    retCode = -EBADF;
   }
 
   return retCode;

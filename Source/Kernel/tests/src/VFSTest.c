@@ -364,8 +364,8 @@ static void _TestVFSGeneric(void)
 
   retVal = VFSRead(fd, buffer, sizeof(buffer));
   TEST_POINT_ASSERT_DWORD(TEST_VFS_GENERIC(2),
-                          retVal == -EINVAL,
-                          -EINVAL,
+                          retVal == -ENOSYS,
+                          -ENOSYS,
                           retVal,
                           TEST_VFS_ENABLED);
   retVal = VFSWrite(fd, "x", 1);
@@ -405,8 +405,8 @@ static void _TestVFSGeneric(void)
                         TEST_VFS_ENABLED);
   retVal = VFSIOCTL(fd, 0x1234, NULL);
   TEST_POINT_ASSERT_DWORD(TEST_VFS_GENERIC(8),
-                          retVal == -ENOTTY,
-                          -ENOTTY,
+                          retVal == -ENOSYS,
+                          -ENOSYS,
                           retVal,
                           TEST_VFS_ENABLED);
 
@@ -416,6 +416,28 @@ static void _TestVFSGeneric(void)
                         0,
                         retVal,
                         TEST_VFS_ENABLED);
+
+  fd = VFSOpen("/test0", O_RDWR, 0);
+  TEST_POINT_ASSERT_INT(TEST_VFS_GENERIC(11),
+                        fd >= 0,
+                        0,
+                        fd,
+                        TEST_VFS_ENABLED);
+  if (fd >= 0)
+  {
+    retVal = VFSWrite(fd, "x", 1);
+    TEST_POINT_ASSERT_DWORD(TEST_VFS_GENERIC(12),
+                            retVal == -ENOSYS,
+                            -ENOSYS,
+                            retVal,
+                            TEST_VFS_ENABLED);
+    retVal = VFSClose(fd);
+    TEST_POINT_ASSERT_INT(TEST_VFS_GENERIC(13),
+                          retVal == 0,
+                          0,
+                          retVal,
+                          TEST_VFS_ENABLED);
+  }
 }
 
 static void _TestVFSOpen(void)

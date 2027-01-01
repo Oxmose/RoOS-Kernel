@@ -113,7 +113,8 @@ typedef struct
  * @param[in] flags The flags for opening the file.
  * @param[in] mode The mode for opening the file.
  *
- * @return The pointer to the file handle or -1 in case of error.
+ * @return The pointer to the file handle or a negative error code in case of
+ * error.
  */
 static void* _ProcFSGenericOpen(void*       pExtraData,
                                 const char* kpPath,
@@ -221,7 +222,8 @@ static ssize_t _ProcFSFileDescriptorsRead(void*  pExtraData,
  * @param[in] flags The flags for opening the file.
  * @param[in] mode The mode for opening the file.
  *
- * @return The pointer to the file handle or -1 in case of error.
+ * @return The pointer to the file handle or a negative error code in case of
+ * error.
  */
 static void* _ProcFSThreadGenericOpen(void*       pExtraData,
                                      const char* kpPath,
@@ -431,7 +433,7 @@ static int32_t _ProcFSGenericClose(void* pExtraData, void* pFileHandle)
   }
   else
   {
-    retCode = -EINVAL;
+    retCode = -EBADF;
   }
 
   return retCode;
@@ -522,10 +524,6 @@ static ssize_t _ProcFSStatusRead(void*  pExtraData,
                                      pBuffer,
                                      count);
       }
-      else
-      {
-        retCode = -1;
-      }
 
       KFreeUser(pBufferChar, NULL);
     }
@@ -536,7 +534,7 @@ static ssize_t _ProcFSStatusRead(void*  pExtraData,
   }
   else
   {
-    retCode = -EINVAL;
+    retCode = -EBADF;
   }
 
   return retCode;
@@ -661,7 +659,7 @@ static ssize_t _ProcFSSchedStatsRead(void*  pExtraData,
   }
   else
   {
-    retCode = -EINVAL;
+    retCode = -EBADF;
   }
 
   return retCode;
@@ -698,7 +696,7 @@ static ssize_t _ProcFSMemoryMapRead(void*  pExtraData,
   }
   else
   {
-    return -EINVAL;
+    return -EBADF;
   }
 
   pHandle     = (S_ProcessFileHandle*)pFileHandle;
@@ -795,7 +793,7 @@ static ssize_t _ProcFSFileDescriptorsRead(void*  pExtraData,
   }
   else
   {
-    return -EINVAL;
+    return -EBADF;
   }
 
   pHandle     = (S_ProcessFileHandle*)pFileHandle;
@@ -875,7 +873,7 @@ static int32_t _ProcFSThreadGenericClose(void* pExtraData, void* pFileHandle)
   }
   else
   {
-    retCode = -EINVAL;
+    retCode = -EBADF;
   }
 
   return retCode;
@@ -906,7 +904,7 @@ static ssize_t _ProcFSThreadStatusRead(void*  pExtraData,
   }
   else
   {
-    return -EINVAL;
+    return -EBADF;
   }
 
   pHandle     = (S_ThreadFileHandle*)pFileHandle;
@@ -987,7 +985,7 @@ static ssize_t _ProcFSThreadSchedStatsRead(void*  pExtraData,
   }
   else
   {
-    return -EINVAL;
+    return -EBADF;
   }
 
   pHandle     = (S_ThreadFileHandle*)pFileHandle;

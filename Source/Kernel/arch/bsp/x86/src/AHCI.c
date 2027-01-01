@@ -22,6 +22,7 @@
  ******************************************************************************/
 /* Included headers */
 #include <CPU.h>
+#include <errno.h>
 #include <IOCTL.h>
 #include <Panic.h>
 #include <stdint.h>
@@ -5033,7 +5034,7 @@ static ssize_t _AHCIPerformOperation(S_AHCIPortController*  pPortCtrl,
   }
   else
   {
-    operationSize = -1;
+    operationSize = -EIO;
   }
 
   return operationSize;
@@ -5157,7 +5158,7 @@ static ssize_t _AHCIRead(void*          pDriverData,
     }
     else
     {
-      sectorsRead = -1;
+      sectorsRead = -EINVAL;
     }
   }
   else
@@ -5195,7 +5196,7 @@ static ssize_t _AHCIWrite(void*          pDriverData,
     }
     else
     {
-      sectorsWrite = -1;
+      sectorsWrite = -EINVAL;
     }
   }
   else
@@ -5230,7 +5231,7 @@ static ssize_t _AHCIIOCTL(void*          pDriverData,
                                      AHCI_OP_FLUSH);
       break;
     default:
-      result = -1;
+      result = -ENOSYS;
       break;
   }
 
@@ -5250,7 +5251,7 @@ static ssize_t _AHCIGetSectorSize(void* pDriverData)
   }
   else
   {
-    sectorSize = -1;
+    sectorSize = -ENODEV;
   }
 
   return sectorSize;
@@ -5269,7 +5270,7 @@ static ssize_t _AHCIGetTotalSectors(void* pDriverData)
   }
   else
   {
-    totalSectors = -1;
+    totalSectors = -ENODEV;
   }
 
   return totalSectors;

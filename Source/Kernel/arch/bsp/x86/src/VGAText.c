@@ -361,7 +361,7 @@ static void* _VFSOpen(void*       pDrvCtrl,
  * @param[in] pHandle The handle that was created when calling the open
  * function.
  *
- * @return The function returns 0 on success and -1 on error;
+ * @return The function returns 0 on success and a negative error code on error.
  */
 static int32_t _VFSClose(void* pDrvCtrl, void* pHandle);
 
@@ -377,7 +377,8 @@ static int32_t _VFSClose(void* pDrvCtrl, void* pHandle);
  * @param[in] kpBuffer The buffer that contains the string to write.
  * @param[in] count The number of bytes of the string to write.
  *
- * @return The function returns the number of bytes written or -1 on error;
+ * @return The function returns the number of bytes written or a negative error
+ * code on error.
  */
 static ssize_t _VFSWrite(void*       pDrvCtrl,
                          void*       pHandle,
@@ -396,7 +397,7 @@ static ssize_t _VFSWrite(void*       pDrvCtrl,
  * @param[in] operation The operation to perform.
  * @param[in, out] pArgs The arguments for the IOCTL operation.
  *
- * @return The function returns 0 on success and -1 on error;
+ * @return The function returns 0 on success and a negative error code on error.
  */
 static ssize_t _VFSIOCTL(void*    pDriverData,
                          void*    pHandle,
@@ -1146,7 +1147,7 @@ static int32_t _VFSClose(void* pDrvCtrl, void* pHandle)
   }
   else
   {
-    retVal = -EINVAL;
+    retVal = -EBADF;
   }
 
   /* Nothing to do */
@@ -1163,9 +1164,13 @@ static ssize_t _VFSWrite(void*       pDrvCtrl,
 
   (void)pDrvCtrl;
 
-  if (pHandle != NULL || (kpBuffer == NULL && count > 0U))
+  if (pHandle != NULL)
   {
-    return -EINVAL;
+    return -EBADF;
+  }
+  if (kpBuffer == NULL && count > 0U)
+  {
+    return -EBADF;
   }
 
   kpCharBuffer = kpBuffer;
@@ -1273,12 +1278,12 @@ static ssize_t _VFSIOCTL(void*    pDriverData,
         _Flush();
         break;
       default:
-        retVal = -EINVAL;
+        retVal = -ENOSYS;
     }
   }
   else
   {
-    retVal = -EINVAL;
+    retVal = -EBADF;
   }
 
   return retVal;

@@ -4342,7 +4342,7 @@ void* SyscallMemoryMap(void* pParam0,
       MemoryIsMappedWithFlags(addr, sizeof(void*),
                               MEMMGR_MAP_USER | MEMMGR_MAP_RW) == false)
   {
-    return (void*)-1;
+    return (void*)-EFAULT;
   }
 
   /* Translate the flags to the internal format */

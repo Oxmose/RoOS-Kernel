@@ -634,7 +634,8 @@ static void _TimerAckInterrupt(void* pDrvCtrl);
  * @param[in] flags The flags for opening the file.
  * @param[in] mode The mode for opening the file.
  *
- * @return The pointer to the file handle or -1 in case of error.
+ * @return The pointer to the file handle or a negative error code in case of
+ * error.
  */
 static void* _ProcFSOpen(void*       pDriverData,
                          const char* kpPath,
@@ -697,7 +698,8 @@ static E_Return _CreateProcFSEntry(void);
  * @param[in] flags The flags for opening the file.
  * @param[in] mode The mode for opening the file.
  *
- * @return The pointer to the file handle or -1 in case of error.
+ * @return The pointer to the file handle or a negative error code in case of
+ * error.
  */
 static void* _ProcFSTimerOpen(void*       pDriverData,
                               const char* kpPath,
@@ -1402,7 +1404,7 @@ static int32_t _ProcFSClose(void* pDriverData, void* pFileHandle)
   }
   else
   {
-    retCode = -EINVAL;
+    retCode = -EBADF;
   }
 
   return retCode;
@@ -1418,9 +1420,12 @@ static ssize_t _ProcFSRead(void*  pDriverData,
 
   (void)pDriverData;
 
-  if ((uintptr_t)pFileHandle > 0 &&
-      (uintptr_t)pFileHandle < (uintptr_t)-4095 &&
-      pBuffer != NULL)
+  if ((uintptr_t)pFileHandle == 0 || (uintptr_t)pFileHandle > (uintptr_t)-4095)
+  {
+    return -EBADF;
+  }
+
+  if (pBuffer != NULL)
   {
     pEntryOffset = (size_t*)pFileHandle;
 
@@ -1583,7 +1588,7 @@ static int32_t _ProcFSTimerClose(void* pDriverData, void* pFileHandle)
   }
   else
   {
-    retCode = -EINVAL;
+    retCode = -EBADF;
   }
 
   return retCode;
@@ -1607,9 +1612,12 @@ static ssize_t _ProcFSTimerRead(void*  pDriverData,
 
   (void)pDriverData;
 
-  if ((uintptr_t)pFileHandle > 0 &&
-      (uintptr_t)pFileHandle < (uintptr_t)-4095 &&
-      pBuffer != NULL)
+  if ((uintptr_t)pFileHandle == 0 || (uintptr_t)pFileHandle > (uintptr_t)-4095)
+  {
+    return -EBADF;
+  }
+
+  if (pBuffer != NULL)
   {
     retCode = 0;
     pHandle = (S_LAPICTimerProcFSHandle*)pFileHandle;
@@ -1795,9 +1803,12 @@ static int32_t _ProcFSTimerReadDir(void*             pDriverData,
 
   (void)pDriverData;
 
-  if ((uintptr_t)pFileHandle > 0 &&
-      (uintptr_t)pFileHandle < (uintptr_t)-4095 &&
-      pDirEntry != NULL)
+  if ((uintptr_t)pFileHandle == 0 || (uintptr_t)pFileHandle > (uintptr_t)-4095)
+  {
+    return -EBADF;
+  }
+
+  if (pDirEntry != NULL)
   {
     pHandle = (S_LAPICTimerProcFSHandle*)pFileHandle;
 
@@ -1825,7 +1836,7 @@ static int32_t _ProcFSTimerReadDir(void*             pDriverData,
       }
       else
       {
-        retCode = -1;
+        retCode = -ENOENT;
       }
     }
     else

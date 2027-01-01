@@ -813,7 +813,7 @@ static void* _NetManagerTestRoutine(void* pArg)
   fileDescriptor = VFSOpen(invalidInterfacePath, O_RDWR, 0);
   TEST_POINT_ASSERT_INT(TEST_NETMANAGER_VFS_OPEN_INVALID_PATH_ID,
                         fileDescriptor < 0,
-                        -EIO,
+                        -EINVAL,
                         fileDescriptor,
                         TEST_NETMANAGER_ENABLED);
   fileDescriptor = VFSOpen(interfacePath, O_RDWR, 0);
