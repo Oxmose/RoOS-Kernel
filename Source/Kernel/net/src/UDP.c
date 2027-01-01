@@ -1481,7 +1481,7 @@ void UDPInit(void)
                                           MEMMGR_MAP_RW | MEMMGR_MAP_KERNEL,
                                           &error);
   UDP_ASSERT(error == NO_ERROR, "Failed to allocate UDP endpoint pool", error);
-  memset(sUDPEnpointPoolMap, 0xFFFFFFFF, sizeof(sUDPEnpointPoolMap));
+  memset(sUDPEnpointPoolMap, 0xFFU, sizeof(sUDPEnpointPoolMap));
 
   for (i = 0; i < UDP_HASH_BUCKET_COUNT; ++i)
   {

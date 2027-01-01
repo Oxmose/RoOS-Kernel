@@ -859,8 +859,6 @@ static int32_t _CreateFileDescriptor(S_FDTable*  pTable,
 
   SpinlockAcquire(&pTable->lock);
 
-  fdId  = -ENOMEM;
-
   pFD = KMallocUser(sizeof(S_FileDescriptor), pTable->pAllocPool);
   if (pFD != NULL)
   {

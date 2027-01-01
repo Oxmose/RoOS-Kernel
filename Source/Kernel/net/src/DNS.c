@@ -1159,7 +1159,7 @@ static void _StripTrailingDot(char* pHostname)
 
   if (pHostname != NULL)
   {
-    len = strlen(pHostname);
+    len = strnlen(pHostname, DNS_MAX_HOSTNAME_LENGTH);
     while (len > 0U && pHostname[len - 1U] == '.')
     {
       pHostname[len - 1U] = '\0';
@@ -1727,7 +1727,7 @@ static int32_t _Resolve(const char*          kpHostname,
 
   if (kpHostname != NULL && pResolvedIP != NULL && kpHostname[0] != '\0')
   {
-    if (strlen(kpHostname) > DNS_MAX_HOSTNAME_LENGTH)
+    if (strnlen(kpHostname, DNS_MAX_HOSTNAME_LENGTH + 1) > DNS_MAX_HOSTNAME_LENGTH)
     {
       return -ENAMETOOLONG;
     }

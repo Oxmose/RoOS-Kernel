@@ -3435,7 +3435,6 @@ uintptr_t MemoryMapStack(const size_t     kSize,
       newFrame = _AllocateFrames(1);
       if (newFrame == 0)
       {
-        error = ERR_NO_MEMORY;
         break;
       }
 
@@ -4169,10 +4168,13 @@ void* MemoryUserAllocate(const size_t     kSize,
   else
   {
     pageBaseAddress = (uintptr_t)NULL;
-    *pError = ERR_INVALID_PARAMETER;
+    if (pError != NULL)
+    {
+      *pError = ERR_INVALID_PARAMETER;
+    }
   }
 
-  return (void* )pageBaseAddress;
+  return (void*)pageBaseAddress;
 }
 
 

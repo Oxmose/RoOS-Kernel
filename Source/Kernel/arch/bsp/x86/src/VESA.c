@@ -2262,11 +2262,9 @@ static inline void _FastFill(uintptr_t      bufferAddr,
       c0 = (kPixel >> 0)  & 0xFF;
       c1 = (kPixel >> 8)  & 0xFF;
       c2 = (kPixel >> 16) & 0xFF;
-      c3 = (kPixel >> 24) & 0xFF;
-      if (remainder >= 1)
-      {
-        dst[0] = c0;
-      }
+
+      dst[0] = c0;
+
       if (remainder >= 2)
       {
         dst[1] = c1;

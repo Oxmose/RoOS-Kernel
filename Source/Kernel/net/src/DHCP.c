@@ -1040,7 +1040,6 @@ static int32_t _ParseDHCPOptions(const uint8_t*       kpOptions,
 
   retVal = -EINVAL;
   offset = 0;
-  optionCode = 0;
 
   memset(pParsedOptions, 0, sizeof(S_ParsedDHCPOptions));
   while (offset < kOptionsLength)

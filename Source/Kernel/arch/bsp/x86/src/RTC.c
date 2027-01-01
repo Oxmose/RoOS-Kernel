@@ -1058,7 +1058,6 @@ static ssize_t _ProcFSRead(void*  pDriverData,
           toWrite = MIN(written, (ssize_t)count);
           memcpy(pOut, tempBuffer + offset, toWrite);
           *pBufferOffset += toWrite;
-          pOut           += toWrite;
           retCode        += toWrite;
           count          -= toWrite;
           bufferOffset   = 0;

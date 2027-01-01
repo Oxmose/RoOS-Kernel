@@ -1253,7 +1253,7 @@ void IPV4ReceiveFrame(S_NetBuffer* pBuffer)
                        "Dropping IPv4 frame: invalid total length, "
                        "totalLength=%u, availableLength=%zu",
                        NTOHS(pIPv4Header->totalLength),
-                       pBuffer == NULL ? 0U : pBuffer->length);
+                       pBuffer->length);
           NetBufferFree(pBuffer);
         }
       }
@@ -1265,7 +1265,7 @@ void IPV4ReceiveFrame(S_NetBuffer* pBuffer)
                      "version=%u, headerLength=%u, availableLength=%zu",
                      pIPv4Header->versionIHL >> 4,
                      pIPv4Header->versionIHL & 0x0F,
-                     pBuffer == NULL ? 0U : pBuffer->length);
+                     pBuffer->length);
         NetBufferFree(pBuffer);
       }
     }

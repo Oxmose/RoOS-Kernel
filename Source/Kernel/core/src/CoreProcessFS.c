@@ -718,7 +718,7 @@ static ssize_t _ProcFSMemoryMapRead(void*  pExtraData,
   written = 0U;
   len = snprintf(pBufferChar + written,
                  PROCESS_EXT_INFO_LENGTH - written,
-                 "PD Phys: 0x%016llX | User Space: 0x%016llX - 0x%016llX | "
+                 "PD Phys: 0x%016lX | User Space: 0x%016lX - 0x%016lX | "
                  "Allocated: %zu bytes\n"
                  "TLS Base: 0x%016llX | TLS Size: %zu bytes (Init: %zu, Align: %zu)\n",
                  (uint64_t)((pMemInfo != NULL) ? pMemInfo->PDPhysAddress : 0ULL),
@@ -742,8 +742,8 @@ static ssize_t _ProcFSMemoryMapRead(void*  pExtraData,
     {
       len = snprintf(pBufferChar + written,
                      PROCESS_EXT_INFO_LENGTH - written,
-                     "  [TID %d (%s)] KStack: 0x%016llX-0x%016llX (%zuB) | "
-                     "UStack: 0x%016llX-0x%016llX (%zuB)\n",
+                     "  [TID %d (%s)] KStack: 0x%016lX-0x%016lX (%zuB) | "
+                     "UStack: 0x%016lX-0x%016lX (%zuB)\n",
                      pThread->tid,
                      pThread->pName,
                      (uint64_t)(pThread->kernelStackEnd - pThread->kernelStackSize),
@@ -809,7 +809,7 @@ static ssize_t _ProcFSFileDescriptorsRead(void*  pExtraData,
   SpinlockAcquire(&pProcess->lock);
   len = snprintf(pBufferChar,
                  PROCESS_STATUS_LENGTH,
-                 "PID: %d | FD Table: 0x%016llX (%s)\n",
+                 "PID: %d | FD Table: 0x%016lX (%s)\n",
                  pProcess->pid,
                  (uint64_t)(uintptr_t)pProcess->pFileDescriptorTable,
                  (pProcess->pFileDescriptorTable != NULL) ? "active" : "none");
@@ -929,8 +929,8 @@ static ssize_t _ProcFSThreadStatusRead(void*  pExtraData,
                  "Priority: %u\n"
                  "Mapped CPU: %u\n"
                  "Affinity: %s\n"
-                 "Pending Signals: 0x%016llX\n"
-                 "Blocked Signals: 0x%016llX\n",
+                 "Pending Signals: 0x%016lX\n"
+                 "Blocked Signals: 0x%016lX\n",
                  pThread->pName,
                  pThread->tid,
                  (pThread->pProcess != NULL) ? pThread->pProcess->pid : -1,
@@ -1002,7 +1002,7 @@ static ssize_t _ProcFSThreadSchedStatsRead(void*  pExtraData,
   CPUGetMaskString(&pThread->affinity, cpuMaskStr);
   len = snprintf(pBufferChar,
                  PROCESS_STATUS_LENGTH,
-                 "%d %s %d %d %llu %llu %u %u %llu %s %llu\n",
+                 "%d %s %d %d %lu %lu %u %u %lu %s %lu\n",
                  pThread->tid,
                  pThread->pName,
                  pThread->currentState,

@@ -1465,7 +1465,7 @@ static E_Return _CreateProcFSEntry(void)
                          PROCFS_STRING_LENGTH,
                          "Mode: %s\n"
                          "Base Address: 0x%p\n"
-                         "Mapping Size: %llu\n"
+                         "Mapping Size: %lu\n"
                          "Spurious Interrupt Line: %u\n",
                          (sDrvCtrl.isX2APIC == true) ? "x2APIC (MSR)" : "xAPIC (MMIO)",
                          (void*)sDrvCtrl.baseAddr,
@@ -1505,7 +1505,7 @@ static void* _ProcFSTimerOpen(void*       pDriverData,
   if (flags == O_RDONLY && kpPath != NULL &&
      *kpPath != 0 &&
      strncmp(kpPath, PROCFS_TIMER_DIR_PATH, dirLen) == 0 &&
-     strlen(kpPath) > dirLen &&
+     strnlen(kpPath, VFS_PATH_MAX_LENGTH) > dirLen &&
      kpPath[dirLen] == VFS_PATH_DELIMITER)
   {
     kpPath += dirLen + 1U;
@@ -1740,7 +1740,6 @@ static ssize_t _ProcFSTimerRead(void*  pDriverData,
               toWrite = MIN(written, count);
               memcpy(pBuffer, tempBuffer + offset, toWrite);
               pHandle->offset += toWrite;
-              pBuffer         = (uint8_t*)pBuffer + toWrite;
               retCode         += toWrite;
               count           -= toWrite;
               bufferOffset    = 0;
@@ -1767,7 +1766,6 @@ static ssize_t _ProcFSTimerRead(void*  pDriverData,
             toWrite = MIN(written, count);
             memcpy(pBuffer, tempBuffer + offset, toWrite);
             pHandle->offset += toWrite;
-            pBuffer         = (uint8_t*)pBuffer + toWrite;
             retCode         += toWrite;
             count           -= toWrite;
           }
