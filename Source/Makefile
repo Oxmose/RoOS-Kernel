@@ -23,8 +23,11 @@ USER_BUILD_DIR = build/user
 
 KERNEL = roOs
 
-.PHONY: all
-all: init build_kernel
+.PHONY: all init build_modules build_modules_start build_kernel_arch build_kernel_libs \
+	build_kernel_core build_kernel_time build_kernel_io build_kernel_net \
+	build_kernel_fs build_kernel_user build_kernel_tests build_user_modules \
+	build_initrd build_kernel clean run debug qemu-test-mode
+all: build_kernel
 
 init:
 ifeq ($(target), x86_64)
@@ -35,32 +38,55 @@ else
 	@exit 1
 endif
 
-build_modules:
+build_modules: build_modules_start build_kernel_arch build_kernel_libs build_kernel_core \
+	build_kernel_time build_kernel_io build_kernel_net build_kernel_fs \
+	build_kernel_user
+ifeq ($(TESTS), TRUE)
+build_modules: build_kernel_tests
+endif
+build_modules_start: | init
 	@echo "\e[1m\e[34m\n#-------------------------------------------------------------------------------\e[22m\e[39m"
 	@echo "\e[1m\e[34m| Building kernel modules for target $(target)\e[22m\e[39m"
 	@echo "\e[1m\e[34m#-------------------------------------------------------------------------------\n\e[22m\e[39m"
 
 ifeq ($(target), x86_64)
-	@make -C $(KERNEL_SRC_DIR)/arch target_board=x86 target_cpu=x86_64
+build_kernel_arch: | init build_modules_start
+	@$(MAKE) -C $(KERNEL_SRC_DIR)/arch target_board=x86 target_cpu=x86_64
 else
+build_kernel_arch: | init build_modules_start
 	@echo "\e[1m\e[31m\n=== ERROR: Unknown target $(target)\e[22m\e[39m"
 	@echo "Available targets: $(TARGET_LIST)\n"
 	@exit 1
 endif
 
-	@make -C $(KERNEL_SRC_DIR)/libs
-	@make -C $(KERNEL_SRC_DIR)/core
-	@make -C $(KERNEL_SRC_DIR)/time
-	@make -C $(KERNEL_SRC_DIR)/io
-	@make -C $(KERNEL_SRC_DIR)/net
-	@make -C $(KERNEL_SRC_DIR)/fs
-	@make -C $(KERNEL_SRC_DIR)/user
+build_kernel_libs build_kernel_core build_kernel_time build_kernel_io \
+build_kernel_net build_kernel_fs build_kernel_user: | init build_modules_start
 
-ifeq ($(TESTS), TRUE)
-	# Build the tests module
-	@make -C $(KERNEL_SRC_DIR)/tests target=$(target)
-endif
+build_kernel_libs:
+	@$(MAKE) -C $(KERNEL_SRC_DIR)/libs
 
+build_kernel_core:
+	@$(MAKE) -C $(KERNEL_SRC_DIR)/core
+
+build_kernel_time:
+	@$(MAKE) -C $(KERNEL_SRC_DIR)/time
+
+build_kernel_io:
+	@$(MAKE) -C $(KERNEL_SRC_DIR)/io
+
+build_kernel_net:
+	@$(MAKE) -C $(KERNEL_SRC_DIR)/net
+
+build_kernel_fs:
+	@$(MAKE) -C $(KERNEL_SRC_DIR)/fs
+
+build_kernel_user:
+	@$(MAKE) -C $(KERNEL_SRC_DIR)/user
+
+build_kernel_tests: | init build_modules_start
+	@$(MAKE) -C $(KERNEL_SRC_DIR)/tests target=$(target)
+
+build_modules:
 	@echo "\e[1m\e[34m#-------------------------------------------------------------------------------\e[22m\e[39m"
 	@echo "\e[1m\e[34m| Generated kernel modules for target $(target)\e[22m\e[39m"
 	@echo "\e[1m\e[34m#-------------------------------------------------------------------------------\n\e[22m\e[39m"
@@ -69,12 +95,12 @@ endif
 # Build Kernel and integrated initrd
 ####################################
 
-build_user_modules:
+build_user_modules: | init
 	@echo "\e[1m\e[34m\n#-------------------------------------------------------------------------------\e[22m\e[39m"
 	@echo "\e[1m\e[34m| Building user modules for target $(target)\e[22m\e[39m"
 	@echo "\e[1m\e[34m#-------------------------------------------------------------------------------\n\e[22m\e[39m"
 
-	@make -C $(USER_SRC_DIR)/libs target_cpu=$(target)
+	@$(MAKE) -C $(USER_SRC_DIR)/libs target_cpu=$(target)
 
 	@echo "\e[1m\e[34m#-------------------------------------------------------------------------------\e[22m\e[39m"
 	@echo "\e[1m\e[34m| Generated user modules for target $(target)\e[22m\e[39m"
@@ -86,7 +112,7 @@ build_initrd: build_user_modules
 	@echo "\e[1m\e[34m| Building kernel integrated initrd for target $(target)\e[22m\e[39m"
 	@echo "\e[1m\e[34m#-------------------------------------------------------------------------------\n\e[22m\e[39m"
 
-	@make -C $(USER_SRC_DIR)/initrd target_cpu=$(target)
+	@$(MAKE) -C $(USER_SRC_DIR)/initrd target_cpu=$(target)
 
 	@echo "\e[1m\e[34m#-------------------------------------------------------------------------------\e[22m\e[39m"
 	@echo "\e[1m\e[34m| Generated kernel integrated initrd for target $(target)\e[22m\e[39m"
@@ -98,7 +124,7 @@ build_kernel: build_initrd build_modules
 	@echo "\e[1m\e[34m#-------------------------------------------------------------------------------\n\e[22m\e[39m"
 
 	@cp -r $(USER_SRC_DIR)/ARTIFACTS/initrd/* $(KERNEL_SRC_DIR)/ARTIFACTS
-	@make -C $(KERNEL_SRC_DIR)/ARTIFACTS KERNEL_NAME=$(KERNEL) BUILD_DIR=$(KERNEL_BUILD_DIR)
+	@$(MAKE) -C $(KERNEL_SRC_DIR)/ARTIFACTS KERNEL_NAME=$(KERNEL) BUILD_DIR=$(KERNEL_BUILD_DIR)
 
 	@echo "\e[1m\e[34m#-------------------------------------------------------------------------------\e[22m\e[39m"
 	@echo "\e[1m\e[34m| Generated kernel for target $(target)\e[22m\e[39m"
@@ -118,23 +144,23 @@ clean:
 
 # Clean modules
 ifeq ($(target), x86_64)
-	@make -C $(KERNEL_SRC_DIR)/arch target_board=x86 target_cpu=x86_64 clean
-	@make -C $(KERNEL_SRC_DIR)/tests target=x86_64 clean
+	@$(MAKE) -C $(KERNEL_SRC_DIR)/arch target_board=x86 target_cpu=x86_64 clean
+	@$(MAKE) -C $(KERNEL_SRC_DIR)/tests target=x86_64 clean
 else
-	@make -C $(KERNEL_SRC_DIR)/arch target_board=x86 target_cpu=x86_64 clean
-	@make -C $(KERNEL_SRC_DIR)/tests target=x86_64 clean
+	@$(MAKE) -C $(KERNEL_SRC_DIR)/arch target_board=x86 target_cpu=x86_64 clean
+	@$(MAKE) -C $(KERNEL_SRC_DIR)/tests target=x86_64 clean
 endif
 
-	@make -C $(KERNEL_SRC_DIR)/libs clean
-	@make -C $(KERNEL_SRC_DIR)/core clean
-	@make -C $(KERNEL_SRC_DIR)/time clean
-	@make -C $(KERNEL_SRC_DIR)/io clean
-	@make -C $(KERNEL_SRC_DIR)/net clean
-	@make -C $(KERNEL_SRC_DIR)/fs clean
-	@make -C $(KERNEL_SRC_DIR)/user clean
+	@$(MAKE) -C $(KERNEL_SRC_DIR)/libs clean
+	@$(MAKE) -C $(KERNEL_SRC_DIR)/core clean
+	@$(MAKE) -C $(KERNEL_SRC_DIR)/time clean
+	@$(MAKE) -C $(KERNEL_SRC_DIR)/io clean
+	@$(MAKE) -C $(KERNEL_SRC_DIR)/net clean
+	@$(MAKE) -C $(KERNEL_SRC_DIR)/fs clean
+	@$(MAKE) -C $(KERNEL_SRC_DIR)/user clean
 
-	@make -C $(USER_SRC_DIR)/initrd clean
-	@make -C $(USER_SRC_DIR)/libs clean
+	@$(MAKE) -C $(USER_SRC_DIR)/initrd clean
+	@$(MAKE) -C $(USER_SRC_DIR)/libs clean
 
 	@rm -rf Kernel/ARTIFACTS
 	@rm -rf User/ARTIFACTS
@@ -144,10 +170,10 @@ endif
 	@echo "\e[1m\e[34m#-------------------------------------------------------------------------------\n\e[22m\e[39m"
 
 run:
-	@make run -f $(CONFIG_DIR)/arch/$(target)/makerun.mk KERNEL_BUILD_DIR=$(KERNEL_ARTIFACTS_DIR)/$(KERNEL_BUILD_DIR) KERNEL=$(KERNEL)
+	@$(MAKE) run -f $(CONFIG_DIR)/arch/$(target)/makerun.mk KERNEL_BUILD_DIR=$(KERNEL_ARTIFACTS_DIR)/$(KERNEL_BUILD_DIR) KERNEL=$(KERNEL)
 
 debug:
-	@make debug -f $(CONFIG_DIR)/arch/$(target)/makerun.mk KERNEL_BUILD_DIR=$(KERNEL_ARTIFACTS_DIR)/$(KERNEL_BUILD_DIR) KERNEL=$(KERNEL)
+	@$(MAKE) debug -f $(CONFIG_DIR)/arch/$(target)/makerun.mk KERNEL_BUILD_DIR=$(KERNEL_ARTIFACTS_DIR)/$(KERNEL_BUILD_DIR) KERNEL=$(KERNEL)
 
 qemu-test-mode:
-	@make qemu-test-mode -f $(CONFIG_DIR)/arch/$(target)/makerun.mk KERNEL_BUILD_DIR=$(KERNEL_ARTIFACTS_DIR)/$(KERNEL_BUILD_DIR) KERNEL=$(KERNEL)
+	@$(MAKE) qemu-test-mode -f $(CONFIG_DIR)/arch/$(target)/makerun.mk KERNEL_BUILD_DIR=$(KERNEL_ARTIFACTS_DIR)/$(KERNEL_BUILD_DIR) KERNEL=$(KERNEL)

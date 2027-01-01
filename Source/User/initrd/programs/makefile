@@ -17,7 +17,7 @@ SUBDIRS   := $(shell for d in $(PROG_DIRS); \
     do ! [ "$$d" = "$(BIN_DIR)/" ] && echo "$$d"; done)
 SUBDIRSCLEAN=$(addsuffix .clean,$(SUBDIRS))
 
-.PHONY: all $(SUBDIRS)
+.PHONY: all prepare $(SUBDIRS) $(SUBDIRSCLEAN)
 all: prepare $(SUBDIRS)
 
 prepare:
@@ -28,8 +28,10 @@ prepare:
 	@mkdir -p $(BIN_DIR)
 
 $(SUBDIRS):
-	@make -C $@
+	@$(MAKE) -C $@
 	@cp -r $@/$(BIN_DIR)/. $(BIN_DIR)
+
+$(SUBDIRS): | prepare
 
 # Clean
 clean: $(SUBDIRSCLEAN)
@@ -39,4 +41,4 @@ clean: $(SUBDIRSCLEAN)
 	@echo "\e[1m\e[34m#-------------------------------------------------------------------------------\n\e[22m\e[39m"
 
 $(SUBDIRSCLEAN):
-	$(MAKE) -C $(basename $@) clean
+	@$(MAKE) -C $(basename $@) clean

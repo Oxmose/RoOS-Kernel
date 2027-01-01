@@ -720,7 +720,7 @@ static ssize_t _ProcFSMemoryMapRead(void*  pExtraData,
                  PROCESS_EXT_INFO_LENGTH - written,
                  "PD Phys: 0x%016lX | User Space: 0x%016lX - 0x%016lX | "
                  "Allocated: %zu bytes\n"
-                 "TLS Base: 0x%016llX | TLS Size: %zu bytes (Init: %zu, Align: %zu)\n",
+                 "TLS Base: 0x%016lX | TLS Size: %zu bytes (Init: %zu, Align: %zu)\n",
                  (uint64_t)((pMemInfo != NULL) ? pMemInfo->PDPhysAddress : 0ULL),
                  (uint64_t)userStart,
                  (uint64_t)userEnd,

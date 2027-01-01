@@ -208,7 +208,7 @@ static E_Return _CreateInit(void)
           {
             ++pInitPath;
           }
-          pathLen   = strlen(pInitPath);
+          pathLen = strnlen(pInitPath, 512 - CONF_INIT_PATH_VAR_NAME_LEN);
           while (pathLen > 0U &&
                  (pInitPath[pathLen - 1U] == '\n' ||
                   pInitPath[pathLen - 1U] == '\r' ||

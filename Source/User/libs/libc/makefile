@@ -27,6 +27,7 @@ A_OBJS = $(A_SRCS:$(SRC_DIR)/%.s=$(BUILD_DIR)/%.o)
 
 .PHONY: all
 all: init module
+$(C_OBJS) $(A_OBJS): | init
 
 init:
 	@echo "\e[1m\e[34m\n#-------------------------------------------------------------------------------\e[22m\e[39m"
@@ -43,7 +44,7 @@ ifneq ($(A_OBJS), )
 	$(shell mkdir -p $(dir $(A_OBJS)) >/dev/null)
 endif
 
-module: compile_asm compile_cc
+module: init compile_asm compile_cc
 	@$(AR) r $(BIN_DIR)/liblibc.a $(A_OBJS) $(C_OBJS)
 	@echo "\e[1m\e[92m=> Generated user libc module\e[22m\e[39m"
 	@echo "\e[1m\e[92m--------------------------------------------------------------------------------\n\e[22m\e[39m"

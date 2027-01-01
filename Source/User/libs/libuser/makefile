@@ -31,7 +31,7 @@ else
 	@exit 1
 endif
 
-build_modules: build_cpu
+build_modules: init build_cpu
 ifeq ($(target_cpu), x86_64)
 	@cp ./x86_64/$(BIN_DIR)/* $(BIN_DIR)
 else

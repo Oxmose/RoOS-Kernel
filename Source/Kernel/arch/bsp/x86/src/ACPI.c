@@ -2545,7 +2545,7 @@ static E_Return _CreateProcFSEntry(void)
   written = snprintf(sProcFSString,
                      PROCFS_STRING_LENGTH,
                      "Version: %u\n"
-                     "Base Address: 0x%p\n"
+                     "Base Address: 0x%lX\n"
                      "LAPIC Count: %u\n"
                      "IO-APIC Count: %u\n"
                      "HPET Count: %u\n",

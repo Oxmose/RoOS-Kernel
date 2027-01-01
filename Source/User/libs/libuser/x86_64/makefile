@@ -27,6 +27,7 @@ A_OBJS = $(A_SRCS:$(SRC_DIR)/%.s=$(BUILD_DIR)/%.o)
 
 .PHONY: all
 all: init module
+$(C_OBJS) $(A_OBJS): | init
 
 init:
 	@echo "\e[1m\e[34m\n#-------------------------------------------------------------------------------\e[22m\e[39m"
@@ -36,7 +37,7 @@ init:
 	@mkdir -p $(BUILD_DIR)
 	@mkdir -p $(BIN_DIR)
 
-module: compile_asm compile_cc
+module: init compile_asm compile_cc
 	@$(AR) r $(BIN_DIR)/libuser.a $(BUILD_DIR)/*.o
 	@echo "\e[1m\e[92m=> Generated user lib module\e[22m\e[39m"
 	@echo "\e[1m\e[92m--------------------------------------------------------------------------------\n\e[22m\e[39m"
