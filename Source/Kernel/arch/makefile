@@ -45,7 +45,7 @@ else
 	@exit 1
 endif
 
-build_modules: build_cpu build_board
+build_modules: init build_cpu build_board
 # Merge the two modules
 	@$(AR) r $(BIN_DIR)/libarch.a $(BUILD_DIR)/*.o
 	@echo "\e[1m\e[92m\n=> Generated ARCH module\e[22m\e[39m"

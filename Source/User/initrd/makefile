@@ -28,9 +28,9 @@ init:
 	@mkdir -p $(INITRD_DIR)
 
 build_programs:
-	@make -C programs
+	@$(MAKE) -C programs
 
-build_initrd: build_programs
+build_initrd: build_programs init
 	@cp -r $(BASE_DIR)/. $(PROGRAM_DIR)/. $(BUILD_DIR)
 	@chmod +x $(ARTIFACTS_DIR)/create_initrd.sh
 	$(ARTIFACTS_DIR)/create_initrd.sh $(BUILD_DIR) $(INITRD_DIR)
@@ -41,7 +41,7 @@ build_initrd: build_programs
 # Clean
 clean:
 	@$(RM) -rf $(BUILD_DIR) $(INITRD_DIR)
-	@make -C programs clean
+	@$(MAKE) -C programs clean
 
 	@echo "\e[1m\e[34m\n#-------------------------------------------------------------------------------\e[22m\e[39m"
 	@echo "\e[1m\e[34m| Cleaned user initrd module\e[22m\e[39m"

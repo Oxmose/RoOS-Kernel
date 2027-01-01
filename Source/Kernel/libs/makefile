@@ -17,7 +17,7 @@ all: init build_modules
 init:
 	@mkdir -p $(BIN_DIR)
 
-build_modules:
+build_modules: init
 	@$(MAKE) -C ./libc
 	@$(MAKE) -C ./libapi
 

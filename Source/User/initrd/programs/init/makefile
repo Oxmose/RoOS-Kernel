@@ -32,6 +32,7 @@ A_OBJS = $(A_SRCS:$(SRC_DIR)/%.s=$(BUILD_DIR)/%.o)
 
 .PHONY: all
 all: init module
+$(C_OBJS) $(A_OBJS): | init
 
 init:
 	@echo "\e[1m\e[34m\n#-------------------------------------------------------------------------------\e[22m\e[39m"
@@ -41,7 +42,7 @@ init:
 	@mkdir -p $(BUILD_DIR)
 	@mkdir -p $(BIN_DIR)
 
-module: compile_asm compile_cc
+module: init compile_asm compile_cc
 
 	$(LD) $(LDFLAGS) -T $(ARTIFACTS_DIR)/$(USER_LINKER_FILE) $(BUILD_DIR)/*.o -o $(BIN_DIR)/$(BINARY_NAME) $(DEP_MODULES) $(DEP_LIBS) -Map=$(BUILD_DIR)/output.map
 	# Create debug symbols file

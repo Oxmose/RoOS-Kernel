@@ -30,6 +30,7 @@ A_OBJS = $(A_SRCS:$(SRC_DIR)/%.s=$(BUILD_DIR)/%.o)
 
 .PHONY: all
 all: init module
+$(C_OBJS) $(A_OBJS): | init
 
 init:
 	@echo "\e[1m\e[34m\n#-------------------------------------------------------------------------------\e[22m\e[39m"
@@ -38,7 +39,7 @@ init:
 
 	@mkdir -p $(BUILD_DIR)
 
-module: compile_asm compile_cc
+module: init compile_asm compile_cc
 	@cp $(BUILD_DIR)/* $(ARCH_BUILD_DIR)/
 	@echo "\e[1m\e[92m=> Generated x86_64 CPU module\e[22m\e[39m"
 	@echo "\e[1m\e[92m--------------------------------------------------------------------------------\n\e[22m\e[39m"
