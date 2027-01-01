@@ -16,8 +16,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __BSP_DEBUG_OUTPUT_H_
-#define __BSP_DEBUG_OUTPUT_H_
+#ifndef BSP_DEBUG_OUTPUT_H_
+#define BSP_DEBUG_OUTPUT_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -96,6 +96,6 @@ void DebugOutputPutString(const char* kpString);
 void DebugOutputPutChar(const char kCharacter);
 #endif
 
-#endif /* #ifndef __BSP_DEBUG_OUTPUT_H_ */
+#endif /* #ifndef BSP_DEBUG_OUTPUT_H_ */
 
 /************************************ EOF *************************************/

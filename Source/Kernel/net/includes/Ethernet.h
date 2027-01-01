@@ -18,8 +18,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __NET_ETHERNET_H_
-#define __NET_ETHERNET_H_
+#ifndef NET_ETHERNET_H_
+#define NET_ETHERNET_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -185,6 +185,6 @@ static inline bool EthernetIsAddressBroadcast(const uint8_t* kpMAC)
   return isBroadCast;
 }
 
-#endif /* #ifndef __NET_ETHERNET_H_ */
+#endif /* #ifndef NET_ETHERNET_H_ */
 
 /************************************ EOF *************************************/

@@ -1,5 +1,7 @@
-#ifdef _TESTING_FRAMEWORK_ENABLED
+#include <TestList.h>
+#if defined(_TESTING_FRAMEWORK_ENABLED) && TEST_ARP_ENABLED
 
+#include <errno.h>
 #include <CPU.h>
 #include <CPUSet.h>
 #include <ARP.h>
@@ -431,9 +433,9 @@ static void* _ARPTestRoutine(void* pArg)
 
   retVal = ARPResolveTransmitFrame(NULL, ARP_TEST_PEER_IP, false, false);
   TEST_POINT_ASSERT_INT(TEST_ARP_NULL_TRANSMIT_ID,
-                        retVal < 0,
-                        -1,
-                        retVal < 0 ? -1 : 0,
+                        retVal == -EINVAL,
+                        -EINVAL,
+                        retVal,
                         TEST_ARP_ENABLED);
   ARPProbe(NULL, ARP_TEST_PEER_IP);
   ARPAnnounce(&sARPTestDevice, 0);

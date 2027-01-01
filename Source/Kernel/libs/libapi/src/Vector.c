@@ -62,20 +62,18 @@
  * @param[out] NEW_SIZE The new size to be computed.
  * @param[out] NEW_ARRAY The array to receive the created memory region.
 */
-#define GROW_VECTOR_SIZE(VECTOR, NEW_SIZE, NEW_ARRAY) {                   \
+#define GROW_VECTOR_SIZE(VECTOR, NEW_SIZE, NEW_ARRAY) do {                \
   if (VECTOR->capacity == VECTOR->size)                                   \
   {                                                                       \
-    NEW_SIZE = VECTOR->capacity * VECTOR_GROWTH_FACTOR;                   \
-    if (NEW_SIZE == 0)                                                    \
-    {                                                                     \
-      NEW_SIZE = VECTOR_GROWTH_FACTOR;                                    \
-    }                                                                     \
-                                                                          \
-    /* Check if did not overflow on the size */                           \
-    if (NEW_SIZE <= VECTOR->capacity)                                     \
+    if (VECTOR->capacity >                                                \
+        (SIZE_MAX / sizeof(void*)) / VECTOR_GROWTH_FACTOR)                \
     {                                                                     \
       return ERR_EXCEEDED_LIMIT;                                          \
     }                                                                     \
+                                                                          \
+    NEW_SIZE = (VECTOR->capacity == 0)                                    \
+                 ? VECTOR_GROWTH_FACTOR                                   \
+                 : (VECTOR->capacity * VECTOR_GROWTH_FACTOR);             \
                                                                           \
     /* Allocate new array */                                              \
     NEW_ARRAY = VECTOR->allocator.pMalloc(NEW_SIZE * sizeof(void*),       \
@@ -88,14 +86,16 @@
     /* Free old array */                                                  \
     if (VECTOR->ppArray != NULL)                                          \
     {                                                                     \
-      /* Copy array */                                                    \
-      memcpy(NEW_ARRAY, VECTOR->ppArray, VECTOR->size * sizeof(void*));   \
+      if (VECTOR->size > 0)                                               \
+      {                                                                   \
+        memcpy(NEW_ARRAY, VECTOR->ppArray, VECTOR->size * sizeof(void*)); \
+      }                                                                   \
       VECTOR->allocator.pFree(VECTOR->ppArray, VECTOR->allocator.pMeta);  \
     }                                                                     \
     VECTOR->ppArray  = NEW_ARRAY;                                         \
     VECTOR->capacity = NEW_SIZE;                                          \
   }                                                                       \
-}
+} while (0)
 
 /*******************************************************************************
  * STATIC FUNCTIONS DECLARATIONS
@@ -125,6 +125,12 @@ S_Vector* VectorCreate(S_VectorAllocator allocator,
 {
   S_Vector* pVector;
   size_t    i;
+
+  if (kSize > SIZE_MAX / sizeof(void*))
+  {
+    *pError = ERR_EXCEEDED_LIMIT;
+    return NULL;
+  }
 
   if (allocator.pMalloc != NULL && allocator.pFree != NULL)
   {
@@ -235,7 +241,10 @@ S_Vector* VectorCopy(const S_Vector* pSrc, E_Return* pError)
        * valid data as size <= capacity.
        */
       pCopy->size = pSrc->size;
-      memcpy(pCopy->ppArray, pSrc->ppArray, pSrc->size * sizeof(void*));
+      if (pSrc->size > 0)
+      {
+        memcpy(pCopy->ppArray, pSrc->ppArray, pSrc->size * sizeof(void*));
+      }
     }
   }
   else
@@ -305,43 +314,56 @@ E_Return VectorResize(S_Vector* pVector, const size_t kSize)
   {
     retCode = NO_ERROR;
 
-    /* Only resize if the capacity is different than the capacity */
+    if (kSize > SIZE_MAX / sizeof(void*))
+    {
+      return ERR_EXCEEDED_LIMIT;
+    }
+
+    /* Only reallocate if the requested size exceeds current capacity */
     if (pVector->capacity < kSize)
     {
-      if (kSize != 0)
+      /* Allocate new array */
+      pNewArray = pVector->allocator.pMalloc(kSize * sizeof(void*),
+                                             pVector->allocator.pMeta);
+      if (pNewArray != NULL)
       {
-        /* Allocate new array */
-        pNewArray = pVector->allocator.pMalloc(kSize * sizeof(void*),
-                                               pVector->allocator.pMeta);
-        if (pNewArray != NULL)
+        /* Copy existing elements and zero-initialize expanded tail */
+        if (pVector->ppArray != NULL && pVector->size > 0)
         {
           /* Copy array */
           memcpy(pNewArray,
                  pVector->ppArray,
-                 MAX(pVector->size, kSize) * sizeof(void*));
+                 pVector->size * sizeof(void*));
 
           /* Free old array */
           pVector->allocator.pFree(pVector->ppArray, pVector->allocator.pMeta);
-          pVector->ppArray  = pNewArray;
-          pVector->capacity = kSize;
-          pVector->size     = kSize;
         }
-        else
+        else if (pVector->ppArray != NULL)
         {
-          retCode = ERR_NO_MEMORY;
+          pVector->allocator.pFree(pVector->ppArray, pVector->allocator.pMeta);
         }
+
+        memset((void**)pNewArray + pVector->size,
+               0,
+               (kSize - pVector->size) * sizeof(void*));
+
+        pVector->ppArray  = pNewArray;
+        pVector->capacity = kSize;
+        pVector->size     = kSize;
       }
       else
       {
-        /* Free all memory */
-        pVector->allocator.pFree(pVector->ppArray, pVector->allocator.pMeta);
-        pVector->ppArray  = NULL;
-        pVector->capacity = 0;
-        pVector->size     = 0;
+        retCode = ERR_NO_MEMORY;
       }
     }
     else
     {
+      if (kSize > pVector->size && pVector->ppArray != NULL)
+      {
+        memset(pVector->ppArray + pVector->size,
+               0,
+               (kSize - pVector->size) * sizeof(void*));
+      }
       pVector->size = kSize;
     }
   }
@@ -360,7 +382,7 @@ E_Return VectorInsert(S_Vector* pVector, void* pData, const size_t kPosition)
   size_t   i;
   void**   ppNewArray;
 
-  if (pVector != NULL && kPosition < pVector->size)
+  if (pVector != NULL && kPosition <= pVector->size)
   {
     /* First, check if we should update the capacity of the vector */
     GROW_VECTOR_SIZE(pVector, newSize, ppNewArray);

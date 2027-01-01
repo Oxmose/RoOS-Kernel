@@ -98,7 +98,7 @@ typedef struct
   S_Vector* pFDTable;
 
   /** @brief File descriptor table memory pool */
-  S_ProcessHeap* pAllocPool;
+  S_KernelHeap* pAllocPool;
 
   /** @brief File descriptor table lock */
   T_Spinlock lock;
@@ -178,7 +178,7 @@ typedef struct
  * path.
  * @param[in] kpOriginalPath The original path to clean.
  *
- * @return The function returns the size of the clean path. -1 on error.
+ * @return The function returns the size of the clean path or a negative errno.
  */
 static ssize_t _CleanPath(char* pCleanPath, const char* kpOriginalPath);
 
@@ -269,8 +269,8 @@ static void _VFSFreeUser(void* ptr, void* pMeta);
  * @param[in] kFlags The flags used when opening the fd.
  * @param[in] kMode The mode used when opening the fd.
  *
- * @return The function returns the value of the newly created file descriptor.
- * On error the function returns -1.
+ * @return The function returns the value of the newly created file descriptor
+ * or a negative errno on error.
  */
 static int32_t _CreateFileDescriptor(S_FDTable*  pTable,
                                      S_FSDriver* pDriver,
@@ -337,7 +337,7 @@ static void* _GenericOpen(void*       pDrvCtrl,
  * @param[in] pHandle The handle that was created when calling the open
  * function.
  *
- * @return The function returns 0 on success and -1 on error;
+ * @return The function returns 0 on success and a negative errno on error.
  */
 static int32_t _GenericClose(void* pDrvCtrl, void* pHandle);
 
@@ -352,7 +352,8 @@ static int32_t _GenericClose(void* pDrvCtrl, void* pHandle);
  * @param[in] kpBuffer The buffer that contains the string to write.
  * @param[in] count The number of bytes of the string to write.
  *
- * @return The function returns the number of bytes written or -1 on error;
+ * @return The function returns the number of bytes written or a negative errno
+ * on error.
  */
 static ssize_t _GenericWrite(void*       pDrvCtrl,
                              void*       pHandle,
@@ -370,7 +371,8 @@ static ssize_t _GenericWrite(void*       pDrvCtrl,
  * @param[in] pBuffer The buffer that receives the string to read.
  * @param[in] count The number of bytes of the string to read.
  *
- * @return The function returns the number of bytes read or -1 on error;
+ * @return The function returns the number of bytes read or a negative errno
+ * on error.
  */
 static ssize_t _GenericRead(void*  pDrvCtrl,
                             void*  pHandle,
@@ -388,7 +390,7 @@ static ssize_t _GenericRead(void*  pDrvCtrl,
  * function.
  * @param[out] pDirEntry The directory entry to fill by the driver.
  *
- * @return The function returns 0 on success and -1 on error;
+ * @return The function returns 0 on success and a negative errno on error.
  */
 static int32_t _GenericReadDir(void*             pDriverData,
                                void*             pHandle,
@@ -406,20 +408,32 @@ static int32_t _GenericReadDir(void*             pDriverData,
  * @param[in] operation The operation to perform.
  * @param[in, out] pArgs The arguments for the IOCTL operation.
  *
- * @return The function returns 0 on success and -1 on error;
+ * @return The function returns the operation result or a negative errno on
+ * error.
  */
 static ssize_t _GenericIOCTL(void*    pDriverData,
                              void*    pHandle,
                              uint32_t operation,
                              void*    pArgs);
 
+/**
+ * @brief Prunes empty ancestors of a node.
+ *
+ * @details Prunes empty ancestors of a node. This function will remove the
+ * node and its ancestors if they are empty.
+ *
+ * @param[in, out] pParent The parent node to prune.
+ */
+static void _PruneEmptyAncestors(S_VFSNode* pParent);
 /*******************************************************************************
  * GLOBAL VARIABLES
  ******************************************************************************/
 
 /************************* Imported global variables **************************/
 /** @brief Start address of the registered kernel fs table */
-extern uintptr_t _START_FS_TABLE_ADDR;
+extern const uintptr_t _START_FS_TABLE_ADDR[];
+/** @brief End address of the registered kernel fs table */
+extern const uintptr_t _END_FS_TABLE_ADDR[];
 
 /************************* Exported global variables **************************/
 /* None */
@@ -449,12 +463,13 @@ static ssize_t _CleanPath(char* pCleanPath, const char* kpOriginalPath)
   size_t         size;
   ssize_t        newSize;
   size_t         i;
-  size_t         lastDelimiter;
+  size_t         componentLength;
   E_ParsingState parseState;
 
-  size    = strnlen(kpOriginalPath, VFS_PATH_MAX_LENGTH * 10);
-  newSize = 0;
-  i       = 0;
+  size           = strnlen(kpOriginalPath, VFS_PATH_MAX_LENGTH * 10);
+  newSize        = 0;
+  i              = 0;
+  componentLength = 0;
 
   /* Add leading slash */
   if (size > 0 && kpOriginalPath[0] == VFS_PATH_DELIMITER)
@@ -462,18 +477,30 @@ static ssize_t _CleanPath(char* pCleanPath, const char* kpOriginalPath)
     ++i;
   }
   pCleanPath[newSize++] = VFS_PATH_DELIMITER;
-  lastDelimiter = 0;
 
   /* Copy while removing multiple delimiters */
   parseState = PARSE_STATE_DELIMITER;
   for (; i < size; ++i)
   {
     /* Handle tool long file name or too long path */
-    if (i - lastDelimiter >= VFS_FILENAME_MAX_LENGTH ||
-        newSize >= VFS_PATH_MAX_LENGTH)
+    if (newSize >= VFS_PATH_MAX_LENGTH - 1)
     {
-      newSize = -1;
+      newSize = -ENAMETOOLONG;
       break;
+    }
+
+    if (kpOriginalPath[i] == VFS_PATH_DELIMITER)
+    {
+      componentLength = 0;
+    }
+    else if (componentLength >= VFS_FILENAME_MAX_LENGTH)
+    {
+      newSize = -ENAMETOOLONG;
+      break;
+    }
+    else
+    {
+      ++componentLength;
     }
 
     /* Manage multiple delimiter */
@@ -493,17 +520,20 @@ static ssize_t _CleanPath(char* pCleanPath, const char* kpOriginalPath)
       {
         /* Remove the last directory */
         parseState = PARSE_STATE_DELIMITER;
-        newSize -= MIN(newSize - 1, 4);
-        while (newSize > 0 && pCleanPath[newSize - 1] != '/')
+        newSize -= MIN(newSize - 1, 3);
+        while (newSize > 1 && pCleanPath[newSize - 1] != '/')
         {
           --newSize;
+        }
+        if (newSize == 0)
+        {
+          pCleanPath[newSize++] = VFS_PATH_DELIMITER;
         }
         continue;
       }
       else
       {
         parseState = PARSE_STATE_DELIMITER;
-        lastDelimiter = newSize;
       }
     }
     else if (kpOriginalPath[i] == '.')
@@ -540,11 +570,20 @@ static ssize_t _CleanPath(char* pCleanPath, const char* kpOriginalPath)
   else if (parseState == PARSE_STATE_BACK)
   {
     /* Remove the last directory */
-    newSize -= MIN(newSize - 1, 4);
-    while (newSize > 0 && pCleanPath[newSize - 1] != '/')
+    newSize -= MIN(newSize - 1, 3);
+    while (newSize > 1 && pCleanPath[newSize - 1] != '/')
     {
       --newSize;
     }
+    if (newSize == 0)
+    {
+      pCleanPath[newSize++] = VFS_PATH_DELIMITER;
+    }
+  }
+
+  if (newSize > 1 && pCleanPath[newSize - 1] == VFS_PATH_DELIMITER)
+  {
+    --newSize;
   }
 
   if (newSize >= 0)
@@ -557,6 +596,21 @@ static ssize_t _CleanPath(char* pCleanPath, const char* kpOriginalPath)
   }
 
   return newSize;
+}
+
+static ssize_t _NormalizeVFSError(ssize_t error)
+{
+  /* Convert the legacy generic error sentinel to a negative errno. */
+  return (error == -1) ? -EIO : error;
+}
+
+static int32_t _NormalizeVFSOpenError(uintptr_t errorPointer)
+{
+  ssize_t errorCode;
+
+  /* Decode the negative errno pointer, mapping the legacy -1 sentinel to EIO. */
+  errorCode = (ssize_t)(0 - errorPointer);
+  return (int32_t)_NormalizeVFSError(-(int32_t)errorCode);
 }
 
 static S_VFSNode* _FindNode(S_VFSNode*   pRoot,
@@ -649,7 +703,6 @@ static void _AddDriverNode(S_VFSNode*  pRoot,
   S_VFSNode* pSaveSibling;
 
   /* Add intermediate nodes until we reached the end of the path */
-
   while (pathLen > 0)
   {
     /* Get the next token */
@@ -664,7 +717,12 @@ static void _AddDriverNode(S_VFSNode*  pRoot,
     }
 
     /* Create the node */
-    pNode = KMalloc(sizeof(S_VFSNode), KMALLOC_FREE_POOL);
+    pNode = KMalloc(sizeof(S_VFSNode));
+    VFS_ASSERT(pNode != NULL,
+               "Failed to allocate memory for VFS node",
+               ERR_NO_MEMORY,
+               false);
+
     memcpy(pNode->pMountPoint, kpPath, token - 1);
     pNode->pMountPoint[token - 1] = 0;
     pNode->mountPointLength = token - 1;
@@ -695,7 +753,7 @@ static void _AddDriverNode(S_VFSNode*  pRoot,
         pSibling = pSibling->pNextSibling;
       }
 
-      if (pSaveSibling == pRoot->pFirstChild)
+      if (pSibling == pRoot->pFirstChild)
       {
         /* Add as first child */
         pRoot->pFirstChild = pNode;
@@ -728,7 +786,7 @@ static bool _RemoveDriverNode(S_VFSNode* pRoot)
   S_VFSNode* pSibling;
 
   /* Check if the node hosts a driver */
-  if (pRoot->pDriver == NULL)
+  if (pRoot != spRootPoint && pRoot->pDriver == NULL)
   {
     cleaned = true;
 
@@ -801,7 +859,7 @@ static int32_t _CreateFileDescriptor(S_FDTable*  pTable,
 
   SpinlockAcquire(&pTable->lock);
 
-  fdId  = -1;
+  fdId  = -ENOMEM;
 
   pFD = KMallocUser(sizeof(S_FileDescriptor), pTable->pAllocPool);
   if (pFD != NULL)
@@ -835,6 +893,15 @@ static int32_t _CreateFileDescriptor(S_FDTable*  pTable,
 
         if (retCode != NO_ERROR)
         {
+          if (retCode == ERR_NO_MEMORY)
+          {
+            fdId = -ENOMEM;
+          }
+          else
+          {
+            fdId = -EINVAL;
+          }
+
           KFreeUser(pFD->pShared->pFilePath, pTable->pAllocPool);
           KFreeUser(pFD->pShared, pTable->pAllocPool);
           KFreeUser(pFD, pTable->pAllocPool);
@@ -846,6 +913,7 @@ static int32_t _CreateFileDescriptor(S_FDTable*  pTable,
       }
       else
       {
+        fdId = -ENOMEM;
         KFreeUser(pFD->pShared, pTable->pAllocPool);
         KFreeUser(pFD, pTable->pAllocPool);
       }
@@ -853,12 +921,17 @@ static int32_t _CreateFileDescriptor(S_FDTable*  pTable,
     else
     {
       KFreeUser(pFD, pTable->pAllocPool);
+      fdId = -ENOMEM;
     }
+  }
+  else
+  {
+    fdId = -ENOMEM;
   }
 
   SpinlockRelease(&pTable->lock);
 
-  if (fdId != -1)
+  if (fdId >= 0)
   {
     /* Initialize the shared interface */
     SPINLOCK_INIT(pFD->pShared->lock);
@@ -904,7 +977,7 @@ static E_Return _GetFileDescriptor(S_FDTable*         pTable,
   E_Return error;
 
   /* Check that the FD is valid */
-  if ((size_t)kFd < pTable->pFDTable->size)
+  if (pTable != NULL && kFd >= 0 && (size_t)kFd < pTable->pFDTable->size)
   {
     /* Check that the FD is open */
     error = VectorGet(pTable->pFDTable, kFd, (void**)ppInternalFd);
@@ -943,6 +1016,10 @@ static void* _GenericOpen(void*       pDrvCtrl,
   if (kpPath[0] == 0)
   {
     pTable = GetCurrentProcess()->pFileDescriptorTable;
+    if (pTable == NULL)
+    {
+      return (void*)-EINVAL;
+    }
 
     pDesc = KMallocUser(sizeof(S_VFSGenericFileDescriptor), pTable->pAllocPool);
     if (pDesc != NULL)
@@ -952,12 +1029,12 @@ static void* _GenericOpen(void*       pDrvCtrl,
     }
     else
     {
-      pDesc = (void*)-1;
+      pDesc = (void*)-ENOMEM;
     }
   }
   else
   {
-    pDesc = (void*)-1;
+    pDesc = (void*)-EINVAL;
   }
 
   return pDesc;
@@ -971,16 +1048,20 @@ static int32_t _GenericClose(void* pDrvCtrl, void* pHandle)
   (void)pDrvCtrl;
 
   /* Check if it was correctly opened */
-  if (pHandle != NULL && pHandle != (void*)-1)
+  if ((uintptr_t)pHandle > 0 && (uintptr_t)pHandle < (uintptr_t)-4095)
   {
     pTable = GetCurrentProcess()->pFileDescriptorTable;
+    if (pTable == NULL)
+    {
+      return -EBADF;
+    }
 
     KFreeUser(pHandle, pTable->pAllocPool);
     retVal = 0;
   }
   else
   {
-    retVal = -1;
+    retVal = -EINVAL;
   }
 
   return retVal;
@@ -997,7 +1078,7 @@ static ssize_t _GenericWrite(void*       pDrvCtrl,
   (void)count;
 
   /* Generic write has no effect */
-  return -1;
+  return -EINVAL;
 }
 
 static ssize_t _GenericRead(void*  pDrvCtrl,
@@ -1011,7 +1092,7 @@ static ssize_t _GenericRead(void*  pDrvCtrl,
   (void)count;
 
   /* Generic read has no effect */
-  return -1;
+  return -EINVAL;
 }
 
 static int32_t _GenericReadDir(void*             pDriverData,
@@ -1024,7 +1105,9 @@ static int32_t _GenericReadDir(void*             pDriverData,
   (void)pDriverData;
 
   /* Check if it was correctly opened */
-  if (pHandle != NULL && pHandle != (void*)-1)
+  if ((uintptr_t)pHandle > 0 &&
+      (uintptr_t)pHandle < (uintptr_t)-4095 &&
+      pDirEntry != NULL)
   {
     pDesc = pHandle;
     if (pDesc->pMountPt != NULL)
@@ -1041,7 +1124,7 @@ static int32_t _GenericReadDir(void*             pDriverData,
       }
       else if (pDesc->pNextChildCursor == (void*)-1)
       {
-        retVal = -1;
+        retVal = 0;
       }
 
       if (retVal == 1)
@@ -1073,12 +1156,12 @@ static int32_t _GenericReadDir(void*             pDriverData,
     }
     else
     {
-      retVal = -1;
+      retVal = -EINVAL;
     }
   }
   else
   {
-    retVal = -1;
+    retVal = -EINVAL;
   }
 
   return retVal;
@@ -1095,13 +1178,33 @@ static ssize_t _GenericIOCTL(void*    pDriverData,
   (void)pArgs;
 
   /* Generic IOCTL has no effect */
-  return -1;
+  return -ENOTTY;
+}
+
+static void _PruneEmptyAncestors(S_VFSNode* pParent)
+{
+  S_VFSNode* pNextParent;
+
+  while (pParent != NULL &&
+         pParent != spRootPoint &&
+         pParent->pDriver == NULL &&
+         pParent->pFirstChild == NULL)
+  {
+    pNextParent = pParent->pParent;
+    _RemoveDriverNode(pParent);
+    pParent = pNextParent;
+  }
 }
 
 void VirtualFileSystemInit(void)
 {
   /* Initialize the mount point */
-  spRootPoint = KMalloc(sizeof(S_VFSNode), KMALLOC_NO_FREE_POOL);
+  spRootPoint = KMallocNoFree(sizeof(S_VFSNode));
+  VFS_ASSERT(spRootPoint != NULL,
+             "Failed to allocate memory for VFS root node",
+             ERR_NO_MEMORY,
+             false);
+
   spRootPoint->mountPointLength = 0;
   spRootPoint->pMountPoint[0]   = 0;
   spRootPoint->pDriver          = NULL;
@@ -1166,6 +1269,10 @@ void DestroyProcessFDTable(S_KernelProcess* pProcess)
   S_FSDriver*             pDriver;
 
   pTable = pProcess->pFileDescriptorTable;
+  if (pTable == NULL)
+  {
+    return;
+  }
 
   /* Release the file descriptors */
   for (i = 0; i < pTable->pFDTable->size; ++i)
@@ -1184,6 +1291,20 @@ void DestroyProcessFDTable(S_KernelProcess* pProcess)
       if (pDriver->pClose != NULL)
       {
         pDriver->pClose(pDriver->pDriverData, pShared->pFileHandle);
+      }
+
+      if (pDriver != &sVFSGenericDriver)
+      {
+        SpinlockAcquire(&sMountPointLock);
+        if (pDriver->refCount > 0)
+        {
+          --pDriver->refCount;
+        }
+        if (pDriver->isUnregistered == true && pDriver->refCount == 0)
+        {
+          KFree(pDriver);
+        }
+        SpinlockRelease(&sMountPointLock);
       }
 
       /* Release the shared data */
@@ -1220,7 +1341,12 @@ T_VFSDriver RegisterVFSDriver(const char*  kpPath,
   char*       pPath;
 
   /* Allocate the path and clean it */
-  pPath = KMalloc(VFS_PATH_MAX_LENGTH, KMALLOC_FREE_POOL);
+  pPath = KMalloc(VFS_PATH_MAX_LENGTH);
+  if (pPath == NULL)
+  {
+    return VFS_DRIVER_INVALID;
+  }
+
   pathLen = _CleanPath(pPath, kpPath);
 
   if (pathLen > 0)
@@ -1237,9 +1363,16 @@ T_VFSDriver RegisterVFSDriver(const char*  kpPath,
       {
         if (pNode->pDriver == NULL)
         {
-          pDriver = KMalloc(sizeof(S_FSDriver), KMALLOC_FREE_POOL);
-          pNode->pDriver = pDriver;
-          pDriver->pNode = pNode;
+          pDriver = KMalloc(sizeof(S_FSDriver));
+          if (pDriver == NULL)
+          {
+            pDriver = VFS_DRIVER_INVALID;
+          }
+          else
+          {
+            pNode->pDriver = pDriver;
+            pDriver->pNode = pNode;
+          }
         }
         else
         {
@@ -1249,22 +1382,31 @@ T_VFSDriver RegisterVFSDriver(const char*  kpPath,
       else
       {
         /* No driver exist, allocate a new one */
-        pDriver = KMalloc(sizeof(S_FSDriver), KMALLOC_FREE_POOL);
-        _AddDriverNode(pNode, pPath + nextToken, pathLen - nextToken, pDriver);
+        pDriver = KMalloc(sizeof(S_FSDriver));
+        if (pDriver == NULL)
+        {
+          pDriver = VFS_DRIVER_INVALID;
+        }
+        else
+        {
+          _AddDriverNode(pNode, pPath + nextToken, pathLen - nextToken, pDriver);
+        }
       }
 
       /* Fill the driver structure */
       if (pDriver != VFS_DRIVER_INVALID)
       {
-        pDriver->pDriverData = pDriverData;
-        pDriver->pOpen       = pOpen;
-        pDriver->pClose      = pClose;
-        pDriver->pRead       = pRead;
-        pDriver->pWrite      = pWrite;
-        pDriver->pReadDir    = pReadDir;
-        pDriver->pIOCTL      = pIOCTL;
-        pDriver->pMount      = NULL;
-        pDriver->pUnmount    = NULL;
+        pDriver->pDriverData    = pDriverData;
+        pDriver->pOpen          = pOpen;
+        pDriver->pClose         = pClose;
+        pDriver->pRead          = pRead;
+        pDriver->pWrite         = pWrite;
+        pDriver->pReadDir       = pReadDir;
+        pDriver->pIOCTL         = pIOCTL;
+        pDriver->pMount         = NULL;
+        pDriver->pUnmount       = NULL;
+        pDriver->refCount       = 0;
+        pDriver->isUnregistered = false;
       }
     }
     else
@@ -1288,7 +1430,13 @@ T_VFSDriver RegisterVFSDriver(const char*  kpPath,
 E_Return UnregisterVFSDriver(T_VFSDriver driver)
 {
   S_VFSNode*  pNode;
+  S_VFSNode*  pParent;
   S_FSDriver* pDriverInstance;
+
+  if (driver == NULL || driver == VFS_DRIVER_INVALID)
+  {
+    return ERR_INVALID_PARAMETER;
+  }
 
   pDriverInstance = (S_FSDriver*)driver;
 
@@ -1296,13 +1444,18 @@ E_Return UnregisterVFSDriver(T_VFSDriver driver)
 
   /* Unlink the driver */
   pNode = pDriverInstance->pNode;
+  pParent = pNode->pParent;
   pNode->pDriver = NULL;
-
-  /* Release the driver */
-  KFree(pDriverInstance);
 
   /* Clear the mount point */
   _RemoveDriverNode(pNode);
+  _PruneEmptyAncestors(pParent);
+
+  pDriverInstance->isUnregistered = true;
+  if (pDriverInstance->refCount == 0)
+  {
+    KFree(pDriverInstance);
+  }
 
   SpinlockRelease(&sMountPointLock);
 
@@ -1320,19 +1473,25 @@ int32_t VFSOpen(const char* kpPath, int32_t flags, int32_t mode)
   S_FDTable*  pTable;
   void*       pHandle;
   void*       pDriverData;
+  ssize_t     cleanLen;
 
   if (kpPath != NULL)
   {
     pTable = GetCurrentProcess()->pFileDescriptorTable;
+    if (pTable == NULL)
+    {
+      return -EINVAL;
+    }
 
     /* Allocate the path and clean it */
     pPath = KMallocUser(VFS_PATH_MAX_LENGTH, pTable->pAllocPool);
     if (pPath != NULL)
     {
-      pathLen = _CleanPath(pPath, kpPath);
+      cleanLen = _CleanPath(pPath, kpPath);
 
-      if (pathLen > 0)
+      if (cleanLen > 0)
       {
+        pathLen = (size_t)cleanLen;
         SpinlockAcquire(&sMountPointLock);
 
         /* Search for the node */
@@ -1346,6 +1505,7 @@ int32_t VFSOpen(const char* kpPath, int32_t flags, int32_t mode)
             /* Handle with the dedicated driver */
             pDriver = pNode->pDriver;
             pDriverData = pDriver->pDriverData;
+            ++pDriver->refCount;
           }
           else if (nextToken == pathLen)
           {
@@ -1367,7 +1527,7 @@ int32_t VFSOpen(const char* kpPath, int32_t flags, int32_t mode)
                                     pPath + nextToken,
                                     flags,
                                     mode);
-            if (pHandle != (void*)-1)
+            if ((uintptr_t)pHandle < (uintptr_t)-4095)
             {
               newFD = _CreateFileDescriptor(pTable,
                                             pDriver,
@@ -1375,42 +1535,65 @@ int32_t VFSOpen(const char* kpPath, int32_t flags, int32_t mode)
                                             pPath,
                                             flags,
                                             mode);
-              if (newFD == -1)
+              if (newFD < 0)
               {
-                pDriver->pClose(pDriver->pDriverData, pPath + nextToken);
+                if (pDriver->pClose != NULL)
+                {
+                  pDriver->pClose(pDriver->pDriverData, pHandle);
+                }
+                if (pDriver != &sVFSGenericDriver)
+                {
+                  SpinlockAcquire(&sMountPointLock);
+                  --pDriver->refCount;
+                  if (pDriver->isUnregistered == true && pDriver->refCount == 0)
+                  {
+                    KFree(pDriver);
+                  }
+                  SpinlockRelease(&sMountPointLock);
+                }
               }
             }
             else
             {
-              newFD = -1;
+              if (pDriver != &sVFSGenericDriver)
+              {
+                SpinlockAcquire(&sMountPointLock);
+                --pDriver->refCount;
+                if (pDriver->isUnregistered == true && pDriver->refCount == 0)
+                {
+                  KFree(pDriver);
+                }
+                SpinlockRelease(&sMountPointLock);
+              }
+              newFD = _NormalizeVFSOpenError((uintptr_t)pHandle);
             }
           }
           else
           {
-            newFD = -1;
+            newFD = -ENOENT;
           }
         }
         else
         {
           SpinlockRelease(&sMountPointLock);
-          newFD = -1;
+          newFD = -ENOENT;
         }
       }
       else
       {
-        newFD = -1;
+        newFD = (cleanLen < 0) ? (int32_t)cleanLen : -EINVAL;
       }
 
       KFreeUser(pPath, pTable->pAllocPool);
     }
     else
     {
-      newFD = -1;
+      newFD = -ENOMEM;
     }
   }
   else
   {
-    newFD = -1;
+    newFD = -EINVAL;
   }
 
   return newFD;
@@ -1425,6 +1608,10 @@ int32_t VFSClose(int32_t fd)
   int32_t           retVal;
 
   pTable = GetCurrentProcess()->pFileDescriptorTable;
+  if (pTable == NULL)
+  {
+    return -EBADF;
+  }
 
   SpinlockAcquire(&pTable->lock);
 
@@ -1440,8 +1627,9 @@ int32_t VFSClose(int32_t fd)
     /* Close file only when we are the last to have it opened */
     if (pDriver->pClose != NULL)
     {
-      retVal = pDriver->pClose(pDriver->pDriverData,
-                                pDesc->pShared->pFileHandle);
+      retVal = (int32_t)_NormalizeVFSError(
+        pDriver->pClose(pDriver->pDriverData,
+                        pDesc->pShared->pFileHandle));
     }
     else
     {
@@ -1450,11 +1638,25 @@ int32_t VFSClose(int32_t fd)
 
     SpinlockRelease(&pDesc->pShared->lock);
 
+    if (pDriver != &sVFSGenericDriver)
+    {
+      SpinlockAcquire(&sMountPointLock);
+      if (pDriver->refCount > 0)
+      {
+        --pDriver->refCount;
+      }
+      if (pDriver->isUnregistered == true && pDriver->refCount == 0)
+      {
+        KFree(pDriver);
+      }
+      SpinlockRelease(&sMountPointLock);
+    }
+
     _DestroyFileDescriptor(pTable, fd);
   }
   else
   {
-    retVal = -1;
+    retVal = -EBADF;
   }
 
   return retVal;
@@ -1465,12 +1667,16 @@ ssize_t VFSRead(int32_t fd, void* pBuffer, size_t count)
   S_FDTable*        pTable;
   S_FileDescriptor* pDesc;
   E_Return          error;
-  int32_t           retVal;
+  ssize_t           retVal;
   T_VFSRead         pRead;
   void*             pHandle;
   void*             pDriverData;
 
   pTable = GetCurrentProcess()->pFileDescriptorTable;
+  if (pTable == NULL)
+  {
+    return -EBADF;
+  }
 
   SpinlockAcquire(&pTable->lock);
 
@@ -1492,21 +1698,21 @@ ssize_t VFSRead(int32_t fd, void* pBuffer, size_t count)
       /* Read the file when available */
       if (pRead != NULL)
       {
-        retVal = pRead(pDriverData, pHandle, pBuffer, count);
+        retVal = _NormalizeVFSError(pRead(pDriverData, pHandle, pBuffer, count));
       }
       else
       {
-        retVal = -1;
+        retVal = -ENOTSUP;
       }
     }
     else
     {
-      retVal = -1;
+      retVal = -EACCES;
     }
   }
   else
   {
-    retVal = -1;
+    retVal = -EBADF;
   }
 
   return retVal;
@@ -1517,12 +1723,16 @@ ssize_t VFSWrite(int32_t fd, const void* kpBuffer, size_t count)
   S_FDTable*        pTable;
   S_FileDescriptor* pDesc;
   E_Return          error;
-  int32_t           retVal;
+  ssize_t           retVal;
   T_VFSWrite        pWrite;
   void*             pHandle;
   void*             pDriverData;
 
   pTable = GetCurrentProcess()->pFileDescriptorTable;
+  if (pTable == NULL)
+  {
+    return -EBADF;
+  }
 
   SpinlockAcquire(&pTable->lock);
 
@@ -1544,21 +1754,21 @@ ssize_t VFSWrite(int32_t fd, const void* kpBuffer, size_t count)
       /* Write the file when available */
       if (pWrite != NULL)
       {
-        retVal = pWrite(pDriverData, pHandle, kpBuffer, count);
+        retVal = _NormalizeVFSError(pWrite(pDriverData, pHandle, kpBuffer, count));
       }
       else
       {
-        retVal = -1;
+        retVal = -ENOTSUP;
       }
     }
     else
     {
-      retVal = -1;
+      retVal = -EACCES;
     }
   }
   else
   {
-    retVal = -1;
+    retVal = -EBADF;
   }
 
   return retVal;
@@ -1575,6 +1785,10 @@ int32_t VFSReaddir(int32_t fd, S_DirectoryEntry* pDirEntry)
   void*             pDriverData;
 
   pTable = GetCurrentProcess()->pFileDescriptorTable;
+  if (pTable == NULL)
+  {
+    return -EBADF;
+  }
 
   SpinlockAcquire(&pTable->lock);
 
@@ -1596,21 +1810,22 @@ int32_t VFSReaddir(int32_t fd, S_DirectoryEntry* pDirEntry)
       /* Read the directory when available */
       if (pReadDir != NULL)
       {
-        retVal = pReadDir(pDriverData, pHandle, pDirEntry);
+        retVal = (int32_t)_NormalizeVFSError(
+          pReadDir(pDriverData, pHandle, pDirEntry));
       }
       else
       {
-        retVal = -1;
+        retVal = -ENOTSUP;
       }
     }
     else
     {
-      retVal = -1;
+      retVal = -EACCES;
     }
   }
   else
   {
-    retVal = -1;
+    retVal = -EBADF;
   }
 
   return retVal;
@@ -1627,6 +1842,10 @@ ssize_t VFSIOCTL(int32_t fd, uint32_t operation, void* pArgs)
   void*             pDriverData;
 
   pTable = GetCurrentProcess()->pFileDescriptorTable;
+  if (pTable == NULL)
+  {
+    return -EBADF;
+  }
 
   SpinlockAcquire(&pTable->lock);
 
@@ -1637,7 +1856,7 @@ ssize_t VFSIOCTL(int32_t fd, uint32_t operation, void* pArgs)
   if (error == NO_ERROR)
   {
     /* Check permissions */
-    if ((pDesc->openFlags & VFS_PERMISSION_READ) != 0)
+    if ((pDesc->openFlags & (VFS_PERMISSION_READ | VFS_PERMISSION_WRITE)) != 0)
     {
       SpinlockAcquire(&pDesc->pShared->lock);
       pDriverData = pDesc->pShared->pDriver->pDriverData;
@@ -1648,21 +1867,24 @@ ssize_t VFSIOCTL(int32_t fd, uint32_t operation, void* pArgs)
       /* IOCLT when available */
       if (pIOCTL != NULL)
       {
-        retVal = pIOCTL(pDriverData, pHandle, operation, pArgs);
+        retVal = _NormalizeVFSError(pIOCTL(pDriverData,
+                                           pHandle,
+                                           operation,
+                                           pArgs));
       }
       else
       {
-        retVal = -1;
+        retVal = -ENOTTY;
       }
     }
     else
     {
-      retVal = -1;
+      retVal = -EACCES;
     }
   }
   else
   {
-    retVal = -1;
+    retVal = -EBADF;
   }
 
   return retVal;
@@ -1674,32 +1896,44 @@ E_Return VFSMount(const char* kpPath,
 {
   uintptr_t   driverTableCursor;
   S_FSDriver* pDriver;
+  S_FSDriver* pCandidate;
   E_Return    retCode;
   void*       pDriverMountData;
   S_FSDriver* pNewDriver;
   char*       pPath;
+  ssize_t     cleanLen;
 
   if (kpFsName != NULL && kpDevPath != NULL && kpPath != NULL)
   {
     /* Allocate the path and clean it */
-    pPath = KMalloc(VFS_PATH_MAX_LENGTH, KMALLOC_FREE_POOL);
-    _CleanPath(pPath, kpPath);
+    pPath = KMalloc(VFS_PATH_MAX_LENGTH);
+    if (pPath == NULL)
+    {
+      return ERR_NO_MEMORY;
+    }
+    cleanLen = _CleanPath(pPath, kpPath);
+    if (cleanLen <= 0)
+    {
+      KFree(pPath);
+      return ERR_INVALID_PARAMETER;
+    }
 
     /* Search for a registered driver */
-    driverTableCursor = (uintptr_t)&_START_FS_TABLE_ADDR;
-    pDriver = *(S_FSDriver**)driverTableCursor;
+    driverTableCursor = (uintptr_t)_START_FS_TABLE_ADDR;
+    pDriver = NULL;
 
-    while (pDriver != NULL)
+    while (driverTableCursor < (uintptr_t)_END_FS_TABLE_ADDR)
     {
-      if (strcmp(pDriver->pName, kpFsName) == 0)
+      pCandidate = *(S_FSDriver**)driverTableCursor;
+      if (pCandidate != NULL && strcmp(pCandidate->pName, kpFsName) == 0)
       {
+        pDriver = pCandidate;
         break;
       }
       driverTableCursor += sizeof(uintptr_t);
-      pDriver = *(S_FSDriver**)driverTableCursor;
     }
 
-    if (pDriver != NULL)
+    if (pDriver != NULL && pDriver->pMount != NULL)
     {
       /* Mount using the appropriate driver */
       retCode = pDriver->pMount(pPath, kpDevPath, &pDriverMountData);
@@ -1724,6 +1958,10 @@ E_Return VFSMount(const char* kpPath,
         }
         else
         {
+          if (pDriver->pUnmount != NULL)
+          {
+            pDriver->pUnmount(pDriverMountData);
+          }
           retCode = ERR_NOT_SUPPORTED;
         }
       }
@@ -1748,17 +1986,29 @@ E_Return VFSUnmount(const char* kpPath)
 {
   S_FSDriver* pDriver;
   S_VFSNode*  pNode;
+  S_VFSNode*  pParent;
   size_t      pathLen;
   size_t      nextToken;
   char*       pPath;
   E_Return    retCode;
+  ssize_t     cleanLen;
+
+  if (kpPath == NULL)
+  {
+    return ERR_INVALID_PARAMETER;
+  }
 
   /* Allocate the path and clean it */
-  pPath = KMalloc(VFS_PATH_MAX_LENGTH, KMALLOC_FREE_POOL);
-  pathLen = _CleanPath(pPath, kpPath);
-
-  if (pathLen > 0)
+  pPath = KMalloc(VFS_PATH_MAX_LENGTH);
+  if (pPath == NULL)
   {
+    return ERR_NO_MEMORY;
+  }
+  cleanLen = _CleanPath(pPath, kpPath);
+
+  if (cleanLen > 0)
+  {
+    pathLen = (size_t)cleanLen;
     SpinlockAcquire(&sMountPointLock);
 
     /* Search for an existing driver */
@@ -1768,19 +2018,29 @@ E_Return VFSUnmount(const char* kpPath)
     {
       pDriver = pNode->pDriver;
       /* Remove the driver */
-      if (pDriver != NULL)
+      if (pDriver != NULL && pDriver->pUnmount != NULL)
       {
-        retCode = pDriver->pUnmount(pDriver->pDriverData);
-        if (retCode == NO_ERROR)
+        if (pDriver->refCount == 0)
         {
           /* Unlink the driver */
+          pParent = pNode->pParent;
           pNode->pDriver = NULL;
-
-          /* Release the driver */
-          KFree(pDriver);
 
           /* Clear the mount point */
           _RemoveDriverNode(pNode);
+          _PruneEmptyAncestors(pParent);
+
+          pDriver->isUnregistered = true;
+          SpinlockRelease(&sMountPointLock);
+
+          retCode = pDriver->pUnmount(pDriver->pDriverData);
+          KFree(pDriver);
+          KFree(pPath);
+          return retCode;
+        }
+        else
+        {
+          retCode = ERR_UNAUTHORIZED_ACTION;
         }
       }
       else
@@ -1840,24 +2100,56 @@ void* SyscallVFSOpen(void* pParam0,
   int32_t     flags;
   int32_t     mode;
   const char* kpPath;
+  char*       pKernelPath;
+  size_t      checkLen;
+  bool        pathMapped;
 
   (void)pParam3;
   (void)pParam4;
 
   kpPath = pParam0;
 
-  if (MemoryIsMappedWithFlags(kpPath,
-                              VFS_PATH_MAX_LENGTH,
-                              MEMMGR_MAP_USER | MEMMGR_MAP_RO) == true)
+  pathMapped = false;
+  pKernelPath = NULL;
+  if (kpPath != NULL)
+  {
+    pKernelPath = KMalloc(VFS_PATH_MAX_LENGTH);
+    if (pKernelPath == NULL)
+    {
+      return (void*)(uintptr_t)-ENOMEM;
+    }
+    for (checkLen = 0; checkLen < VFS_PATH_MAX_LENGTH; ++checkLen)
+    {
+      if (MemoryIsMappedWithFlags(kpPath + checkLen,
+                                  1,
+                                  MEMMGR_MAP_USER | MEMMGR_MAP_RO) == false)
+      {
+        break;
+      }
+      pKernelPath[checkLen] = kpPath[checkLen];
+      if (pKernelPath[checkLen] == 0)
+      {
+        pathMapped = true;
+        break;
+      }
+    }
+  }
+
+  if (pathMapped == true)
   {
     flags  = (int32_t)(uintptr_t)pParam1;
     mode   = (int32_t)(uintptr_t)pParam2;
 
-    retCode = (void*)(uintptr_t)VFSOpen(kpPath, flags, mode);
+    retCode = (void*)(uintptr_t)VFSOpen(pKernelPath, flags, mode);
   }
   else
   {
     retCode = (void*)(uintptr_t)-EINVAL;
+  }
+
+  if (pKernelPath != NULL)
+  {
+    KFree(pKernelPath);
   }
 
   return retCode;
@@ -1900,11 +2192,15 @@ void* SyscallVFSRead(void* pParam0,
   fd    = (int32_t)(uintptr_t)pParam0;
   count = (size_t)(uintptr_t)pParam2;
 
-  if (MemoryIsMappedWithFlags(pParam1,
+  if (count == 0)
+  {
+    return (void*)0;
+  }
+
+  if (pParam1 != NULL &&
+      MemoryIsMappedWithFlags(pParam1,
                               count,
-                              MEMMGR_MAP_USER |
-                              MEMMGR_MAP_KERNEL |
-                              MEMMGR_MAP_RW) == true)
+                              MEMMGR_MAP_USER | MEMMGR_MAP_RW) == true)
   {
     retCode = (void*)(uintptr_t)VFSRead(fd, pParam1, count);
   }
@@ -1933,11 +2229,10 @@ void* SyscallVFSReadDir(void* pParam0,
   fd        = (int32_t)(uintptr_t)pParam0;
   pDirEntry = (S_DirectoryEntry*)pParam1;
 
-  if (MemoryIsMappedWithFlags(pDirEntry,
+  if (pDirEntry != NULL &&
+      MemoryIsMappedWithFlags(pDirEntry,
                               sizeof(S_DirectoryEntry),
-                              MEMMGR_MAP_USER |
-                              MEMMGR_MAP_KERNEL |
-                              MEMMGR_MAP_RW) == true)
+                              MEMMGR_MAP_USER | MEMMGR_MAP_RW) == true)
   {
     retCode = (void*)(uintptr_t)VFSReaddir(fd, pDirEntry);
   }
@@ -1965,7 +2260,13 @@ void* SyscallVFSWrite(void* pParam0,
   fd    = (int32_t)(uintptr_t)pParam0;
   count = (size_t)(uintptr_t)pParam2;
 
-  if (MemoryIsMappedWithFlags(pParam1,
+  if (count == 0)
+  {
+    return (void*)0;
+  }
+
+  if (pParam1 != NULL &&
+      MemoryIsMappedWithFlags(pParam1,
                               count,
                               MEMMGR_MAP_USER | MEMMGR_MAP_RO) == true)
   {

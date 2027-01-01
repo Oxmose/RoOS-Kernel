@@ -16,7 +16,8 @@
  *
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
-#ifdef _TESTING_FRAMEWORK_ENABLED
+#include <TestList.h>
+#if defined(_TESTING_FRAMEWORK_ENABLED) && TEST_CRITICAL_ENABLED
 
 /*******************************************************************************
  * INCLUDES
@@ -90,6 +91,7 @@ static void _TestSpinlock(void);
 static void _TestIncrement(void);
 static void _TestDecrement(void);
 static void _TestAtomicOrExchange(void);
+static void _TestNewAsmFunctions(void);
 static void _TestAtomicOrExchangeConcurrent(void);
 
 /*******************************************************************************
@@ -591,6 +593,132 @@ static void _TestAtomicOrExchange(void)
                          TEST_CRITICAL_ENABLED);
 }
 
+static void _TestNewAsmFunctions(void)
+{
+  T_Spinlock spinlock;
+  T_U32Atomic value;
+  uint32_t previousValue;
+
+  spinlock = SPINLOCK_INIT_VALUE;
+  SpinlockAcquireISR(&spinlock);
+  TEST_POINT_ASSERT_UINT(TEST_CRITICAL_VALUE_DECREMENT + 100,
+                         spinlock == 1,
+                         1,
+                         spinlock,
+                         TEST_CRITICAL_ENABLED);
+  SpinlockReleaseISR(&spinlock);
+  TEST_POINT_ASSERT_UINT(TEST_CRITICAL_VALUE_DECREMENT + 101,
+                         spinlock == SPINLOCK_INIT_VALUE,
+                         SPINLOCK_INIT_VALUE,
+                         spinlock,
+                         TEST_CRITICAL_ENABLED);
+
+  value = 0xFFFFFFFFU;
+  previousValue = AtomicIncrement32(&value);
+  TEST_POINT_ASSERT_UINT(TEST_CRITICAL_VALUE_DECREMENT + 102,
+                         previousValue == 0xFFFFFFFFU,
+                         0xFFFFFFFFU,
+                         previousValue,
+                         TEST_CRITICAL_ENABLED);
+  TEST_POINT_ASSERT_UINT(TEST_CRITICAL_VALUE_DECREMENT + 103,
+                         value == 0,
+                         0,
+                         value,
+                         TEST_CRITICAL_ENABLED);
+  previousValue = AtomicDecrement32(&value);
+  TEST_POINT_ASSERT_UINT(TEST_CRITICAL_VALUE_DECREMENT + 104,
+                         previousValue == 0,
+                         0,
+                         previousValue,
+                         TEST_CRITICAL_ENABLED);
+  TEST_POINT_ASSERT_UINT(TEST_CRITICAL_VALUE_DECREMENT + 105,
+                         value == 0xFFFFFFFFU,
+                         0xFFFFFFFFU,
+                         value,
+                         TEST_CRITICAL_ENABLED);
+
+  value = 0xF0FF00FFU;
+  previousValue = AtomicAnd32(&value, 0x0FF00FF0U);
+  TEST_POINT_ASSERT_UINT(TEST_CRITICAL_VALUE_DECREMENT + 106,
+                         previousValue == 0xF0FF00FFU,
+                         0xF0FF00FFU,
+                         previousValue,
+                         TEST_CRITICAL_ENABLED);
+  TEST_POINT_ASSERT_UINT(TEST_CRITICAL_VALUE_DECREMENT + 107,
+                         value == 0x00F000F0U,
+                         0x00F000F0U,
+                         value,
+                         TEST_CRITICAL_ENABLED);
+
+  value = 0x12345678U;
+  previousValue = AtomicCompareExchange32(&value, 0x12345678U, 0x87654321U);
+  TEST_POINT_ASSERT_UINT(TEST_CRITICAL_VALUE_DECREMENT + 108,
+                         previousValue == 0x12345678U,
+                         0x12345678U,
+                         previousValue,
+                         TEST_CRITICAL_ENABLED);
+  TEST_POINT_ASSERT_UINT(TEST_CRITICAL_VALUE_DECREMENT + 109,
+                         value == 0x87654321U,
+                         0x87654321U,
+                         value,
+                         TEST_CRITICAL_ENABLED);
+
+  previousValue = AtomicCompareExchange32(&value, 0x12345678U, 0xFFFFFFFFU);
+  TEST_POINT_ASSERT_UINT(TEST_CRITICAL_VALUE_DECREMENT + 110,
+                         previousValue == 0x87654321U,
+                         0x87654321U,
+                         previousValue,
+                         TEST_CRITICAL_ENABLED);
+  TEST_POINT_ASSERT_UINT(TEST_CRITICAL_VALUE_DECREMENT + 111,
+                         value == 0x87654321U,
+                         0x87654321U,
+                         value,
+                         TEST_CRITICAL_ENABLED);
+  previousValue = AtomicLoad32(&value);
+  TEST_POINT_ASSERT_UINT(TEST_CRITICAL_VALUE_DECREMENT + 112,
+                         previousValue == 0x87654321U,
+                         0x87654321U,
+                         previousValue,
+                         TEST_CRITICAL_ENABLED);
+
+  TEST_POINT_ASSERT_UINT(TEST_CRITICAL_VALUE_DECREMENT + 113,
+                         CPUGetFirstBitToOne(0) == 64,
+                         64,
+                         CPUGetFirstBitToOne(0),
+                         TEST_CRITICAL_ENABLED);
+  TEST_POINT_ASSERT_UINT(TEST_CRITICAL_VALUE_DECREMENT + 114,
+                         CPUGetFirstBitToOne(0x8000000000000010ULL) == 4,
+                         4,
+                         CPUGetFirstBitToOne(0x8000000000000010ULL),
+                         TEST_CRITICAL_ENABLED);
+  TEST_POINT_ASSERT_UINT(TEST_CRITICAL_VALUE_DECREMENT + 115,
+                         CPUGetFirstBitToOne(0x8000000000000000ULL) == 63,
+                         63,
+                         CPUGetFirstBitToOne(0x8000000000000000ULL),
+                         TEST_CRITICAL_ENABLED);
+
+  TEST_POINT_ASSERT_UINT(TEST_CRITICAL_VALUE_DECREMENT + 116,
+                         CPUGetLastBitToOne(0) == 64,
+                         64,
+                         CPUGetLastBitToOne(0),
+                         TEST_CRITICAL_ENABLED);
+  TEST_POINT_ASSERT_UINT(TEST_CRITICAL_VALUE_DECREMENT + 117,
+                         CPUGetLastBitToOne(1) == 0,
+                         0,
+                         CPUGetLastBitToOne(1),
+                         TEST_CRITICAL_ENABLED);
+  TEST_POINT_ASSERT_UINT(TEST_CRITICAL_VALUE_DECREMENT + 118,
+                         CPUGetLastBitToOne(0x8000000000000000ULL) == 63,
+                         63,
+                         CPUGetLastBitToOne(0x8000000000000000ULL),
+                         TEST_CRITICAL_ENABLED);
+  TEST_POINT_ASSERT_UINT(TEST_CRITICAL_VALUE_DECREMENT + 119,
+                         CPUGetLastBitToOne(0x1000000000000010ULL) == 60,
+                         60,
+                         CPUGetLastBitToOne(0x1000000000000010ULL),
+                         TEST_CRITICAL_ENABLED);
+}
+
 static void _TestAtomicOrExchangeConcurrent(void)
 {
   uint32_t        i;
@@ -695,6 +823,7 @@ static void* _TestRoutine(void* args)
   _TestIncrement();
   _TestDecrement();
   _TestAtomicOrExchange();
+  _TestNewAsmFunctions();
   _TestAtomicOrExchangeConcurrent();
 
   TEST_FRAMEWORK_END();
@@ -736,6 +865,6 @@ void CriticalTest(void)
   }
 }
 
-#endif /* #ifdef _TESTING_FRAMEWORK_ENABLED */
+#endif /* TEST_CRITICAL_ENABLED */
 
 /************************************ EOF *************************************/

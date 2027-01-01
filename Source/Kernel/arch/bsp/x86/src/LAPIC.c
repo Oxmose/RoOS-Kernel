@@ -30,6 +30,7 @@
 #include <ACPI.h>
 #include <Panic.h>
 #include <CPUID.h>
+#include <errno.h>
 #include <X64Cpu.h>
 #include <stdlib.h>
 #include <stdint.h>
@@ -1065,6 +1066,9 @@ static E_Return _Attach(void)
   /* Set spurious interrupt vector */
   _Write(LAPIC_SVR, 0x100U | sDrvCtrl.spuriousIntLine);
 
+  /* Setup the LAPIC IDs for the CPUs */
+  CPUSetupLAPICIds();
+
   retCode = _CreateProcFSEntry();
   LAPIC_ASSERT(retCode == NO_ERROR, "Failed to create ProcFS entry", retCode);
 
@@ -1085,19 +1089,30 @@ static E_Return _TimerAttach(void)
   cpuCount = CPUGetCount();
 
   /* Init structures */
-  pDrvCtrl = KMalloc(sizeof(S_LAPICTimerController), KMALLOC_NO_FREE_POOL);
+  pDrvCtrl = KMallocNoFree(sizeof(S_LAPICTimerController));
+  LAPIC_ASSERT(pDrvCtrl != NULL,
+               "Failed to allocate LAPIC Timer driver controller",
+               ERR_NO_MEMORY);
+
   spDrvCtrl = pDrvCtrl;
   memset(pDrvCtrl, 0, sizeof(S_LAPICTimerController));
 
-  pDrvCtrl->pInternalFrequency = KMalloc(sizeof(uint64_t) * cpuCount,
-                                         KMALLOC_NO_FREE_POOL);
+  pDrvCtrl->pInternalFrequency = KMallocNoFree(sizeof(uint64_t) * cpuCount);
+  LAPIC_ASSERT(pDrvCtrl->pInternalFrequency != NULL,
+               "Failed to allocate LAPIC Timer internal frequency array",
+               ERR_NO_MEMORY);
   memset(pDrvCtrl->pInternalFrequency, 0, sizeof(uint64_t) * cpuCount);
 
-  pDrvCtrl->pDisabledNesting = KMalloc(sizeof(uint32_t) * cpuCount,
-                                       KMALLOC_NO_FREE_POOL);
+  pDrvCtrl->pDisabledNesting = KMallocNoFree(sizeof(uint32_t) * cpuCount);
+  LAPIC_ASSERT(pDrvCtrl->pDisabledNesting != NULL,
+               "Failed to allocate LAPIC Timer disabled nesting array",
+               ERR_NO_MEMORY);
   memset(pDrvCtrl->pDisabledNesting, 0, sizeof(uint32_t) * cpuCount);
 
-  pTimerDrv = KMalloc(sizeof(S_KernelTimer), KMALLOC_NO_FREE_POOL);
+  pTimerDrv = KMallocNoFree(sizeof(S_KernelTimer));
+  LAPIC_ASSERT(pTimerDrv != NULL,
+               "Failed to allocate LAPIC Timer driver",
+               ERR_NO_MEMORY);
   memset(pTimerDrv, 0, sizeof(S_KernelTimer));
 
   pTimerDrv->pGetFrequency  = _TimerGetFrequency;
@@ -1359,7 +1374,7 @@ static void* _ProcFSOpen(void*       pDriverData,
     pEntryOffset = KMallocUser(sizeof(size_t), NULL);
     if (pEntryOffset == NULL)
     {
-      pEntryOffset = (void*)-1;
+      pEntryOffset = (void*)-ENOMEM;
     }
     else
     {
@@ -1368,7 +1383,7 @@ static void* _ProcFSOpen(void*       pDriverData,
   }
   else
   {
-    pEntryOffset = (void*)-1;
+    pEntryOffset = (void*)-EINVAL;
   }
 
   return pEntryOffset;
@@ -1380,14 +1395,14 @@ static int32_t _ProcFSClose(void* pDriverData, void* pFileHandle)
 
   (void)pDriverData;
 
-  if (pFileHandle != (void*)-1 && pFileHandle != NULL)
+  if ((uintptr_t)pFileHandle > 0 && (uintptr_t)pFileHandle < (uintptr_t)-4095)
   {
     KFreeUser(pFileHandle, NULL);
     retCode = 0;
   }
   else
   {
-    retCode = -1;
+    retCode = -EINVAL;
   }
 
   return retCode;
@@ -1403,7 +1418,9 @@ static ssize_t _ProcFSRead(void*  pDriverData,
 
   (void)pDriverData;
 
-  if (pFileHandle != (void*)-1 && pFileHandle != NULL && pBuffer != NULL)
+  if ((uintptr_t)pFileHandle > 0 &&
+      (uintptr_t)pFileHandle < (uintptr_t)-4095 &&
+      pBuffer != NULL)
   {
     pEntryOffset = (size_t*)pFileHandle;
 
@@ -1420,7 +1437,7 @@ static ssize_t _ProcFSRead(void*  pDriverData,
   }
   else
   {
-    retCode = -1;
+    retCode = -EINVAL;
   }
 
   return retCode;
@@ -1437,7 +1454,7 @@ static E_Return _CreateProcFSEntry(void)
   if (retCode == NO_ERROR)
   {
     retCode = ProcFSCreateEntry(PROCFS_ENTRY_PATH,
-                                0,
+                                0444,
                                 spProcFSMainDirectory,
                                 &sProcFSOps,
                                 NULL,
@@ -1518,17 +1535,17 @@ static void* _ProcFSTimerOpen(void*       pDriverData,
         }
         else
         {
-          pHandle = (void*)-1;
+          pHandle = (void*)-ENOMEM;
         }
       }
       else
       {
-        pHandle = (void*)-1;
+        pHandle = (void*)-EINVAL;
       }
     }
     else
     {
-      pHandle = (void*)-1;
+      pHandle = (void*)-EINVAL;
     }
   }
   else if (flags == O_RDONLY && kpPath != NULL && *kpPath == 0)
@@ -1542,12 +1559,12 @@ static void* _ProcFSTimerOpen(void*       pDriverData,
     }
     else
     {
-      pHandle = (void*)-1;
+      pHandle = (void*)-ENOMEM;
     }
   }
   else
   {
-    pHandle = (void*)-1;
+    pHandle = (void*)-EINVAL;
   }
 
   return pHandle;
@@ -1559,14 +1576,14 @@ static int32_t _ProcFSTimerClose(void* pDriverData, void* pFileHandle)
 
   (void)pDriverData;
 
-  if (pFileHandle != (void*)-1 && pFileHandle != NULL)
+  if ((uintptr_t)pFileHandle > 0 && (uintptr_t)pFileHandle < (uintptr_t)-4095)
   {
     KFreeUser(pFileHandle, NULL);
     retCode = 0;
   }
   else
   {
-    retCode = -1;
+    retCode = -EINVAL;
   }
 
   return retCode;
@@ -1590,7 +1607,9 @@ static ssize_t _ProcFSTimerRead(void*  pDriverData,
 
   (void)pDriverData;
 
-  if (pFileHandle != (void*)-1 && pFileHandle != NULL && pBuffer != NULL)
+  if ((uintptr_t)pFileHandle > 0 &&
+      (uintptr_t)pFileHandle < (uintptr_t)-4095 &&
+      pBuffer != NULL)
   {
     retCode = 0;
     pHandle = (S_LAPICTimerProcFSHandle*)pFileHandle;
@@ -1757,12 +1776,12 @@ static ssize_t _ProcFSTimerRead(void*  pDriverData,
     }
     else
     {
-      retCode = -1;
+      retCode = -EINVAL;
     }
   }
   else
   {
-    retCode = -1;
+    retCode = -EINVAL;
   }
 
   return retCode;
@@ -1778,7 +1797,9 @@ static int32_t _ProcFSTimerReadDir(void*             pDriverData,
 
   (void)pDriverData;
 
-  if (pFileHandle != (void*)-1 && pFileHandle != NULL && pDirEntry != NULL)
+  if ((uintptr_t)pFileHandle > 0 &&
+      (uintptr_t)pFileHandle < (uintptr_t)-4095 &&
+      pDirEntry != NULL)
   {
     pHandle = (S_LAPICTimerProcFSHandle*)pFileHandle;
 
@@ -1811,12 +1832,12 @@ static int32_t _ProcFSTimerReadDir(void*             pDriverData,
     }
     else
     {
-      retCode = -1;
+      retCode = -EBADF;
     }
   }
   else
   {
-    retCode = -1;
+    retCode = -EINVAL;
   }
 
   return retCode;
@@ -1829,7 +1850,7 @@ static E_Return _CreateProcFSTimerEntry(void)
 
   /* Create the entry */
   retCode = ProcFSCreateEntry(PROCFS_TIMER_DIR_PATH,
-                              0,
+                              0444,
                               spProcFSMainDirectory,
                               &sProcFSTimerOps,
                               NULL,
@@ -1861,11 +1882,15 @@ void LAPICStartCpu(const uint32_t kLAPICId)
   _Write(LAPIC_ESR, 0U);
 
   sDrvCtrl.kpOps->pSendIPI(kLAPICId,
-                           ICR_ASSERT | ICR_INIT | ICR_PHYSICAL | ICR_EDGE |
+                           ICR_ASSERT | ICR_INIT | ICR_PHYSICAL | ICR_LEVEL |
                            ICR_NO_SHORTHAND);
 
   /* Wait 10ms */
   TimeWaitNoScheduler(LAPIC_CPU_INIT_DELAY_NS);
+
+  sDrvCtrl.kpOps->pSendIPI(kLAPICId,
+                           ICR_DEASSERT | ICR_INIT | ICR_PHYSICAL | ICR_LEVEL |
+                           ICR_NO_SHORTHAND);
 
   tryCount = 0;
   oldBootedCpuCount = _bootedCPUCount;

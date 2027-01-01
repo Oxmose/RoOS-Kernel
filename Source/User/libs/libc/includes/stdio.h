@@ -14,8 +14,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __LIB_STDIO_H_
-#define __LIB_STDIO_H_
+#ifndef LIB_STDIO_H_
+#define LIB_STDIO_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -76,6 +76,6 @@ int GetStdout(void);
  */
 int printf(const char* format, ...);
 
-#endif /* #ifndef __LIB_STDIO_H_ */
+#endif /* #ifndef LIB_STDIO_H_ */
 
 /************************************ EOF *************************************/

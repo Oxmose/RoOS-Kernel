@@ -16,7 +16,8 @@
  *
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
-#ifdef _TESTING_FRAMEWORK_ENABLED
+#include <TestList.h>
+#if defined(_TESTING_FRAMEWORK_ENABLED) && TEST_DEVTREE_ENABLED
 
 /*******************************************************************************
  * INCLUDES
@@ -291,9 +292,9 @@ void DeviceTreeTest(void)
                           TEST_DEVTREE_ENABLED);
 #else
   TEST_POINT_ASSERT_POINTER(TEST_DEVTREE_GETMEMORY3,
-                          FDTTOCPU64(pMemNode->size) == 0x10000000,
+                          pMemNode->size == 0x10000000,
                           (uintptr_t)0x10000000,
-                          (uintptr_t)FDTTOCPU64(pMemNode->size),
+                          (uintptr_t)pMemNode->size,
                           TEST_DEVTREE_ENABLED);
 #endif
   pMemNode = FDTGetReservedMemory();
@@ -324,13 +325,13 @@ void DeviceTreeTest(void)
                           TEST_DEVTREE_ENABLED);
 #else
   TEST_POINT_ASSERT_POINTER(TEST_DEVTREE_GETRESMEMORY3,
-                          FDTTOCPU64(pMemNode->size) == 0x100000,
+                          pMemNode->size == 0x100000,
                           (uintptr_t)0x100000,
-                          (uintptr_t)FDTTOCPU64(pMemNode->size),
+                          (uintptr_t)pMemNode->size,
                           TEST_DEVTREE_ENABLED);
 #endif
 
-  pkNode = FDTGetNodeByName("ramdisk@4A5000");
+  pkNode = FDTGetNodeByName("ramdisk@3A6000");
 
   TEST_POINT_ASSERT_POINTER(TEST_DEVTREE_GETNODEBYNAME,
                           pkNode != NULL,
@@ -463,6 +464,6 @@ void DeviceTreeTest(void)
   TEST_FRAMEWORK_END();
 }
 
-#endif /* #ifdef _TESTING_FRAMEWORK_ENABLED */
+#endif /* TEST_DEVTREE_ENABLED */
 
 /************************************ EOF *************************************/

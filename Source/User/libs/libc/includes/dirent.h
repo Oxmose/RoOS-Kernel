@@ -15,8 +15,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __LIB_DIRENT_H_
-#define __LIB_DIRENT_H_
+#ifndef LIB_DIRENT_H_
+#define LIB_DIRENT_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -83,6 +83,6 @@ int readdir(int fd,
             struct dirent* pDirent,
             unsigned int count);
 
-#endif /* #ifndef __LIB_DIRENT_H_ */
+#endif /* #ifndef LIB_DIRENT_H_ */
 
 /************************************ EOF *************************************/

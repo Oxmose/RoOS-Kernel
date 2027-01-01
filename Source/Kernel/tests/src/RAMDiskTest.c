@@ -3,8 +3,10 @@
  *
  * @brief RAMDisk driver integration tests.
  ******************************************************************************/
-#ifdef _TESTING_FRAMEWORK_ENABLED
+#include <TestList.h>
+#if defined(_TESTING_FRAMEWORK_ENABLED) && TEST_RAMDISK_ENABLED
 
+#include <errno.h>
 #include <string.h>
 #include <stdint.h>
 #include <IOCTL.h>
@@ -35,19 +37,19 @@ void RAMDiskTest(void)
   if (fd >= 0)
   {
     retVal = VFSRead(fd, NULL, sizeof(buffer));
-    TEST_POINT_ASSERT_INT(TEST_RAMDISK(1), retVal == -1, -1, retVal,
+    TEST_POINT_ASSERT_INT(TEST_RAMDISK(1), retVal == -EINVAL, -EINVAL, retVal,
                           TEST_RAMDISK_ENABLED);
     retVal = VFSWrite(fd, NULL, sizeof(pattern));
-    TEST_POINT_ASSERT_INT(TEST_RAMDISK(2), retVal == -1, -1, retVal,
+    TEST_POINT_ASSERT_INT(TEST_RAMDISK(2), retVal == -EACCES, -EACCES, retVal,
                           TEST_RAMDISK_ENABLED);
     retVal = VFSReaddir(fd, &dirEntry);
-    TEST_POINT_ASSERT_INT(TEST_RAMDISK(3), retVal == -1, -1, retVal,
+    TEST_POINT_ASSERT_INT(TEST_RAMDISK(3), retVal == -ENOTSUP, -ENOTSUP, retVal,
                           TEST_RAMDISK_ENABLED);
     retVal = VFSIOCTL(fd, VFS_IOCTL_DEV_GET_SECTOR_SIZE, NULL);
     TEST_POINT_ASSERT_INT(TEST_RAMDISK(4), retVal == 512, 512, retVal,
                           TEST_RAMDISK_ENABLED);
     retVal = VFSWrite(fd, pattern, sizeof(pattern));
-    TEST_POINT_ASSERT_INT(TEST_RAMDISK(5), retVal == -1, -1, retVal,
+    TEST_POINT_ASSERT_INT(TEST_RAMDISK(5), retVal == -EACCES, -EACCES, retVal,
                           TEST_RAMDISK_ENABLED);
     TEST_POINT_ASSERT_INT(TEST_RAMDISK(6), VFSClose(fd) == 0, 1, 0,
                           TEST_RAMDISK_ENABLED);
@@ -65,16 +67,17 @@ void RAMDiskTest(void)
     TEST_POINT_ASSERT_INT(TEST_RAMDISK(9), retVal == 0, 0, retVal,
                           TEST_RAMDISK_ENABLED);
     retVal = VFSRead(fd, NULL, sizeof(buffer));
-    TEST_POINT_ASSERT_INT(TEST_RAMDISK(10), retVal == -1, -1, retVal,
+    TEST_POINT_ASSERT_INT(TEST_RAMDISK(10), retVal == -EINVAL, -EINVAL, retVal,
                           TEST_RAMDISK_ENABLED);
     retVal = VFSWrite(fd, NULL, sizeof(pattern));
-    TEST_POINT_ASSERT_INT(TEST_RAMDISK(11), retVal == -1, -1, retVal,
+    TEST_POINT_ASSERT_INT(TEST_RAMDISK(11), retVal == -EINVAL, -EINVAL, retVal,
                           TEST_RAMDISK_ENABLED);
     retVal = VFSWrite(fd, buffer, 0);
     TEST_POINT_ASSERT_INT(TEST_RAMDISK(12), retVal == 0, 0, retVal,
                           TEST_RAMDISK_ENABLED);
     retVal = VFSReaddir(fd, NULL);
-    TEST_POINT_ASSERT_INT(TEST_RAMDISK(13), retVal == -1, -1, retVal,
+    TEST_POINT_ASSERT_INT(TEST_RAMDISK(13), retVal == -ENOTSUP, -ENOTSUP,
+                          retVal,
                           TEST_RAMDISK_ENABLED);
     seekArgs.direction = SEEK_SET;
     seekArgs.offset = 0;
@@ -107,8 +110,8 @@ void RAMDiskTest(void)
     seekArgs.direction = SEEK_SET;
     seekArgs.offset = (1ULL << 40);
     retVal = VFSIOCTL(fd, VFS_IOCTL_FILE_SEEK, &seekArgs);
-    TEST_POINT_ASSERT_DWORD(TEST_RAMDISK(23), retVal == (1ULL << 40),
-                          (1ULL << 40), retVal, TEST_RAMDISK_ENABLED);
+    TEST_POINT_ASSERT_DWORD(TEST_RAMDISK(23), retVal == -EINVAL,
+                            -EINVAL, retVal, TEST_RAMDISK_ENABLED);
     retVal = VFSRead(fd, buffer, sizeof(buffer));
     TEST_POINT_ASSERT_INT(TEST_RAMDISK(24), retVal == 0, 0, retVal,
                           TEST_RAMDISK_ENABLED);
@@ -137,18 +140,18 @@ void RAMDiskTest(void)
     seekArgs.direction = (E_SeekDirection)99;
     seekArgs.offset = 0;
     retVal = VFSIOCTL(fd, VFS_IOCTL_FILE_SEEK, &seekArgs);
-    TEST_POINT_ASSERT_INT(TEST_RAMDISK(31), retVal == -1, -1, retVal,
+    TEST_POINT_ASSERT_INT(TEST_RAMDISK(31), retVal == -EINVAL, -EINVAL, retVal,
                           TEST_RAMDISK_ENABLED);
     retVal = VFSIOCTL(fd, 0xDEADBEEF, NULL);
-    TEST_POINT_ASSERT_INT(TEST_RAMDISK(32), retVal == -1, -1, retVal,
+    TEST_POINT_ASSERT_INT(TEST_RAMDISK(32), retVal == -EINVAL, -EINVAL, retVal,
                           TEST_RAMDISK_ENABLED);
     TEST_POINT_ASSERT_INT(TEST_RAMDISK(33), VFSClose(fd) == 0, 1, 0,
                           TEST_RAMDISK_ENABLED);
   }
 
-  TEST_POINT_ASSERT_INT(TEST_RAMDISK(34),
-                        VFSOpen(RAMDISK_TEST_DEVICE "/invalid", O_RDONLY, 0)
-                        == -1, -1, 0, TEST_RAMDISK_ENABLED);
+  retVal = VFSOpen(RAMDISK_TEST_DEVICE "/invalid", O_RDONLY, 0);
+  TEST_POINT_ASSERT_INT(TEST_RAMDISK(34), retVal == -EINVAL, -EINVAL, retVal,
+                        TEST_RAMDISK_ENABLED);
   TEST_FRAMEWORK_END();
 }
 

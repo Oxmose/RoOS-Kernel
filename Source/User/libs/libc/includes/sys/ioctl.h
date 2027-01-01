@@ -14,8 +14,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __LIB_SYS_IOCTL_H_
-#define __LIB_SYS_IOCTL_H_
+#ifndef LIB_SYS_IOCTL_H_
+#define LIB_SYS_IOCTL_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -68,6 +68,6 @@
  */
 int ioctl(int fd, unsigned long op, void* pArgs);
 
-#endif /* #ifndef __LIB_SYS_IOCTL_H_ */
+#endif /* #ifndef LIB_SYS_IOCTL_H_ */
 
 /************************************ EOF *************************************/

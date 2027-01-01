@@ -16,7 +16,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifdef _TESTING_FRAMEWORK_ENABLED
+#include <TestList.h>
+#if defined(_TESTING_FRAMEWORK_ENABLED) && TEST_OS_VECTOR_ENABLED
 
 /*******************************************************************************
  * INCLUDES
@@ -76,7 +77,7 @@ static void* _Alloc(const size_t kSize, void* pMeta)
 {
   (void)pMeta;
   void* addr;
-  addr = KMalloc(kSize, KMALLOC_FREE_POOL);
+  addr = KMalloc(kSize);
   return addr;
 }
 
@@ -525,6 +526,6 @@ void VectorTest(void)
   TEST_FRAMEWORK_END();
 }
 
-#endif /* #ifdef _TESTING_FRAMEWORK_ENABLED */
+#endif /* TEST_OS_VECTOR_ENABLED */
 
 /************************************ EOF *************************************/

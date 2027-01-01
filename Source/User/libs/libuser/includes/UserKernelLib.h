@@ -18,8 +18,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __LIB_USER_KERNEL_LIB_H_
-#define __LIB_USER_KERNEL_LIB_H_
+#ifndef LIB_USER_KERNEL_LIB_H_
+#define LIB_USER_KERNEL_LIB_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -85,6 +85,6 @@ void* Syscall(const unsigned long long kSyscallId,
 __attribute__((noreturn)) void __stack_chk_fail(void);
 #endif
 
-#endif /* #ifndef __LIB_USER_KERNEL_LIB_H_ */
+#endif /* #ifndef LIB_USER_KERNEL_LIB_H_ */
 
 /************************************ EOF *************************************/

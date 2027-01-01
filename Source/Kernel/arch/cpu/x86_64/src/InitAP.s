@@ -30,6 +30,12 @@
 %define CODE64 0x28
 %define DATA64 0x30
 
+%define CPUID_FEAT_ECX_AVX    (1 << 28)
+%define CPUID_EXT_EDX_RDTSCP  (1 << 27)
+
+%define MSR_IA32_EFER         0xC0000080
+%define MSR_IA32_TSC_AUX      0xC0000103
+
 ;-------------------------------------------------------------------------------
 ; MACRO DEFINE
 ;-------------------------------------------------------------------------------
@@ -71,6 +77,10 @@ section .low_ap_startup_code
 __kinitApCores:
   cli
 
+  ; Ensure DS = 0 so lgdt [_gdt16Ptr] uses flat physical linear address
+  xor ax, ax
+  mov ds, ax
+
   ; Set GDT
   lgdt [_gdt16Ptr]
 
@@ -102,19 +112,26 @@ __kinitApPM:
   or  al, 0x2
   mov cr0, eax
 
-  ; Enable Base read / write, XSAVE, FXSAVE, SIMD PAE and PGE
+  ; Enable OSXSAVE, OSXMMEXCPT, OSFXSR, PGE, and PAE
   mov eax, cr4
-  or  eax, 0x506A0
+  or  eax, 0x406A0
   mov cr4, eax
 
-  ; Configure XCR0 for x87, SSE and AVX
+  ; Configure XCR0 for x87 + SSE (0x3), plus AVX (0x4) if supported by CPU
+  mov eax, 1
+  xor ecx, ecx
+  cpuid
+  mov  eax, 0x3
+  test ecx, CPUID_FEAT_ECX_AVX
+  jz   _setXCR0
+  or   eax, 0x4
+_setXCR0:
   mov ecx, 0
-  mov eax, 0x7
   mov edx, 0
   xsetbv
 
   ; Switch to compatibility mode, enable NXE and SYSCALL/SYSRET
-  mov ecx, 0xC0000080
+  mov ecx, MSR_IA32_EFER
   rdmsr
   or  eax, 0x00000901
   wrmsr
@@ -142,30 +159,42 @@ __kinitApPM64bEntry:
   mov gs, ax
   mov ss, ax
 
-  ; Get our CPU id based on the booted CPU count and update booted CPU count
-  xor rcx, rcx
-  mov ecx, [_bootedCPUCount]
-  mov eax, ecx
-  add eax, 1
-  mov [_bootedCPUCount], eax
+  ; Atomically claim a unique 0-based CPU index from _bootedCPUCount
+  mov  rbx, _bootedCPUCount
+  mov  rax, 1
+  lock xadd dword [rbx], eax
+  mov  r12, rax
 
-  ; Set the stack base on the CPU id
+  ; Compute top of this CPU's downward-growing kernel stack:
+  ; RSP = _KERNEL_STACKS_BASE + (cpu_id + 1) * KERNEL_STACK_SIZE
+  lea rax, [r12 + 1]
   mov rbx, KERNEL_STACK_SIZE
   mul rbx
   mov rbx, _KERNEL_STACKS_BASE
   add rax, rbx
-  sub rax, 16
+  and rax, ~0x0F
   mov rsp, rax
-  mov rbp, rsp
+  xor rbp, rbp
 
-  ; Write the core ID into PID
+  ; Write the core ID into IA32_TSC_AUX (0xC0000103) if RDTSCP is supported
+  mov eax, 0x80000000
+  cpuid
+  cmp eax, 0x80000001
+  jb  _CallAPInit
+
+  mov eax, 0x80000001
+  cpuid
+  test edx, CPUID_EXT_EDX_RDTSCP
+  jz   _CallAPInit
+
   xor rdx, rdx
-  mov rax, rcx
-  mov rcx, 0xC0000103
+  mov rax, r12
+  mov ecx, MSR_IA32_TSC_AUX
   wrmsr
 
+_CallAPInit:
   ; rax contains the CPU ID, set as first parameter
-  mov  rdi, rax
+  mov  rdi, r12
   mov  rax, CPUAPInit
   call rax
 

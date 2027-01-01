@@ -20,8 +20,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __TIME_TIME_MANAGER_H_
-#define __TIME_TIME_MANAGER_H_
+#ifndef TIME_TIME_MANAGER_H_
+#define TIME_TIME_MANAGER_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -343,7 +343,7 @@ S_Date TimeGetDate(void);
  *
  * @return The number of CPU's ticks since the CPU started.
  */
-uint64_t TimeGetTicks(const uint8_t kCpuId);
+uint64_t TimeGetTicks(const uint32_t kCpuId);
 
 /**
  * @brief Performs a wait for ms nanoseconds.
@@ -361,28 +361,26 @@ void TimeWaitNoScheduler(const uint64_t kNs);
 /**
  * @brief Adds a periodic task to the timer manager.
  *
- * @details Adds a periodic task to the timer manager. The task will be executed
- * at every tick of the timer in the timer ISR context. The task will be
- * executed in the context of the timer ISR, so it should be a short and fast
- * operation. The task should not block or perform any long operations. The task
- * will be executed in the context of the timer ISR, so it should be a short and
- * fast operation. The task should not block or perform any long operations.
+ * @details Adds a periodic task to the timer manager. When the task's period
+ * elapses in the timer ISR, it is submitted for execution via the kernel
+ * worker queue.
  *
- * @param[in] pTask Pointer to the periodic task function.
+ * @param[in] pTask Pointer to the periodic task structure (must remain valid
+ * until after TimeManagerRemoveTask()).
  * @param[in] kPeriodNs The period of the task in nanoseconds.
  * @param[in] kCpuId The CPU identifer of which to execute the task.
  *
  * @return A handle to the added task, which can be used to remove it later.
  */
 T_TimerHandle TimeManagerAddTask(S_TimerPeriodicTask* pTask,
-                                 const uint32_t       kPeriodNs,
+                                 const uint64_t       kPeriodNs,
                                  const uint32_t       kCpuId);
 
 /**
  * @brief Removes a periodic task from the timer manager.
  *
  * @details Removes a periodic task from the timer manager. The task will no
- * longer be executed at every tick of the timer in the timer ISR context.
+ * longer be scheduled on future timer ticks.
  *
  * @param[in] taskHandle The handle of the task to remove, as returned by
  * TimeManagerAddTask.
@@ -402,23 +400,27 @@ void TimeManagerRemoveTask(T_TimerHandle taskHandle);
  * @param[in] kTimeoutNs The timeout in nanoseconds.
  * @param[in] kCpuId The CPU identifer of which to execute the task.
  *
- * @return A handle to the added task, which can be used to remove it later.
+ * @return A handle to the added task. The caller must call
+ * TimerManagerRemoveTimeout() to release the handle even after firing.
  */
 T_TimerHandle TimerManagerAddTimeout(T_TimerTimeoutTask pTask,
                                      void*              pArg,
                                      const uint64_t     kTimeoutNs,
-                                     const uint8_t      kCpuId);
+                                     const uint32_t      kCpuId);
 
 /**
  * @brief Removes a timeout task from the timer manager.
  *
  * @details Removes a timeout task from the timer manager. The task will no
- * longer be executed when the timer times out.
+ * longer be executed when the timer times out, and the caller's handle
+ * reference is released.
  *
  * @param[in] timeoutHandle The handle of the task to remove, as returned by
  * TimerManagerAddTimeout.
+ *
+ * @return The success state or the error code.
  */
-void TimerManagerRemoveTimeout(T_TimerHandle timeoutHandle);
+E_Return TimerManagerRemoveTimeout(T_TimerHandle timeoutHandle);
 
 /**
  * @brief Adds a timer to the timer manager.
@@ -456,6 +458,6 @@ uint64_t TimeGetAuxTimeNs(const uint8_t kAuxTimerId);
  */
 uint32_t TimeGetDayTimestamp(void);
 
-#endif /* #ifndef __TIME_TIME_MANAGER_H_ */
+#endif /* #ifndef TIME_TIME_MANAGER_H_ */
 
 /************************************ EOF *************************************/

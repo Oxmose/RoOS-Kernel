@@ -18,8 +18,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __X86_LAPIC_H_
-#define __X86_LAPIC_H_
+#ifndef X86_LAPIC_H_
+#define X86_LAPIC_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -122,6 +122,6 @@ void LAPICInitApCPU(void);
  */
 void LAPICTimerInitApCPU(void);
 
-#endif /* #ifndef __X86_LAPIC_H_ */
+#endif /* #ifndef X86_LAPIC_H_ */
 
 /************************************ EOF *************************************/

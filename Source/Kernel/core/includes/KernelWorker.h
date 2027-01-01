@@ -16,8 +16,8 @@
  *
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
-#ifndef __CORE_KERNELWORKER_H_
-#define __CORE_KERNELWORKER_H_
+#ifndef CORE_KERNELWORKER_H_
+#define CORE_KERNELWORKER_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -88,6 +88,6 @@ void KWorkerSubmitTask(T_KernelWorkerTask task,
                        void*              pArg,
                        S_KernelSemaphore* pCompletionSemaphore);
 
-#endif /* #ifndef __CORE_KERNELWORKER_H_ */
+#endif /* #ifndef CORE_KERNELWORKER_H_ */
 
 /************************************ EOF *************************************/

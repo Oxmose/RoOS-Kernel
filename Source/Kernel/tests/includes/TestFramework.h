@@ -17,8 +17,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __TEST_FRAMEWORK_TEST_FRAMEWORK_H_
-#define __TEST_FRAMEWORK_TEST_FRAMEWORK_H_
+#ifndef TEST_FRAMEWORK_TEST_FRAMEWORK_H_
+#define TEST_FRAMEWORK_TEST_FRAMEWORK_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -619,6 +619,6 @@ void TestFrameworkAssertPointer(const uint32_t  kTestId,
 
 #endif /* #ifdef _TESTING_FRAMEWORK_ENABLED */
 
-#endif /* #ifndef __TEST_FRAMEWORK_TEST_FRAMEWORK_H_ */
+#endif /* #ifndef TEST_FRAMEWORK_TEST_FRAMEWORK_H_ */
 
 /************************************ EOF *************************************/

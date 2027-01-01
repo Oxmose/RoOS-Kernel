@@ -19,27 +19,27 @@ KERNEL_MEM_OFFSET = 0xFFFFFFFF80000000;
 /* Memory map */
 MEMORY
 {
-    LOW_AP_STARTUP_CODE (rx) :   ORIGIN = 0x00008000,            LENGTH = 1K
-    BIOS_CALL_REGION    (rx) :   ORIGIN = 0x00009000,            LENGTH = 28K
-    LOW_STARTUP_CODE    (rx) :   ORIGIN = 0x00100000,            LENGTH = 1K
+    LOW_AP_STARTUP_CODE (rx) :   ORIGIN = 0x0000000000008000,    LENGTH = 1K
+    BIOS_CALL_REGION    (rx) :   ORIGIN = 0x0000000000009000,    LENGTH = 28K
+    LOW_STARTUP_CODE    (rx) :   ORIGIN = 0x0000000000100000,    LENGTH = 4K
 
-    KERNEL_CODE         (rx) :   ORIGIN = 0xFFFFFFFF80101000,    LENGTH = 512K
-    KERNEL_RO_DATA      (r)  :   ORIGIN = 0xFFFFFFFF80181000,    LENGTH = 512K
-    KERNEL_RW_DATA      (rw) :   ORIGIN = 0xFFFFFFFF80201000,    LENGTH = 512K
-
-    /* 1 page / frame left blank to catch overflow */
-    KERNEL_STACKS       (rw) :   ORIGIN = 0xFFFFFFFF80282000,    LENGTH = 128K
+    KERNEL_CODE         (rx) :   ORIGIN = 0xffffffff80101000,    LENGTH = 512K
+    KERNEL_RO_DATA      (r)  :   ORIGIN = 0xFFFFFFFF80182000,    LENGTH = 256K
+    KERNEL_RW_DATA      (rw) :   ORIGIN = 0xFFFFFFFF80202000,    LENGTH = 512K
 
     /* 1 page / frame left blank to catch overflow */
-    KERNEL_NON_FREE_HEAP(rw) :   ORIGIN = 0xFFFFFFFF802A3000,    LENGTH = 512K
-    KERNEL_HEAP         (rw) :   ORIGIN = 0xFFFFFFFF80323000,    LENGTH = 2M
+    KERNEL_STACKS       (rw) :   ORIGIN = 0xFFFFFFFF80283000,    LENGTH = 128K
 
     /* 1 page / frame left blank to catch overflow */
-    KERNEL_END_PAGE     (r)  :   ORIGIN = 0xFFFFFFFF80524000,    LENGTH = 1K
+    KERNEL_NON_FREE_HEAP(rw) :   ORIGIN = 0xFFFFFFFF802A4000,    LENGTH = 256K
+    KERNEL_HEAP         (rw) :   ORIGIN = 0xFFFFFFFF802E4000,    LENGTH = 256K
 
-    KERNEL_TEST_BUFFER  (rw) :   ORIGIN = 0xFFFFFFFF80525000,    LENGTH = 256K
+    /* 1 page / frame left blank to catch overflow */
+    KERNEL_END_PAGE     (r)  :   ORIGIN = 0xFFFFFFFF80325000,    LENGTH = 1K
 
-    KERNEL_RAMDISK      (rw) :   ORIGIN = 0xFFFFFFFF805A5000,    LENGTH = 512K
+    KERNEL_TEST_BUFFER  (rw) :   ORIGIN = 0xFFFFFFFF80326000,    LENGTH = 256K
+
+    KERNEL_RAMDISK      (rw) :   ORIGIN = 0xFFFFFFFF803A6000,    LENGTH = 512K
 }
 
 /* Memory layout */
@@ -106,31 +106,27 @@ SECTIONS
     {
         . = ALIGN(8);
         _START_LYR_DRV_TABLE_ADDR = .;
-        *(.roos_lyrdriver_tbl)
-        QUAD(0x0);
+        KEEP(*(.roos_lyrdriver_tbl))
         _END_LYR_DRV_TABLE_ADDR = .;
     } > KERNEL_RO_DATA
     .roos_fdtdriver_tbl ALIGN(8) : AT(ADDR(.roos_fdtdriver_tbl) - KERNEL_MEM_OFFSET)
     {
         . = ALIGN(8);
         _START_FDT_DRV_TABLE_ADDR = .;
-        *(.roos_fdtdriver_tbl)
-        QUAD(0x0);
+        KEEP(*(.roos_fdtdriver_tbl))
         _END_FDT_DRV_TABLE_ADDR = .;
     } > KERNEL_RO_DATA
     .roos_pci_tbl ALIGN(8) : AT(ADDR(.roos_pci_tbl) - KERNEL_MEM_OFFSET)
     {
         . = ALIGN(8);
         _START_PCI_TABLE_ADDR = .;
-        *(.roos_pci_tbl)
-        QUAD(0x0);
+        KEEP(*(.roos_pci_tbl))
         _END_PCI_TABLE_ADDR = .;
     } > KERNEL_RO_DATA
     .roos_fs_tbl ALIGN(8) : AT(ADDR(.roos_fs_tbl) - KERNEL_MEM_OFFSET)
     {
         _START_FS_TABLE_ADDR = .;
-        *(.roos_fs_tbl)
-        QUAD(0x0);
+        KEEP(*(.roos_fs_tbl))
         _END_FS_TABLE_ADDR = .;
     } > KERNEL_RO_DATA
     .eh_frame ALIGN(8) : AT(ADDR(.eh_frame) - KERNEL_MEM_OFFSET)
@@ -150,7 +146,7 @@ SECTIONS
         *(.data)
         *(.data*)
         _END_DATA_ADDR = .;
-    }
+    } > KERNEL_RW_DATA
     .bss ALIGN(4K) : AT(ADDR(.bss) - KERNEL_MEM_OFFSET)
     {
         . = ALIGN(8);

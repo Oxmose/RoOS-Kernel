@@ -20,8 +20,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __X86_KERNEL_ENTRY_H_
-#define __X86_KERNEL_ENTRY_H_
+#ifndef X86_KERNEL_ENTRY_H_
+#define X86_KERNEL_ENTRY_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -64,9 +64,12 @@
  *
  * @details X86 64 CPU kernel entry point. Initializes the hardware and software
  * before starting the scheduler.
+ *
+ * @param[in] mb2Magic Multiboot2 magic number.
+ * @param[in] mb2InfoAddr Multiboot2 information structure physical address.
  */
-void X64KernelEntry(void);
+void X64KernelEntry(uint32_t mb2Magic, uint32_t mb2InfoAddr);
 
-#endif /* #ifndef __X86_KERNEL_ENTRY_H_ */
+#endif /* #ifndef X86_KERNEL_ENTRY_H_ */
 
 /************************************ EOF *************************************/

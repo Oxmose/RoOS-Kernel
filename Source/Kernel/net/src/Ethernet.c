@@ -97,7 +97,7 @@ void EthernetReceiveFrame(S_NetBuffer* pBuffer)
   uint8_t           unpackedMAC[ETH_ADDR_LEN];
   bool              accept;
 
-  if (pBuffer != NULL)
+  if (pBuffer != NULL && pBuffer->pDevice != NULL)
   {
     pHeader = (S_EthernetHeader*)NetBufferPull(pBuffer, ETH_HEADER_LEN);
     if (pHeader != NULL)
@@ -193,9 +193,14 @@ void EthernetReceiveFrame(S_NetBuffer* pBuffer)
   }
   else
   {
+    if (pBuffer != NULL)
+    {
+      NetBufferFree(pBuffer);
+    }
+
     KERNEL_DEBUG(ETHERNET_DEBUG_ENABLED,
                  MODULE_NAME,
-                 "Dropping Ethernet frame: null buffer");
+                 "Dropping Ethernet frame: null buffer or device");
   }
 }
 
@@ -210,7 +215,9 @@ ssize_t EthernetTransmitFrame(S_NetBuffer*   pBuffer,
   S_EthernetHeader* pHeader;
   uint8_t           unpackedMAC[ETH_ADDR_LEN];
 
-  if (pBuffer != NULL)
+  if (pBuffer != NULL &&
+      pBuffer->pDevice != NULL &&
+      kpDstEthernetMAC != NULL)
   {
     originalLength = pBuffer->length;
     pHeader = (S_EthernetHeader*)NetBufferPush(pBuffer, ETH_HEADER_LEN);
@@ -235,14 +242,22 @@ ssize_t EthernetTransmitFrame(S_NetBuffer*   pBuffer,
       /* Pad the frame to the minimum size */
       if (pBuffer->length < ETH_MIN_FRAME_LEN)
       {
-        if ((size_t)((pBuffer->pData - pBuffer->pHead) + ETH_MIN_FRAME_LEN) <=
+        if ((size_t)((pBuffer->pData - pBuffer->pHead) + ETH_MIN_FRAME_LEN) >
             pBuffer->capacity)
         {
-          memset(pBuffer->pData + pBuffer->length,
-                 0,
-                 ETH_MIN_FRAME_LEN - pBuffer->length);
-          pBuffer->length = ETH_MIN_FRAME_LEN;
+          if (pBuffer->checksumFlags != NET_BUFFER_CHECKSUM_NONE)
+          {
+            pBuffer->ipHeaderOffset -= ETH_HEADER_LEN;
+            pBuffer->l4HeaderOffset -= ETH_HEADER_LEN;
+          }
+          NetBufferPull(pBuffer, ETH_HEADER_LEN);
+          pBuffer->length = originalLength;
+          return -ENOBUFS;
         }
+        memset(pBuffer->pData + pBuffer->length,
+               0,
+               ETH_MIN_FRAME_LEN - pBuffer->length);
+        pBuffer->length = ETH_MIN_FRAME_LEN;
       }
 
       /* Send the frame */
@@ -283,7 +298,7 @@ ssize_t EthernetTransmitFrame(S_NetBuffer*   pBuffer,
     KERNEL_DEBUG(ETHERNET_DEBUG_ENABLED,
                  MODULE_NAME,
                  "Failed to transmit Ethernet frame: null buffer");
-    retVal = -ENOMEM;
+    retVal = -EINVAL;
   }
 
   return retVal;

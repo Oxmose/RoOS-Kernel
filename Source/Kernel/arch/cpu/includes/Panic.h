@@ -18,8 +18,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __CPU_PANIC_H_
-#define __CPU_PANIC_H_
+#ifndef CPU_PANIC_H_
+#define CPU_PANIC_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -103,6 +103,6 @@ void KernelPanic(const uint32_t kErrorCode,
  */
 void KernelPanicSecondary(void);
 
-#endif /* #ifndef __CPU_PANIC_H_ */
+#endif /* #ifndef CPU_PANIC_H_ */
 
 /************************************ EOF *************************************/

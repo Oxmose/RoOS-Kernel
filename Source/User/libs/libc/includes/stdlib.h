@@ -14,8 +14,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __LIB_STDLIB_H_
-#define __LIB_STDLIB_H_
+#ifndef LIB_STDLIB_H_
+#define LIB_STDLIB_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -168,6 +168,6 @@ void* malloc(size_t size);
  */
 void free(void* ptr);
 
-#endif /* #ifndef __LIB_STDLIB_H_ */
+#endif /* #ifndef LIB_STDLIB_H_ */
 
 /************************************ EOF *************************************/

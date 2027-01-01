@@ -25,6 +25,7 @@
  ******************************************************************************/
 
 /* Included headers */
+#include <errno.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -413,7 +414,11 @@ static E_Return _UartAttach(void)
   E_UARTBaudrate   baudRate;
 
   /* Init structures */
-  pDrvCtrl = KMalloc(sizeof(S_UARTController), KMALLOC_NO_FREE_POOL);
+  pDrvCtrl = KMallocNoFree(sizeof(S_UARTController));
+  if (pDrvCtrl == NULL)
+  {
+    return ERR_NO_MEMORY;
+  }
 
   SPINLOCK_INIT(sUartLock);
 
@@ -547,7 +552,7 @@ static void* _VFSOpen(void*       pDrvCtrl,
   /* The path must be empty */
   if (kpPath == NULL || *kpPath != 0)
   {
-    return (void*)-1;
+    return (void*)-EINVAL;
   }
 
   /* We don't need a handle, return NULL */
@@ -558,9 +563,9 @@ static int32_t _VFSClose(void* pDrvCtrl, void* pHandle)
 {
   (void)pDrvCtrl;
 
-  if (pHandle == (void*)-1)
+  if (pHandle != NULL)
   {
-    return -1;
+    return -EINVAL;
   }
 
   /* Nothing to do */
@@ -577,7 +582,7 @@ static ssize_t _VFSWrite(void*       pDrvCtrl,
   uint16_t       port;
   uint32_t       intState;
 
-  if (pHandle == (void*)-1 || pDrvCtrl == NULL || (kpBuffer == NULL && count > 0U))
+  if (pHandle != NULL || pDrvCtrl == NULL || (kpBuffer == NULL && count > 0U))
   {
     return -1;
   }
@@ -611,11 +616,7 @@ static ssize_t _VFSRead(void*  pDrvCtrl,
   (void)pDrvCtrl;
   (void)pBuffer;
   (void)count;
-
-  if (pHandle == (void*)-1)
-  {
-    return -1;
-  }
+  (void)pHandle;
 
   /* Not implemented */
 

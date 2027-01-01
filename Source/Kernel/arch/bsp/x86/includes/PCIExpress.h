@@ -17,8 +17,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __X86_PCIEXPRESS_H_
-#define __X86_PCIEXPRESS_H_
+#ifndef X86_PCIEXPRESS_H_
+#define X86_PCIEXPRESS_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -545,6 +545,6 @@ uint8_t PCIFindCapability(const S_PCIDevice* kpDevice, const uint8_t kCapId);
 uint16_t PCIFindExtendedCapability(const S_PCIDevice* kpDevice,
                                    const uint16_t     kExtCapId);
 
-#endif /* #ifndef __X86_PCIEXPRESS_H_ */
+#endif /* #ifndef X86_PCIEXPRESS_H_ */
 
 /************************************ EOF *************************************/

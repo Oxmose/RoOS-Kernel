@@ -1,7 +1,7 @@
 /*******************************************************************************
- * @file drivermgr.h
+ * @file DriverManager.h
  *
- * @see drivermgr.c
+ * @see DriverManager.c
  *
  * @author Alexy Torres Aurora Dugo
  *
@@ -17,8 +17,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __CORE_DRIVERMGR_H_
-#define __CORE_DRIVERMGR_H_
+#ifndef CORE_DRIVERMANAGER_H_
+#define CORE_DRIVERMANAGER_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -192,6 +192,6 @@ E_Return DriverManagerSetDeviceData(const S_FDTNode* kpFdtNode,
  */
 void* DriverManagerGetDeviceData(const uint32_t kHandle);
 
-#endif /* #ifndef __CORE_DRIVERMGR_H_ */
+#endif /* #ifndef CORE_DRIVERMANAGER_H_ */
 
 /************************************ EOF *************************************/

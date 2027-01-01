@@ -15,8 +15,8 @@
  *
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
-#ifndef __CPU_X86_64_INTERRUPT_HANDLERS_H_
-#define __CPU_X86_64_INTERRUPT_HANDLERS_H_
+#ifndef CPU_X86_64_INTERRUPT_HANDLERS_H_
+#define CPU_X86_64_INTERRUPT_HANDLERS_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -1335,6 +1335,6 @@ void IntHandler254(void);
  */
 void IntHandler255(void);
 
-#endif /* #ifndef __CPU_X86_64_INTERRUPT_HANDLERS_H_ */
+#endif /* #ifndef CPU_X86_64_INTERRUPT_HANDLERS_H_ */
 
 /************************************ EOF *************************************/

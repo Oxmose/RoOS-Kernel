@@ -22,6 +22,7 @@
  ******************************************************************************/
 /* Included headers */
 #include <Panic.h>
+#include <errno.h>
 #include <stdlib.h>
 #include <ProcFS.h>
 #include <Memory.h>
@@ -46,10 +47,13 @@
 #define MODULE_NAME "COREPROCESSFS"
 
 /** @brief Length of the buffer used to store process status information */
-#define PROCESS_STATUS_LENGTH 1024
+#define PROCESS_STATUS_LENGTH 1024U
 
 /** @brief Maximum length of a PROCFS entry name */
-#define PROC_FS_ENTRY_NAME_MAX_LENGTH 32
+#define PROC_FS_ENTRY_NAME_MAX_LENGTH 32U
+
+/** @brief Buffer length for memory map and file descriptor outputs */
+#define PROCESS_EXT_INFO_LENGTH 2048U
 
 /*******************************************************************************
  * STRUCTURES AND TYPES
@@ -274,6 +278,36 @@ static ssize_t _ProcFSThreadSchedStatsRead(void*  pExtraData,
                                            void*  pFileHandle,
                                            void*  pBuffer,
                                            size_t count);
+
+/**
+ * @brief Computes the aggregate state of a process from its threads.
+ *
+ * @param[in] kpProcess The process whose state should be computed.
+ *
+ * @return The aggregate E_ThreadState for the process.
+ */
+static E_ThreadState _ComputeProcessState(const S_KernelProcess* kpProcess);
+
+/**
+ * @brief Copies a formatted temporary buffer slice into a user/kernel read
+ * buffer.
+ *
+ * @details Copies a formatted temporary buffer slice into a user/kernel read
+ * buffer.
+ *
+ * @param[in] kpSrc The source buffer to copy from.
+ * @param[in] srcLen The length of the source buffer.
+ * @param[in,out] pOffset The offset into the source buffer.
+ * @param[out] pDst The destination buffer to copy to.
+ * @param[in] count The number of bytes to copy.
+ *
+ * @return The number of bytes copied or an error code.
+ */
+static ssize_t _CopySliceToBuffer(const char* kpSrc,
+                                  size_t      srcLen,
+                                  size_t*     pOffset,
+                                  void*       pDst,
+                                  size_t      count);
 /*******************************************************************************
  * GLOBAL VARIABLES
  ******************************************************************************/
@@ -363,7 +397,7 @@ static void* _ProcFSGenericOpen(void*       pExtraData,
   S_ProcessFileHandle* pHandle;
 
   (void)mode;
-  if (flags == O_RDONLY && *kpPath == 0)
+  if (pExtraData != NULL && kpPath != NULL && flags == O_RDONLY && *kpPath == 0)
   {
     pHandle = KMallocUser(sizeof(S_ProcessFileHandle), NULL);
     if (pHandle != NULL)
@@ -373,12 +407,12 @@ static void* _ProcFSGenericOpen(void*       pExtraData,
     }
     else
     {
-      pHandle = (void*)-1;
+      pHandle = (void*)-ENOMEM;
     }
   }
   else
   {
-    pHandle = (void*)-1;
+    pHandle = (void*)-EINVAL;
   }
 
   return pHandle;
@@ -390,14 +424,14 @@ static int32_t _ProcFSGenericClose(void* pExtraData, void* pFileHandle)
 
   (void)pExtraData;
 
-  if (pFileHandle != (void*)-1 && pFileHandle != NULL)
+  if ((uintptr_t)pFileHandle > 0 && (uintptr_t)pFileHandle < (uintptr_t)-4095)
   {
     KFreeUser(pFileHandle, NULL);
     retCode = 0;
   }
   else
   {
-    retCode = -1;
+    retCode = -EINVAL;
   }
 
   return retCode;
@@ -420,8 +454,16 @@ static ssize_t _ProcFSStatusRead(void*  pExtraData,
   S_ProcessFileHandle* pProcessFileHandle;
   E_ThreadState        threadState;
 
-  if (pFileHandle != NULL &&pFileHandle != (void*)-1)
+  if ((uintptr_t)pFileHandle > 0 && (uintptr_t)pFileHandle < (uintptr_t)-4095)
   {
+    if (count == 0U)
+    {
+      return 0;
+    }
+    else if (pExtraData == NULL || pBuffer == NULL)
+    {
+      return -EINVAL;
+    }
     pProcessFileHandle = (S_ProcessFileHandle*)pFileHandle;
     pBufferChar = KMallocUser(PROCESS_STATUS_LENGTH, NULL);
     if (pBufferChar != NULL)
@@ -432,9 +474,9 @@ static ssize_t _ProcFSStatusRead(void*  pExtraData,
       allocatedMemory = MemoryGetProcessAllocatedMemory(pProcess);
       uThreadCount = 0;
       kThreadCount = 0;
+      threadState  = _ComputeProcessState(pProcess);
 
       pNode = pProcess->pThreads->pHead;
-      threadState = THREAD_STATE_READY;
       while (pNode != NULL)
       {
         pThread = (S_KernelThread*)pNode->pData;
@@ -446,56 +488,6 @@ static ssize_t _ProcFSStatusRead(void*  pExtraData,
         {
           uThreadCount++;
         }
-        if (pThread->currentState == THREAD_STATE_RUNNING)
-        {
-          threadState = THREAD_STATE_RUNNING;
-        }
-        else if (pThread->currentState == THREAD_STATE_SLEEPING)
-        {
-          if (threadState != THREAD_STATE_RUNNING)
-          {
-            threadState = THREAD_STATE_SLEEPING;
-          }
-        }
-        else if (pThread->currentState == THREAD_STATE_JOINING)
-        {
-          if (threadState != THREAD_STATE_RUNNING &&
-              threadState != THREAD_STATE_SLEEPING)
-          {
-            threadState = THREAD_STATE_JOINING;
-          }
-          threadState = THREAD_STATE_JOINING;
-        }
-        else if (pThread->currentState == THREAD_STATE_ZOMBIE)
-        {
-          if (threadState != THREAD_STATE_RUNNING &&
-              threadState != THREAD_STATE_SLEEPING &&
-              threadState != THREAD_STATE_JOINING)
-          {
-            threadState = THREAD_STATE_ZOMBIE;
-          }
-        }
-        else if (pThread->currentState == THREAD_STATE_WAITING_INTERRUPTIBLE)
-        {
-          if (threadState != THREAD_STATE_RUNNING &&
-              threadState != THREAD_STATE_SLEEPING &&
-              threadState != THREAD_STATE_JOINING &&
-              threadState != THREAD_STATE_ZOMBIE)
-          {
-            threadState = THREAD_STATE_WAITING_INTERRUPTIBLE;
-          }
-        }
-        else if (pThread->currentState == THREAD_STATE_WAITING_UNINTERRUPTIBLE)
-        {
-          if (threadState != THREAD_STATE_RUNNING &&
-              threadState != THREAD_STATE_SLEEPING &&
-              threadState != THREAD_STATE_JOINING &&
-              threadState != THREAD_STATE_ZOMBIE &&
-              threadState != THREAD_STATE_WAITING_INTERRUPTIBLE)
-          {
-            threadState = THREAD_STATE_WAITING_UNINTERRUPTIBLE;
-          }
-        }
 
         pNode = pNode->pNext;
       }
@@ -506,9 +498,9 @@ static ssize_t _ProcFSStatusRead(void*  pExtraData,
                          "Parent PID: %d\n"
                          "State: %d (%s)\n"
                          "Main Thread TID: %d\n"
-                         "KThreads: %d\n"
-                         "UThreads: %d\n"
-                         "Memory Allocated: %d bytes\n",
+                         "KThreads: %u\n"
+                         "UThreads: %u\n"
+                         "Memory Allocated: %zu bytes\n",
                          pProcess->pName,
                          pProcess->pid,
                          pProcess->pParent != NULL ?
@@ -519,41 +511,32 @@ static ssize_t _ProcFSStatusRead(void*  pExtraData,
                          kThreadCount,
                          uThreadCount,
                          allocatedMemory);
-      if (retCode > 0 && retCode < PROCESS_STATUS_LENGTH)
+
+      SpinlockRelease(&pProcess->lock);
+
+      if (retCode > 0 && retCode < (ssize_t)PROCESS_STATUS_LENGTH)
       {
-        if (pProcessFileHandle->offset < (size_t)retCode)
-        {
-          retCode = retCode - pProcessFileHandle->offset;
-          if (retCode > (ssize_t)count)
-          {
-            retCode = count;
-          }
-          memcpy(pBuffer,
-                 pBufferChar + pProcessFileHandle->offset,
-                 retCode);
-          pProcessFileHandle->offset += retCode;
-        }
-        else
-        {
-          retCode = 0;
-        }
+        retCode = _CopySliceToBuffer(pBufferChar,
+                                     (size_t)retCode,
+                                     &pProcessFileHandle->offset,
+                                     pBuffer,
+                                     count);
       }
       else
       {
         retCode = -1;
       }
-      SpinlockRelease(&pProcess->lock);
 
       KFreeUser(pBufferChar, NULL);
     }
     else
     {
-      retCode = -1;
+      retCode = -ENOMEM;
     }
   }
   else
   {
-    retCode = -1;
+    retCode = -EINVAL;
   }
 
   return retCode;
@@ -579,9 +562,20 @@ static ssize_t _ProcFSSchedStatsRead(void*  pExtraData,
   uint64_t             userTime;
   uint64_t             kernelTime;
   S_CPUMaskString      cpuMaskString;
+  uint64_t             startTime;
+  uintptr_t            retVal;
 
-  if (pFileHandle != NULL &&pFileHandle != (void*)-1)
+  if ((uintptr_t)pFileHandle > 0 && (uintptr_t)pFileHandle < (uintptr_t)-4095)
   {
+    if (count == 0U)
+    {
+      return 0;
+    }
+    else if (pExtraData == NULL || pBuffer == NULL)
+    {
+      return -EINVAL;
+    }
+
     pProcessFileHandle = (S_ProcessFileHandle*)pFileHandle;
     pBufferChar = KMallocUser(PROCESS_STATUS_LENGTH, NULL);
     if (pBufferChar != NULL)
@@ -595,9 +589,9 @@ static ssize_t _ProcFSSchedStatsRead(void*  pExtraData,
       userTime        = 0;
       kernelTime      = 0;
       priotity        = KERNEL_LOWEST_PRIORITY;
+      threadState     = _ComputeProcessState(pProcess);
 
       pNode = pProcess->pThreads->pHead;
-      threadState = THREAD_STATE_READY;
       CPU_MASK_RESET(cpuMask);
       while (pNode != NULL)
       {
@@ -610,56 +604,6 @@ static ssize_t _ProcFSSchedStatsRead(void*  pExtraData,
         {
           uThreadCount++;
         }
-        if (pThread->currentState == THREAD_STATE_RUNNING)
-        {
-          threadState = THREAD_STATE_RUNNING;
-        }
-        else if (pThread->currentState == THREAD_STATE_SLEEPING)
-        {
-          if (threadState != THREAD_STATE_RUNNING)
-          {
-            threadState = THREAD_STATE_SLEEPING;
-          }
-        }
-        else if (pThread->currentState == THREAD_STATE_JOINING)
-        {
-          if (threadState != THREAD_STATE_RUNNING &&
-              threadState != THREAD_STATE_SLEEPING)
-          {
-            threadState = THREAD_STATE_JOINING;
-          }
-          threadState = THREAD_STATE_JOINING;
-        }
-        else if (pThread->currentState == THREAD_STATE_ZOMBIE)
-        {
-          if (threadState != THREAD_STATE_RUNNING &&
-              threadState != THREAD_STATE_SLEEPING &&
-              threadState != THREAD_STATE_JOINING)
-          {
-            threadState = THREAD_STATE_ZOMBIE;
-          }
-        }
-        else if (pThread->currentState == THREAD_STATE_WAITING_INTERRUPTIBLE)
-        {
-          if (threadState != THREAD_STATE_RUNNING &&
-              threadState != THREAD_STATE_SLEEPING &&
-              threadState != THREAD_STATE_JOINING &&
-              threadState != THREAD_STATE_ZOMBIE)
-          {
-            threadState = THREAD_STATE_WAITING_INTERRUPTIBLE;
-          }
-        }
-        else if (pThread->currentState == THREAD_STATE_WAITING_UNINTERRUPTIBLE)
-        {
-          if (threadState != THREAD_STATE_RUNNING &&
-              threadState != THREAD_STATE_SLEEPING &&
-              threadState != THREAD_STATE_JOINING &&
-              threadState != THREAD_STATE_ZOMBIE &&
-              threadState != THREAD_STATE_WAITING_INTERRUPTIBLE)
-          {
-            threadState = THREAD_STATE_WAITING_UNINTERRUPTIBLE;
-          }
-        }
 
         if (pThread->priority < priotity)
         {
@@ -671,11 +615,15 @@ static ssize_t _ProcFSSchedStatsRead(void*  pExtraData,
         kernelTime += pThread->execTimeKernel;
         pNode = pNode->pNext;
       }
+
+      startTime = pProcess->pMainThread->startTime;
+      retVal    = (uintptr_t)pProcess->pMainThread->returnValue;
+
       CPUGetMaskString(&cpuMask, cpuMaskString);
       retCode = snprintf(pBufferChar,
                          PROCESS_STATUS_LENGTH,
-                         "%d %s %d %d %llu %llu %d %llu"
-                         " %llu %llu %s %llu\n",
+                         "%d %s %d %d %llu %llu %u %u"
+                         " %llu %zu %s %llu\n",
                          pProcess->pid,
                          pProcess->pName,
                          threadState,
@@ -685,44 +633,35 @@ static ssize_t _ProcFSSchedStatsRead(void*  pExtraData,
                          kernelTime,
                          priotity,
                          kThreadCount + uThreadCount,
-                         pProcess->pMainThread->startTime,
+                         startTime,
                          allocatedMemory,
                          cpuMaskString,
-                         (uintptr_t)pProcess->pMainThread->returnValue);
-      if (retCode > 0 && retCode < PROCESS_STATUS_LENGTH)
+                         retVal);
+
+      SpinlockRelease(&pProcess->lock);
+
+      if (retCode > 0 && retCode < (ssize_t)PROCESS_STATUS_LENGTH)
       {
-        if (pProcessFileHandle->offset < (size_t)retCode)
-        {
-          retCode = retCode - pProcessFileHandle->offset;
-          if (retCode > (ssize_t)count)
-          {
-            retCode = count;
-          }
-          memcpy(pBuffer,
-                 pBufferChar + pProcessFileHandle->offset,
-                 retCode);
-          pProcessFileHandle->offset += retCode;
-        }
-        else
-        {
-          retCode = 0;
-        }
+        retCode = _CopySliceToBuffer(pBufferChar,
+                                     (size_t)retCode,
+                                     &pProcessFileHandle->offset,
+                                     pBuffer,
+                                     count);
       }
       else
       {
-        retCode = -1;
+        retCode = -EINVAL;
       }
-      SpinlockRelease(&pProcess->lock);
-      KFreeUser(pBufferChar, pProcess->pHeap);
+      KFreeUser(pBufferChar, NULL);
     }
     else
     {
-      retCode = -1;
+      retCode = -ENOMEM;
     }
   }
   else
   {
-    retCode = -1;
+    retCode = -EINVAL;
   }
 
   return retCode;
@@ -733,13 +672,103 @@ static ssize_t _ProcFSMemoryMapRead(void*  pExtraData,
                                     void*  pBuffer,
                                     size_t count)
 {
-  /* TODO: Implement read functionality */
-  (void)pExtraData;
-  (void)pFileHandle;
-  (void)pBuffer;
-  (void)count;
+  ssize_t                  retCode;
+  char*                    pBufferChar;
+  S_KernelProcess*         pProcess;
+  S_ProcessFileHandle*     pHandle;
+  S_ProcessMemoryMetadata* pMemInfo;
+  S_KernelThread*          pThread;
+  S_KernelQueueNode*       pNode;
+  size_t                   userStart;
+  size_t                   userEnd;
+  size_t                   allocatedBytes;
+  size_t                   written;
+  int                      len;
 
-  return 0;
+  if ((uintptr_t)pFileHandle > 0 && (uintptr_t)pFileHandle < (uintptr_t)-4095)
+  {
+    if (count == 0U)
+    {
+      return 0;
+    }
+    else if (pExtraData == NULL || pBuffer == NULL)
+    {
+      return -EINVAL;
+    }
+  }
+  else
+  {
+    return -EINVAL;
+  }
+
+  pHandle     = (S_ProcessFileHandle*)pFileHandle;
+  pProcess    = (S_KernelProcess*)pExtraData;
+  pBufferChar = KMallocUser(PROCESS_EXT_INFO_LENGTH, NULL);
+  if (pBufferChar == NULL)
+  {
+    return -ENOMEM;
+  }
+
+  SpinlockAcquire(&pProcess->lock);
+  pMemInfo       = (S_ProcessMemoryMetadata*)pProcess->pMemoryData;
+  userStart      = MemoryGetUserStartAddr();
+  userEnd        = MemoryGetUserEndAddr();
+  allocatedBytes = MemoryGetProcessAllocatedMemory(pProcess);
+
+  written = 0U;
+  len = snprintf(pBufferChar + written,
+                 PROCESS_EXT_INFO_LENGTH - written,
+                 "PD Phys: 0x%016llX | User Space: 0x%016llX - 0x%016llX | "
+                 "Allocated: %zu bytes\n"
+                 "TLS Base: 0x%016llX | TLS Size: %zu bytes (Init: %zu, Align: %zu)\n",
+                 (uint64_t)((pMemInfo != NULL) ? pMemInfo->PDPhysAddress : 0ULL),
+                 (uint64_t)userStart,
+                 (uint64_t)userEnd,
+                 allocatedBytes,
+                 (uint64_t)(uintptr_t)pProcess->pMainTlsData,
+                 pProcess->mainTlsSize,
+                 pProcess->mainTlsInitDataSize,
+                 pProcess->mainTlsAlign);
+  if (len > 0)
+  {
+    written += MIN((size_t)len, PROCESS_EXT_INFO_LENGTH - written - 1U);
+  }
+
+  pNode = (pProcess->pThreads != NULL) ? pProcess->pThreads->pHead : NULL;
+  while (pNode != NULL && written < (PROCESS_EXT_INFO_LENGTH - 1U))
+  {
+    pThread = (S_KernelThread*)pNode->pData;
+    if (pThread != NULL)
+    {
+      len = snprintf(pBufferChar + written,
+                     PROCESS_EXT_INFO_LENGTH - written,
+                     "  [TID %d (%s)] KStack: 0x%016llX-0x%016llX (%zuB) | "
+                     "UStack: 0x%016llX-0x%016llX (%zuB)\n",
+                     pThread->tid,
+                     pThread->pName,
+                     (uint64_t)(pThread->kernelStackEnd - pThread->kernelStackSize),
+                     (uint64_t)pThread->kernelStackEnd,
+                     pThread->kernelStackSize,
+                     (uint64_t)(pThread->stackEnd - pThread->stackSize),
+                     (uint64_t)pThread->stackEnd,
+                     pThread->stackSize);
+      if (len > 0)
+      {
+        written += MIN((size_t)len, PROCESS_EXT_INFO_LENGTH - written - 1U);
+      }
+    }
+    pNode = pNode->pNext;
+  }
+  SpinlockRelease(&pProcess->lock);
+
+  retCode = _CopySliceToBuffer(pBufferChar,
+                               written,
+                               &pHandle->offset,
+                               pBuffer,
+                               count);
+  KFreeUser(pBufferChar, NULL);
+
+  return retCode;
 }
 
 static ssize_t _ProcFSFileDescriptorsRead(void*  pExtraData,
@@ -747,13 +776,61 @@ static ssize_t _ProcFSFileDescriptorsRead(void*  pExtraData,
                                           void*  pBuffer,
                                           size_t count)
 {
-  /* TODO: Implement read functionality */
-  (void)pExtraData;
-  (void)pFileHandle;
-  (void)pBuffer;
-  (void)count;
+  ssize_t              retCode;
+  char*                pBufferChar;
+  S_KernelProcess*     pProcess;
+  S_ProcessFileHandle* pHandle;
+  int                  len;
 
-  return 0;
+  if ((uintptr_t)pFileHandle > 0 && (uintptr_t)pFileHandle < (uintptr_t)-4095)
+  {
+    if (count == 0U)
+    {
+      return 0;
+    }
+    else if (pExtraData == NULL || pBuffer == NULL)
+    {
+      return -EINVAL;
+    }
+  }
+  else
+  {
+    return -EINVAL;
+  }
+
+  pHandle     = (S_ProcessFileHandle*)pFileHandle;
+  pProcess    = (S_KernelProcess*)pExtraData;
+  pBufferChar = KMallocUser(PROCESS_STATUS_LENGTH, NULL);
+  if (pBufferChar == NULL)
+  {
+    return -ENOMEM;
+  }
+
+  SpinlockAcquire(&pProcess->lock);
+  len = snprintf(pBufferChar,
+                 PROCESS_STATUS_LENGTH,
+                 "PID: %d | FD Table: 0x%016llX (%s)\n",
+                 pProcess->pid,
+                 (uint64_t)(uintptr_t)pProcess->pFileDescriptorTable,
+                 (pProcess->pFileDescriptorTable != NULL) ? "active" : "none");
+  SpinlockRelease(&pProcess->lock);
+
+  if (len > 0 && len < (int)PROCESS_STATUS_LENGTH)
+  {
+    retCode = _CopySliceToBuffer(pBufferChar,
+                                 (size_t)len,
+                                 &pHandle->offset,
+                                 pBuffer,
+                                 count);
+  }
+  else
+  {
+    retCode = -EINVAL;
+  }
+
+  KFreeUser(pBufferChar, NULL);
+
+  return retCode;
 }
 
 static void* _ProcFSThreadGenericOpen(void*       pExtraData,
@@ -764,7 +841,7 @@ static void* _ProcFSThreadGenericOpen(void*       pExtraData,
   S_ThreadFileHandle* pHandle;
 
   (void)mode;
-  if (flags == O_RDONLY && *kpPath == 0)
+  if (pExtraData != NULL && kpPath != NULL && flags == O_RDONLY && *kpPath == 0)
   {
     pHandle = KMallocUser(sizeof(S_ThreadFileHandle), NULL);
     if (pHandle != NULL)
@@ -774,12 +851,12 @@ static void* _ProcFSThreadGenericOpen(void*       pExtraData,
     }
     else
     {
-      pHandle = (void*)-1;
+      pHandle = (void*)-ENOMEM;
     }
   }
   else
   {
-    pHandle = (void*)-1;
+    pHandle = (void*)-EINVAL;
   }
 
   return pHandle;
@@ -791,14 +868,14 @@ static int32_t _ProcFSThreadGenericClose(void* pExtraData, void* pFileHandle)
 
   (void)pExtraData;
 
-  if (pFileHandle != (void*)-1 && pFileHandle != NULL)
+  if ((uintptr_t)pFileHandle > 0 && (uintptr_t)pFileHandle < (uintptr_t)-4095)
   {
     KFreeUser(pFileHandle, NULL);
     retCode = 0;
   }
   else
   {
-    retCode = -1;
+    retCode = -EINVAL;
   }
 
   return retCode;
@@ -809,13 +886,80 @@ static ssize_t _ProcFSThreadStatusRead(void*  pExtraData,
                                        void*  pBuffer,
                                        size_t count)
 {
-  /* TODO: Implement read functionality */
-  (void)pExtraData;
-  (void)pFileHandle;
-  (void)pBuffer;
-  (void)count;
+  ssize_t             retCode;
+  char*               pBufferChar;
+  S_KernelThread*     pThread;
+  S_ThreadFileHandle* pHandle;
+  S_CPUMaskString     cpuMaskStr;
+  int                 len;
 
-  return 0;
+  if ((uintptr_t)pFileHandle > 0 && (uintptr_t)pFileHandle < (uintptr_t)-4095)
+  {
+    if (count == 0U)
+    {
+      return 0;
+    }
+    else if (pExtraData == NULL || pBuffer == NULL)
+    {
+      return -EINVAL;
+    }
+  }
+  else
+  {
+    return -EINVAL;
+  }
+
+  pHandle     = (S_ThreadFileHandle*)pFileHandle;
+  pThread     = (S_KernelThread*)pExtraData;
+  pBufferChar = KMallocUser(PROCESS_STATUS_LENGTH, NULL);
+  if (pBufferChar == NULL)
+  {
+    return -ENOMEM;
+  }
+
+  SpinlockAcquire(&pThread->lock);
+  CPUGetMaskString(&pThread->affinity, cpuMaskStr);
+  len = snprintf(pBufferChar,
+                 PROCESS_STATUS_LENGTH,
+                 "Name: %s\n"
+                 "TID: %d\n"
+                 "PID: %d\n"
+                 "Type: %s\n"
+                 "State: %d (%s)\n"
+                 "Priority: %u\n"
+                 "Mapped CPU: %u\n"
+                 "Affinity: %s\n"
+                 "Pending Signals: 0x%016llX\n"
+                 "Blocked Signals: 0x%016llX\n",
+                 pThread->pName,
+                 pThread->tid,
+                 (pThread->pProcess != NULL) ? pThread->pProcess->pid : -1,
+                 (pThread->type == THREAD_TYPE_KERNEL) ? "KERNEL" : "USER",
+                 pThread->currentState,
+                 SchedulerGetThreadStateString(pThread->currentState),
+                 pThread->priority,
+                 pThread->mappedCPU,
+                 cpuMaskStr,
+                 (uint64_t)pThread->pendingSignals,
+                 (uint64_t)pThread->blockedSignals);
+  SpinlockRelease(&pThread->lock);
+
+  if (len > 0 && len < (int)PROCESS_STATUS_LENGTH)
+  {
+    retCode = _CopySliceToBuffer(pBufferChar,
+                                 (size_t)len,
+                                 &pHandle->offset,
+                                 pBuffer,
+                                 count);
+  }
+  else
+  {
+    retCode = -EINVAL;
+  }
+
+  KFreeUser(pBufferChar, NULL);
+
+  return retCode;
 }
 
 static ssize_t _ProcFSThreadSchedStatsRead(void*  pExtraData,
@@ -823,13 +967,160 @@ static ssize_t _ProcFSThreadSchedStatsRead(void*  pExtraData,
                                            void*  pBuffer,
                                            size_t count)
 {
-  /* TODO: Implement read functionality */
-  (void)pExtraData;
-  (void)pFileHandle;
-  (void)pBuffer;
-  (void)count;
+  ssize_t             retCode;
+  char*               pBufferChar;
+  S_KernelThread*     pThread;
+  S_ThreadFileHandle* pHandle;
+  S_CPUMaskString     cpuMaskStr;
+  int                 len;
 
-  return 0;
+  if ((uintptr_t)pFileHandle > 0 && (uintptr_t)pFileHandle < (uintptr_t)-4095)
+  {
+    if (count == 0U)
+    {
+      return 0;
+    }
+    else if (pExtraData == NULL || pBuffer == NULL)
+    {
+      return -EINVAL;
+    }
+  }
+  else
+  {
+    return -EINVAL;
+  }
+
+  pHandle     = (S_ThreadFileHandle*)pFileHandle;
+  pThread     = (S_KernelThread*)pExtraData;
+  pBufferChar = KMallocUser(PROCESS_STATUS_LENGTH, NULL);
+  if (pBufferChar == NULL)
+  {
+    return -ENOMEM;
+  }
+
+  SpinlockAcquire(&pThread->lock);
+  CPUGetMaskString(&pThread->affinity, cpuMaskStr);
+  len = snprintf(pBufferChar,
+                 PROCESS_STATUS_LENGTH,
+                 "%d %s %d %d %llu %llu %u %u %llu %s %llu\n",
+                 pThread->tid,
+                 pThread->pName,
+                 pThread->currentState,
+                 (pThread->pProcess != NULL) ? pThread->pProcess->pid : -1,
+                 (uint64_t)pThread->execTimeUser,
+                 (uint64_t)pThread->execTimeKernel,
+                 pThread->priority,
+                 pThread->mappedCPU,
+                 (uint64_t)pThread->startTime,
+                 cpuMaskStr,
+                 (uint64_t)(uintptr_t)pThread->returnValue);
+  SpinlockRelease(&pThread->lock);
+
+  if (len > 0 && len < (int)PROCESS_STATUS_LENGTH)
+  {
+    retCode = _CopySliceToBuffer(pBufferChar,
+                                 (size_t)len,
+                                 &pHandle->offset,
+                                 pBuffer,
+                                 count);
+  }
+  else
+  {
+    retCode = -EINVAL;
+  }
+
+  KFreeUser(pBufferChar, NULL);
+
+  return retCode;
+}
+
+static E_ThreadState _ComputeProcessState(const S_KernelProcess* kpProcess)
+{
+  S_KernelQueueNode* pNode;
+  S_KernelThread*    pThread;
+  E_ThreadState      state;
+
+  state = THREAD_STATE_READY;
+  if (kpProcess == NULL || kpProcess->pThreads == NULL)
+  {
+    return state;
+  }
+
+  pNode = kpProcess->pThreads->pHead;
+  while (pNode != NULL)
+  {
+    pThread = (S_KernelThread*)pNode->pData;
+    if (pThread != NULL)
+    {
+      if (pThread->currentState == THREAD_STATE_RUNNING)
+      {
+        state = THREAD_STATE_RUNNING;
+      }
+      else if (pThread->currentState == THREAD_STATE_SLEEPING &&
+               state != THREAD_STATE_RUNNING)
+      {
+        state = THREAD_STATE_SLEEPING;
+      }
+      else if (pThread->currentState == THREAD_STATE_JOINING &&
+               state != THREAD_STATE_RUNNING &&
+               state != THREAD_STATE_SLEEPING)
+      {
+        state = THREAD_STATE_JOINING;
+      }
+      else if (pThread->currentState == THREAD_STATE_ZOMBIE &&
+               state != THREAD_STATE_RUNNING &&
+               state != THREAD_STATE_SLEEPING &&
+               state != THREAD_STATE_JOINING)
+      {
+        state = THREAD_STATE_ZOMBIE;
+      }
+      else if (pThread->currentState == THREAD_STATE_WAITING_INTERRUPTIBLE &&
+               state != THREAD_STATE_RUNNING &&
+               state != THREAD_STATE_SLEEPING &&
+               state != THREAD_STATE_JOINING &&
+               state != THREAD_STATE_ZOMBIE)
+      {
+        state = THREAD_STATE_WAITING_INTERRUPTIBLE;
+      }
+      else if (pThread->currentState == THREAD_STATE_WAITING_UNINTERRUPTIBLE &&
+               state != THREAD_STATE_RUNNING &&
+               state != THREAD_STATE_SLEEPING &&
+               state != THREAD_STATE_JOINING &&
+               state != THREAD_STATE_ZOMBIE &&
+               state != THREAD_STATE_WAITING_INTERRUPTIBLE)
+      {
+        state = THREAD_STATE_WAITING_UNINTERRUPTIBLE;
+      }
+    }
+    pNode = pNode->pNext;
+  }
+
+  return state;
+}
+
+static ssize_t _CopySliceToBuffer(const char* kpSrc,
+                                  size_t      srcLen,
+                                  size_t*     pOffset,
+                                  void*       pDst,
+                                  size_t      count)
+{
+  ssize_t toCopy;
+
+  if (*pOffset >= srcLen)
+  {
+    return 0;
+  }
+
+  toCopy = (ssize_t)(srcLen - *pOffset);
+  if (toCopy > (ssize_t)count)
+  {
+    toCopy = (ssize_t)count;
+  }
+
+  memcpy(pDst, kpSrc + *pOffset, (size_t)toCopy);
+  *pOffset += (size_t)toCopy;
+
+  return toCopy;
 }
 
 E_Return CoreProcessFSCreateEntry(S_KernelProcess* pProcess)
@@ -847,7 +1138,7 @@ E_Return CoreProcessFSCreateEntry(S_KernelProcess* pProcess)
                   PROC_FS_ENTRY_NAME_MAX_LENGTH,
                   "%d",
                   pProcess->pid);
-  if (size > 0 && size < PROC_FS_ENTRY_NAME_MAX_LENGTH)
+  if (size > 0 && size < (int)PROC_FS_ENTRY_NAME_MAX_LENGTH)
   {
     error = ProcFSCreateDir(procFsEntryName, NULL, (S_ProcFSDirEntry **)&pProcess->pProcFSEntry);
     if (error == NO_ERROR)
@@ -870,7 +1161,7 @@ E_Return CoreProcessFSCreateEntry(S_KernelProcess* pProcess)
     {
       /* Add the status entry */
       error = ProcFSCreateEntry("status",
-                                0,
+                                0444,
                                 pProcess->pProcFSEntry,
                                 &sProcFSStatusOps,
                                 pProcess,
@@ -892,7 +1183,7 @@ E_Return CoreProcessFSCreateEntry(S_KernelProcess* pProcess)
     {
       /* Add the scheduler statistics entry */
       error = ProcFSCreateEntry("schedstats",
-                                0,
+                                0444,
                                 pProcess->pProcFSEntry,
                                 &sProcFSSchedStatsOps,
                                 pProcess,
@@ -917,7 +1208,7 @@ E_Return CoreProcessFSCreateEntry(S_KernelProcess* pProcess)
       {
         /* Add the memory map entries */
         error = ProcFSCreateEntry("memmap",
-                                  0,
+                                  0444,
                                   pProcess->pProcFSEntry,
                                   &sProcFSMemoryMapOps,
                                   pProcess,
@@ -947,7 +1238,7 @@ E_Return CoreProcessFSCreateEntry(S_KernelProcess* pProcess)
       {
         /* Add the file descriptor entries */
         error = ProcFSCreateEntry("fd",
-                                  0,
+                                  0444,
                                   pProcess->pProcFSEntry,
                                   &sProcFSFileDescriptorsOps,
                                   pProcess,
@@ -990,6 +1281,8 @@ void CoreProcessFSDeleteEntry(S_KernelProcess* pProcess)
 {
   E_Return retCode;
 
+  SpinlockAcquire(&pProcess->procFSLock);
+
   /* Delete the thread directory */
   retCode = ProcFSRemoveDir((S_ProcFSDirEntry **)&pProcess->pProcFSThreadsEntry);
   COREPROCESSFS_ASSERT(retCode == NO_ERROR,
@@ -1025,6 +1318,8 @@ void CoreProcessFSDeleteEntry(S_KernelProcess* pProcess)
   COREPROCESSFS_ASSERT(retCode == NO_ERROR,
                        "Failed to remove ProcFS entry.",
                        retCode);
+
+  SpinlockRelease(&pProcess->procFSLock);
 }
 
 E_Return CoreProcessFSCreateThreadEntry(S_KernelThread* pThread)
@@ -1040,7 +1335,7 @@ E_Return CoreProcessFSCreateThreadEntry(S_KernelThread* pThread)
                   PROC_FS_ENTRY_NAME_MAX_LENGTH,
                   "%d",
                   pThread->tid);
-  if (size > 0 && size < PROC_FS_ENTRY_NAME_MAX_LENGTH)
+  if (size > 0 && size < (int)PROC_FS_ENTRY_NAME_MAX_LENGTH)
   {
     snprintf(parentName,
              PROC_FS_ENTRY_NAME_MAX_LENGTH + 10,
@@ -1057,7 +1352,7 @@ E_Return CoreProcessFSCreateThreadEntry(S_KernelThread* pThread)
     {
       /* Add the status entry */
       error = ProcFSCreateEntry("status",
-                                0,
+                                0444,
                                 pThread->pProcFSEntry,
                                 &sProcFSThreadStatusOps,
                                 pThread,
@@ -1075,7 +1370,7 @@ E_Return CoreProcessFSCreateThreadEntry(S_KernelThread* pThread)
     {
       /* Add the scheduler statistics entry */
       error = ProcFSCreateEntry("schedstats",
-                                0,
+                                0444,
                                 pThread->pProcFSEntry,
                                 &sProcFSThreadSchedStatsOps,
                                 pThread,
@@ -1107,6 +1402,8 @@ void CoreProcessFSDeleteThreadEntry(S_KernelThread* pThread)
 {
   E_Return retCode;
 
+  SpinlockAcquire(&pThread->pProcess->procFSLock);
+
   /* Delete the status entry */
   retCode = ProcFSRemoveEntry("status", pThread->pProcFSEntry);
   COREPROCESSFS_ASSERT(retCode == NO_ERROR,
@@ -1118,8 +1415,6 @@ void CoreProcessFSDeleteThreadEntry(S_KernelThread* pThread)
   COREPROCESSFS_ASSERT(retCode == NO_ERROR,
                        "Failed to remove ProcFS scheduler stats entry.",
                        retCode);
-
-  SpinlockAcquire(&pThread->pProcess->procFSLock);
 
   /* Delete the ProcFS entry for the thread */
   retCode = ProcFSRemoveDir((S_ProcFSDirEntry **)&pThread->pProcFSEntry);

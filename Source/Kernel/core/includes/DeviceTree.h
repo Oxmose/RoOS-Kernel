@@ -16,8 +16,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __CORE_DEVTREE_H_
-#define __CORE_DEVTREE_H_
+#ifndef CORE_DEVTREE_H_
+#define CORE_DEVTREE_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -249,6 +249,6 @@ const S_FDTMemoryNode* FDTGetReservedMemory(void);
 */
 const S_FDTNode* FDTGetNodeByName(const char* kpName);
 
-#endif /* #ifndef __CORE_DEVTREE_H_ */
+#endif /* #ifndef CORE_DEVTREE_H_ */
 
 /************************************ EOF *************************************/

@@ -20,8 +20,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __X86_IO_APIC_H_
-#define __X86_IO_APIC_H_
+#ifndef X86_IO_APIC_H_
+#define X86_IO_APIC_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -103,6 +103,6 @@ void IOAPICSetupIRQ(const uint32_t            kIRQNumber,
  * @param[in] kIRQNumber The IRQ number to disable.
  */
 void IOAPICDisableIRQ(const uint32_t kIRQNumber);
-#endif /* #ifndef __X86_IO_APIC_H_ */
+#endif /* #ifndef X86_IO_APIC_H_ */
 
 /************************************ EOF *************************************/

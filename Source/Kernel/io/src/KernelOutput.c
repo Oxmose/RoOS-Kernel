@@ -43,7 +43,7 @@
  * CONSTANTS
  ******************************************************************************/
 /** @brief Defines the maximal size of the buffer before sending for a print. */
-#define KPRINTF_BUFFER_SIZE 1024
+#define KPRINTF_BUFFER_SIZE 1024ULL
 
 /*******************************************************************************
  * STRUCTURES AND TYPES
@@ -77,6 +77,18 @@ typedef struct
  */
 static void _TagPrintf(const char* kpStr, ...);
 
+/**
+ * @brief Prints a formated string to the screen.
+ *
+ * @details Prints the desired string to the screen. This uses the generic
+ * graphic driver to output data. This function is not thread safe and must be
+ * called with interrupts disabled.
+ *
+ * @param[in] kpFmt The format string to output.
+ * @param[in] args format's parameters.
+ */
+static void _VPrintfLocked(const char* kpFmt, __builtin_va_list args);
+
 /*******************************************************************************
  * GLOBAL VARIABLES
  ******************************************************************************/
@@ -102,9 +114,37 @@ static size_t sBufferSize = 0;
 /** @brief Stores the current buffer size */
 static char spBuffer[KPRINTF_BUFFER_SIZE];
 
+/** @brief Spinlock used to protect the output functions. */
+static T_Spinlock sOutputSpinlock = SPINLOCK_INIT_VALUE;
+
 /*******************************************************************************
  * FUNCTIONS
  ******************************************************************************/
+static void _VPrintfLocked(const char* kpFmt, __builtin_va_list args)
+{
+  int written;
+
+  written = vsnprintf(spBuffer + sBufferSize,
+                      KPRINTF_BUFFER_SIZE - sBufferSize,
+                      kpFmt,
+                      args);
+  if (written > 0)
+  {
+    if ((size_t)written >= KPRINTF_BUFFER_SIZE - sBufferSize)
+    {
+      sBufferSize = KPRINTF_BUFFER_SIZE - 1;
+    }
+    else
+    {
+      sBufferSize += (size_t)written;
+    }
+  }
+
+  spBuffer[sBufferSize] = 0;
+  sCurrentOutput.pPuts(spBuffer);
+  sBufferSize = 0;
+}
+
 static void _TagPrintf(const char* kpFmt, ...)
 {
   __builtin_va_list args;
@@ -113,37 +153,26 @@ static void _TagPrintf(const char* kpFmt, ...)
   {
     /* Format the string */
     __builtin_va_start(args, kpFmt);
-    sBufferSize = vsnprintf(spBuffer + sBufferSize,
-              KPRINTF_BUFFER_SIZE - sBufferSize,
-              kpFmt,
-              args);
+    _VPrintfLocked(kpFmt, args);
     __builtin_va_end(args);
-
-    /* Flush */
-    spBuffer[sBufferSize] = 0;
-    sCurrentOutput.pPuts(spBuffer);
-    sBufferSize = 0;
   }
 }
 
 void KPrintf(const char* kpFmt, ...)
 {
   __builtin_va_list args;
+  uint32_t          intState;
 
   if (kpFmt != NULL)
   {
+    KERNEL_ENTER_CRITICAL_LOCAL(intState);
+    SpinlockAcquireISR(&sOutputSpinlock);
     /* Format the string */
     __builtin_va_start(args, kpFmt);
-    sBufferSize = vsnprintf(spBuffer + sBufferSize,
-              KPRINTF_BUFFER_SIZE - sBufferSize,
-              kpFmt,
-              args);
+    _VPrintfLocked(kpFmt, args);
     __builtin_va_end(args);
-
-    /* Flush */
-    spBuffer[sBufferSize] = 0;
-    sCurrentOutput.pPuts(spBuffer);
-    sBufferSize = 0;
+    SpinlockReleaseISR(&sOutputSpinlock);
+    KERNEL_EXIT_CRITICAL_LOCAL(intState);
   }
 }
 
@@ -152,11 +181,17 @@ void KPrintfError(const char* kpFmt, ...)
   __builtin_va_list args;
   S_ColorScheme     buffer;
   S_ColorScheme     newScheme;
+  uint32_t          intState;
 
   if (kpFmt != NULL)
   {
+    KERNEL_ENTER_CRITICAL_LOCAL(intState);
+    SpinlockAcquireISR(&sOutputSpinlock);
+
     newScheme.foreground = FG_RED;
     newScheme.background = BG_BLACK;
+    buffer.foreground    = FG_WHITE;
+    buffer.background    = BG_BLACK;
 
     /* No need to test return value */
     ConsoleGetColorScheme(&buffer);
@@ -172,16 +207,11 @@ void KPrintfError(const char* kpFmt, ...)
 
     /* Format the string */
     __builtin_va_start(args, kpFmt);
-    sBufferSize = vsnprintf(spBuffer + sBufferSize,
-              KPRINTF_BUFFER_SIZE - sBufferSize,
-              kpFmt,
-              args);
+    _VPrintfLocked(kpFmt, args);
     __builtin_va_end(args);
 
-    /* Flush */
-    spBuffer[sBufferSize] = 0;
-    sCurrentOutput.pPuts(spBuffer);
-    sBufferSize = 0;
+    SpinlockReleaseISR(&sOutputSpinlock);
+    KERNEL_EXIT_CRITICAL_LOCAL(intState);
   }
 }
 
@@ -190,11 +220,16 @@ void KPrintfSuccess(const char* kpFmt, ...)
   __builtin_va_list args;
   S_ColorScheme     buffer;
   S_ColorScheme     newScheme;
+  uint32_t          intState;
 
   if (kpFmt != NULL)
   {
+    KERNEL_ENTER_CRITICAL_LOCAL(intState);
+    SpinlockAcquireISR(&sOutputSpinlock);
     newScheme.foreground = FG_GREEN;
     newScheme.background = BG_BLACK;
+    buffer.foreground    = FG_WHITE;
+    buffer.background    = BG_BLACK;
 
     /* No need to test return value */
     ConsoleGetColorScheme(&buffer);
@@ -210,16 +245,11 @@ void KPrintfSuccess(const char* kpFmt, ...)
 
     /* Format the string */
     __builtin_va_start(args, kpFmt);
-    sBufferSize = vsnprintf(spBuffer + sBufferSize,
-              KPRINTF_BUFFER_SIZE - sBufferSize,
-              kpFmt,
-              args);
+    _VPrintfLocked(kpFmt, args);
     __builtin_va_end(args);
 
-    /* Flush */
-    spBuffer[sBufferSize] = 0;
-    sCurrentOutput.pPuts(spBuffer);
-    sBufferSize = 0;
+    SpinlockReleaseISR(&sOutputSpinlock);
+    KERNEL_EXIT_CRITICAL_LOCAL(intState);
   }
 }
 
@@ -228,11 +258,17 @@ void KPrintfInfo(const char* kpFmt, ...)
   __builtin_va_list args;
   S_ColorScheme     buffer;
   S_ColorScheme     newScheme;
+  uint32_t          intState;
 
   if (kpFmt != NULL)
   {
+    KERNEL_ENTER_CRITICAL_LOCAL(intState);
+    SpinlockAcquireISR(&sOutputSpinlock);
+
     newScheme.foreground = FG_CYAN;
     newScheme.background = BG_BLACK;
+    buffer.foreground    = FG_WHITE;
+    buffer.background    = BG_BLACK;
 
     /* No need to test return value */
     ConsoleGetColorScheme(&buffer);
@@ -248,16 +284,11 @@ void KPrintfInfo(const char* kpFmt, ...)
 
     /* Format the string */
     __builtin_va_start(args, kpFmt);
-    sBufferSize = vsnprintf(spBuffer + sBufferSize,
-              KPRINTF_BUFFER_SIZE - sBufferSize,
-              kpFmt,
-              args);
+    _VPrintfLocked(kpFmt, args);
     __builtin_va_end(args);
 
-    /* Flush */
-    spBuffer[sBufferSize] = 0;
-    sCurrentOutput.pPuts(spBuffer);
-    sBufferSize = 0;
+    SpinlockReleaseISR(&sOutputSpinlock);
+    KERNEL_EXIT_CRITICAL_LOCAL(intState);
   }
 }
 
@@ -268,11 +299,17 @@ void KPrintfDebug(const char* kpFmt, ...)
   S_ColorScheme     newScheme;
   uint64_t          uptime;
   uint32_t          cpuId;
+  uint32_t          intState;
 
   if (kpFmt != NULL)
   {
+    KERNEL_ENTER_CRITICAL_LOCAL(intState);
+    SpinlockAcquireISR(&sOutputSpinlock);
+
     newScheme.foreground = FG_YELLOW;
     newScheme.background = BG_BLACK;
+    buffer.foreground    = FG_WHITE;
+    buffer.background    = BG_BLACK;
 
     /* No need to test return value */
     ConsoleGetColorScheme(&buffer);
@@ -290,37 +327,40 @@ void KPrintfDebug(const char* kpFmt, ...)
       cpuId = 0;
     }
     uptime = TimeGetUptime();
-    _TagPrintf("[DEBUG %d | %02llu.%03llu.%03llu.%03llu]",
+    _TagPrintf("[DEBUG %u | %02llu.%03llu.%03llu.%03llu]",
                 cpuId,
-                uptime / 1000000000,
-                (uptime / 1000000) % 1000,
-                (uptime / 1000) % 1000,
-                uptime % 1000);
+                uptime / 1000000000ULL,
+                (uptime / 1000000ULL) % 1000ULL,
+                (uptime / 1000ULL) % 1000ULL,
+                uptime % 1000ULL);
 
     /* Restore original screen color scheme */
     ConsoleSetColorScheme(&buffer);
 
     /* Format the string */
     __builtin_va_start(args, kpFmt);
-    sBufferSize = vsnprintf(spBuffer + sBufferSize,
-              KPRINTF_BUFFER_SIZE - sBufferSize,
-              kpFmt,
-              args);
+    _VPrintfLocked(kpFmt, args);
     __builtin_va_end(args);
 
-    /* Flush */
-    spBuffer[sBufferSize] = 0;
-    sCurrentOutput.pPuts(spBuffer);
-    sBufferSize = 0;
+    SpinlockReleaseISR(&sOutputSpinlock);
+    KERNEL_EXIT_CRITICAL_LOCAL(intState);
   }
 }
 
 void KPrintfFlush(void)
 {
+  uint32_t intState;
+
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  SpinlockAcquireISR(&sOutputSpinlock);
+
   spBuffer[sBufferSize] = 0;
   sCurrentOutput.pPuts(spBuffer);
   sCurrentOutput.pFlush();
   sBufferSize = 0;
+
+  SpinlockReleaseISR(&sOutputSpinlock);
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
 }
 
 /************************************ EOF *************************************/

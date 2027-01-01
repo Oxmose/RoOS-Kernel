@@ -16,8 +16,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __LIB_SYS_MMAN_H_
-#define __LIB_SYS_MMAN_H_
+#ifndef LIB_SYS_MMAN_H_
+#define LIB_SYS_MMAN_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -116,6 +116,6 @@ void* mmap(void*  addr,
  */
 int munmap(void* addr, size_t length);
 
-#endif /* #ifndef __LIB_SYS_MMAN_H_ */
+#endif /* #ifndef LIB_SYS_MMAN_H_ */
 
 /************************************ EOF *************************************/

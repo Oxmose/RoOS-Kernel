@@ -32,9 +32,10 @@
 
 %define CPU_LOCAL_STORAGE_OFF_VCPU 0x08
 
-
 %define USER_DS_64 0x18
 %define USER_CS_64 0x20
+
+%define USER_MAX_CANONICAL 0x00007FFFFFFFFFFF
 
 %define KERNEL_CS_64 0x08
 
@@ -43,13 +44,16 @@
 %define SIG_SYSCALL_CTX_OFF_RSP 0x0
 %define SIG_SYSCALL_CTX_OFF_RBP 0x8
 %define SIG_SYSCALL_CTX_OFF_R11 0x10
-%define SIG_SYSCALL_CTX_OFF_RCX 0x28
-%define SIG_SYSCALL_CTX_OFF_RAX 0x30
-%define SIG_SYSCALL_CTX_OFF_R15 0x38
-%define SIG_SYSCALL_CTX_OFF_R14 0x40
-%define SIG_SYSCALL_CTX_OFF_R13 0x48
-%define SIG_SYSCALL_CTX_OFF_R12 0x50
-%define SIG_SYSCALL_CTX_OFF_RBX 0x58
+%define SIG_SYSCALL_CTX_OFF_RDI 0x18
+%define SIG_SYSCALL_CTX_OFF_RSI 0x20
+%define SIG_SYSCALL_CTX_OFF_RDX 0x28
+%define SIG_SYSCALL_CTX_OFF_RCX 0x30
+%define SIG_SYSCALL_CTX_OFF_RAX 0x38
+%define SIG_SYSCALL_CTX_OFF_R15 0x40
+%define SIG_SYSCALL_CTX_OFF_R14 0x48
+%define SIG_SYSCALL_CTX_OFF_R13 0x50
+%define SIG_SYSCALL_CTX_OFF_R12 0x58
+%define SIG_SYSCALL_CTX_OFF_RBX 0x60
 
 %define SIG_INTERRUPT_CTX_OFF_RIP 0x0
 %define SIG_INTERRUPT_CTX_OFF_RFLAGS 0x8
@@ -177,8 +181,11 @@ __noXSaveopt:
   xsave64 [rdi]
 
 __saveContextEnd:
-  ; Restore the return address
-  jmp r15
+  ; Restore callee-saved registers clobbered above (R15, RBX) before returning
+  mov  rax, r15
+  mov  r15, [rsp + 0x58]
+  mov  rbx, [rsp + 0x80]
+  jmp  rax
 
 
 ;-------------------------------------------------------------------------------
@@ -187,6 +194,9 @@ __saveContextEnd:
 ; Param:
 ;     RDI - The VCPU of the current thread
 CPUSaveContextAndSchedule:
+  pushfq
+  cli
+
   ; Save the current stack pointer, RAX, RDI, RSI are scratch registers
   mov rax, rsp
   mov rdx, ss
@@ -195,13 +205,11 @@ CPUSaveContextAndSchedule:
   ; Create interrupt stack
   push rdx
   push rax
-  pushfq
+  push qword [rsp + 16]
   push rcx
   push __saveContextReturn
   push 0
   push 0
-
-  cli
 
   ; Context
   push rax
@@ -255,6 +263,7 @@ __saveContextEnd1:
   call SchedulerSchedule
 
 __saveContextReturn:
+  add rsp, 8
   ret
 
 ;-------------------------------------------------------------------------------
@@ -288,12 +297,19 @@ __noFxDataRestore:
   add rsp, 8 ; Skip RSP in CPU state, it is the same as context
   pop rbp
 
-  ; Restore user GS that is swapped to kernel now
+  ; Only write MSR_KERNEL_GS_BASE (0xC0000102) if we are actually swapping GS back:
+  ; (CS.RPL != 0 at [rsp + 136] OR bit 63 of int_no at [rsp + 112] is set)
   pop rax
+  test byte [rsp + 136], 3
+  jnz  __writeKernelGS
+  bt   qword [rsp + 112], 63
+  jnc  __skipKernelGSWrite
+__writeKernelGS:
   mov rdx, rax
   shr rdx, 32
   mov ecx, 0xC0000102
   wrmsr
+__skipKernelGSWrite:
 
   pop r8
   pop r9
@@ -311,14 +327,14 @@ __noFxDataRestore:
   pop rbx
   pop rax
 
-  ; Swap GS back if needed
-  push   rax
-  mov    rax, [rsp + 0x20]
-  cmp    rax, KERNEL_CS_64   ; check if the interrupt came from user space
-  je     __noUserSwapGS
+  ; Swap GS back if returning to Ring 3 (CS.RPL != 0) OR if paranoid entry swapped GS (bit 63 of int_no)
+  test   byte [rsp + 0x18], 3
+  jnz    __doUserSwapGS
+  bt     qword [rsp], 63
+  jnc    __noUserSwapGS
+__doUserSwapGS:
   swapgs
 __noUserSwapGS:
-  pop rax
 
   ; Discard the interrupt context
   add rsp, 16
@@ -338,7 +354,6 @@ CPUEnterUserSpace:
 
   ; Open the stack
   sub rdi, 8
-  mov rsp, rdi
 
   ; SS
   mov  rax, USER_DS_64
@@ -362,6 +377,22 @@ CPUEnterUserSpace:
   ; Get the arguments
   mov rdi, rdx
 
+  ; Scrub kernel GPRs before entering user space
+  xor rax, rax
+  xor rbx, rbx
+  xor rcx, rcx
+  xor rdx, rdx
+  xor rsi, rsi
+  xor rbp, rbp
+  xor r8, r8
+  xor r9, r9
+  xor r10, r10
+  xor r11, r11
+  xor r12, r12
+  xor r13, r13
+  xor r14, r14
+  xor r15, r15
+
   ; Swap GS
   swapgs
 
@@ -377,8 +408,16 @@ CPUEnterUserSpace:
 CPURestoreContextFromInterruptSignal:
   cli
 
+  ; Ensure user context pointer is in user space
+  mov rax, USER_MAX_CANONICAL
+  cmp rdi, rax
+  ja  __invalidSignalCtx
+
   ; Restore user GS that is swapped to kernel now
   mov rax, [rdi + SIG_INTERRUPT_CTX_OFF_GSBASE]
+  mov rdx, USER_MAX_CANONICAL
+  cmp rax, rdx
+  ja  __invalidSignalCtx
   mov rdx, rax
   shr rdx, 32
   mov ecx, 0xC0000102
@@ -402,6 +441,9 @@ CPURestoreContextFromInterruptSignal:
   or   rax, 0x3
   push rax
   mov rax, [rdi + SIG_INTERRUPT_CTX_OFF_RIP]
+  mov rdx, USER_MAX_CANONICAL
+  cmp rax, rdx
+  ja  __invalidSignalCtx
   push rax
 
   ; Restore the rest of the registers
@@ -437,19 +479,35 @@ CPURestoreContextFromInterruptSignal:
 CPURestoreContextFromSyscallSignal:
   cli
 
+  ; Ensure user context pointer is in user space
+  mov rax, USER_MAX_CANONICAL
+  cmp rdi, rax
+  ja  __invalidSignalCtx
+
   ; Restore the user context
-  mov rsp, [rdi + SIG_SYSCALL_CTX_OFF_RSP]
   mov rbp, [rdi + SIG_SYSCALL_CTX_OFF_RBP]
   mov r11, [rdi + SIG_SYSCALL_CTX_OFF_R11]
   and r11, 0x00240CD5
   or  r11, 0x00000202
+  mov rdx, [rdi + SIG_SYSCALL_CTX_OFF_RDX]
   mov rcx, [rdi + SIG_SYSCALL_CTX_OFF_RCX]
+  mov r8,  USER_MAX_CANONICAL
+  cmp rcx, r8
+  ja  __invalidSyscallSignalRip
   mov rax, [rdi + SIG_SYSCALL_CTX_OFF_RAX]
   mov r15, [rdi + SIG_SYSCALL_CTX_OFF_R15]
   mov r14, [rdi + SIG_SYSCALL_CTX_OFF_R14]
   mov r13, [rdi + SIG_SYSCALL_CTX_OFF_R13]
   mov r12, [rdi + SIG_SYSCALL_CTX_OFF_R12]
   mov rbx, [rdi + SIG_SYSCALL_CTX_OFF_RBX]
+  mov rsp, [rdi + SIG_SYSCALL_CTX_OFF_RSP]
+
+  ; Scrub caller-saved GPRs so kernel values do not leak to user space
+  xor rdi, rdi
+  xor rsi, rsi
+  xor r8, r8
+  xor r9, r9
+  xor r10, r10
 
   ; Swap GS
   swapgs
@@ -476,6 +534,41 @@ CPUGetLocalStorage:
 CPUPause:
   pause
   ret
+
+;-------------------------------------------------------------------------------
+; Utility function to return from a system call when the RIP is non-canonical.
+;
+; Param:
+;     None
+__invalidSyscallSignalRip:
+  ; Fall back to IRETQ on kernel stack if ucontext->rcx is non-canonical
+  mov  r8, [rdi + SIG_SYSCALL_CTX_OFF_RSP]
+  mov  rax, USER_DS_64
+  or   rax, 0x3
+  push rax
+  push r8
+  push r11
+  mov  rax, USER_CS_64
+  or   rax, 0x3
+  push rax
+  push rcx
+  mov  rax, [rdi + SIG_SYSCALL_CTX_OFF_RAX]
+  xor  rdi, rdi
+  xor  rsi, rsi
+  xor  r8, r8
+  xor  r9, r9
+  xor  r10, r10
+  swapgs
+  iretq
+
+;-------------------------------------------------------------------------------
+; Utility function to return from a signal handler when the context pointer is
+; invalid.
+;
+; Param:
+;     None
+__invalidSignalCtx:
+  ud2
 
 ;-------------------------------------------------------------------------------
 ; DATA

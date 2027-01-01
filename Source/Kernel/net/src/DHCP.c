@@ -59,6 +59,10 @@
 #define DHCP_CLIENT_PRIORITY 5
 /** @brief The interval in nanoseconds for retrying DHCP requests. */
 #define DHCP_CLIENT_PERIOD_NS 1000000000
+/** @brief RX poll interval while actively acquiring a lease (50 ms). */
+#define DHCP_ACQUIRE_POLL_NS 50000000ULL
+/** @brief Wait window after ARPProbe for conflict replies (100 ms). */
+#define DHCP_ARP_PROBE_WAIT_NS 100000000ULL
 /** @brief The magic cookie for DHCP messages. */
 #define DHCP_MAGIC_COOKIE 0x63825363U
 
@@ -71,6 +75,9 @@
 #define DHCP_INITIAL_RETX_SEC 4U
 /** @brief The maximum retransmission interval in seconds DHCP requests. */
 #define DHCP_MAX_RETX_SEC 64U
+
+/** @brief Infinite lease time value per RFC 2131. */
+#define DHCP_LEASE_INFINITE 0xFFFFFFFFU
 
 /** @brief DHCP opcode: BOOTREQUEST. */
 #define DHCP_OP_BOOTREQUEST 1U
@@ -198,6 +205,9 @@ typedef struct S_DHCPClient
 
   /** @brief Per-client reference count. */
   T_U32Atomic refCount;
+
+  /** @brief Flag indicating the client has been stopped/released. */
+  bool stopped;
 
   /** @brief The next DHCP client in the linked list. */
   struct S_DHCPClient* pNext;
@@ -404,10 +414,12 @@ static int32_t _ParseDHCPOptions(const uint8_t*       kpOptions,
  * @param[in] kpPacket Pointer to the buffer containing the received DHCP
  * message.
  * @param[in] kPacketLength The length of the received packet in bytes.
+ * @param[in] kSrcPort The source port from which the DHCP message was received.
  */
 static void _HandleDHCPMessage(S_DHCPClient*  pClient,
                                const uint8_t* kpPacket,
-                               const size_t   kPacketLength);
+                               const size_t   kPacketLength,
+                               const uint16_t kSrcPort);
 
 /**
  * @brief Release a reference to a DHCP client.
@@ -461,11 +473,15 @@ static T_U32Atomic sTickRequested;
 static void _TimerHandler(void* pArg)
 {
   E_Return error;
+  bool     hasClients;
 
   (void)pArg;
 
   SpinlockAcquire(&sDHCPClientListLock);
-  if (spDHCPClientList != NULL)
+  hasClients = (spDHCPClientList != NULL);
+  SpinlockRelease(&sDHCPClientListLock);
+
+  if (hasClients == true)
   {
     KERNEL_DEBUG(DHCP_DEBUG_ENABLED,
                  MODULE_NAME,
@@ -476,82 +492,164 @@ static void _TimerHandler(void* pArg)
                 "Failed to post to DHCP worker semaphore",
                 error);
   }
-  SpinlockRelease(&sDHCPClientListLock);
 }
 
 static void* _ClientWorkerRoutine(void* pArg)
 {
-  E_Return      error;
-  S_DHCPClient* pClient;
-  S_DHCPClient* pNextClient;
-  uint8_t       rxBuf[DHCP_MAX_PACKET_LEN];
-  ssize_t       rxLen;
-  uint32_t      srcIp;
-  uint16_t      srcPort;
-  uint32_t      tickRequested;
+  E_Return       error;
+  S_DHCPClient*  pClient;
+  uint8_t        rxBuf[DHCP_MAX_PACKET_LEN];
+  ssize_t        rxLen;
+  uint32_t       srcIp;
+  uint16_t       srcPort;
+  uint32_t       tickRequested;
+  S_DHCPClient** ppClients;
+  uint32_t       clientsCap;
+  uint32_t       clientCount;
+  uint32_t       i;
+  bool           isInit;
+  bool           isStopped;
+  T_UDPHandle    udpHandle;
+  bool           lockHeld;
+  bool           hasAcquiringClient;
+  uint64_t       waitTimeoutNs;
 
   (void)pArg;
+
+  ppClients     = NULL;
+  clientsCap    = 0U;
+  waitTimeoutNs = INFINITE_TIME_VALUE;
 
   while (true)
   {
     /* Wait for a signal to process DHCP client tasks. */
-    error = KernelSemaphoreWait(&sDhcpWorkerSem, INFINITE_TIME_VALUE);
-    DHCP_ASSERT(error == NO_ERROR,
-                "Failed to wait on DHCP worker semaphore",
-                error);
+    error = KernelSemaphoreWait(&sDhcpWorkerSem, waitTimeoutNs);
+    if (error != NO_ERROR && waitTimeoutNs == INFINITE_TIME_VALUE)
+    {
+      DHCP_ASSERT(false,
+                  "Failed to wait on DHCP worker semaphore",
+                  error);
+    }
 
     tickRequested = AtomicExchange32(&sTickRequested, 0U);
     KERNEL_DEBUG(DHCP_DEBUG_ENABLED,
                  MODULE_NAME,
                  "Processing DHCP client tasks");
 
-    /* Process each DHCP client in the list. */
+    /* Snapshot active clients under list lock so concurrent DHCPRelease
+     * cannot truncate traversal. */
     SpinlockAcquire(&sDHCPClientListLock);
+    lockHeld = true;
+    while (true)
+    {
+      clientCount = 0U;
+      pClient = spDHCPClientList;
+      while (pClient != NULL)
+      {
+        ++clientCount;
+        pClient = pClient->pNext;
+      }
+
+      if (clientCount == 0U || clientCount <= clientsCap)
+      {
+        break;
+      }
+
+      /* Grow snapshot array outside the spinlock */
+      SpinlockRelease(&sDHCPClientListLock);
+      lockHeld = false;
+      if (ppClients != NULL)
+      {
+        KFree(ppClients);
+      }
+      ppClients = KMalloc(sizeof(S_DHCPClient*) * clientCount);
+      if (ppClients == NULL)
+      {
+        clientsCap = 0U;
+        break;
+      }
+      clientsCap = clientCount;
+      SpinlockAcquire(&sDHCPClientListLock);
+      lockHeld = true;
+    }
+
+    if (clientCount == 0U || ppClients == NULL)
+    {
+      if (lockHeld == true)
+      {
+        SpinlockRelease(&sDHCPClientListLock);
+      }
+      waitTimeoutNs = INFINITE_TIME_VALUE;
+      continue;
+    }
+
+    i = 0U;
     pClient = spDHCPClientList;
-    if (pClient != NULL)
+    while (pClient != NULL && i < clientCount)
     {
       AtomicIncrement32(&pClient->refCount);
+      ppClients[i++] = pClient;
+      pClient = pClient->pNext;
     }
+    clientCount = i;
     SpinlockRelease(&sDHCPClientListLock);
-    while (pClient != NULL)
+
+    hasAcquiringClient = false;
+    for (i = 0U; i < clientCount; ++i)
     {
-      /* Process the DHCP client task. */
-      if (pClient->state == DHCP_CLIENT_STATE_INIT || tickRequested == 1)
-      {
-        _ProcessDHCPClientTask(pClient);
-      }
+      pClient = ppClients[i];
 
-      /* Drain all pending messages for the client. */
-      while (true)
-      {
-        rxLen = UDPReceiveFrom(pClient->udpHandle,
-                               rxBuf,
-                               DHCP_MAX_PACKET_LEN,
-                               &srcIp,
-                               &srcPort,
-                               false,
-                               0);
-        if (rxLen > 0)
-        {
-          _HandleDHCPMessage(pClient, rxBuf, (size_t)rxLen);
-        }
-        else
-        {
-          break;
-        }
-      }
+      SpinlockAcquire(&pClient->lock);
+      isStopped = pClient->stopped;
+      isInit    = (pClient->state == DHCP_CLIENT_STATE_INIT);
+      udpHandle = pClient->udpHandle;
+      SpinlockRelease(&pClient->lock);
 
-      SpinlockAcquire(&sDHCPClientListLock);
-      pNextClient = pClient->pNext;
-      if (pNextClient != NULL)
+      if (isStopped == false)
       {
-        AtomicIncrement32(&pNextClient->refCount);
+        /* Process the DHCP client task. */
+        if (isInit == true || tickRequested == 1U)
+        {
+          _ProcessDHCPClientTask(pClient);
+        }
+
+        /* Drain all pending messages for the client. */
+        while (udpHandle != UDP_INVALID_HANDLE)
+        {
+          rxLen = UDPReceiveFrom(udpHandle,
+                                 rxBuf,
+                                 DHCP_MAX_PACKET_LEN,
+                                 &srcIp,
+                                 &srcPort,
+                                 false,
+                                 0);
+          if (rxLen > 0)
+          {
+            _HandleDHCPMessage(pClient, rxBuf, (size_t)rxLen, srcPort);
+          }
+          else
+          {
+            break;
+          }
+        }
+
+        SpinlockAcquire(&pClient->lock);
+        if (pClient->stopped == false &&
+            (pClient->state == DHCP_CLIENT_STATE_INIT ||
+             pClient->state == DHCP_CLIENT_STATE_SELECTING ||
+             pClient->state == DHCP_CLIENT_STATE_REQUESTING))
+        {
+          hasAcquiringClient = true;
+        }
+        SpinlockRelease(&pClient->lock);
       }
-      SpinlockRelease(&sDHCPClientListLock);
 
       _ReleaseClient(pClient);
-      pClient = pNextClient;
     }
+
+    waitTimeoutNs = (hasAcquiringClient == true) ?
+                    DHCP_ACQUIRE_POLL_NS :
+                    INFINITE_TIME_VALUE;
   }
 
   return NULL;
@@ -559,15 +657,24 @@ static void* _ClientWorkerRoutine(void* pArg)
 
 static void _ProcessDHCPClientTask(S_DHCPClient* pClient)
 {
-  bool              sendDiscover;
-  bool              sendRequest;
-  uint32_t          dstIp;
+  bool     sendDiscover;
+  bool     sendRequest;
+  bool     wakeWorker;
+  uint32_t dstIp;
+  E_Return error;
 
   sendDiscover = false;
   sendRequest  = false;
+  wakeWorker   = false;
   dstIp        = IPV4_ADDR_BROADCAST;
 
   SpinlockAcquire(&pClient->lock);
+
+  if (pClient->stopped == true)
+  {
+    SpinlockRelease(&pClient->lock);
+    return;
+  }
 
   switch (pClient->state)
   {
@@ -618,6 +725,7 @@ static void _ProcessDHCPClientTask(S_DHCPClient* pClient)
           pClient->secsElapsed      = 0U;
           pClient->retxBackoffSec   = DHCP_INITIAL_RETX_SEC;
           pClient->retxTimerSec     = 0U;
+          wakeWorker                = true;
         }
         else
         {
@@ -630,18 +738,26 @@ static void _ProcessDHCPClientTask(S_DHCPClient* pClient)
       break;
 
     case DHCP_CLIENT_STATE_BOUND:
-      ++pClient->leaseElapsedSec;
-      if (pClient->leaseElapsedSec >= pClient->t1Sec)
+      if (pClient->leaseTimeSec != DHCP_LEASE_INFINITE)
       {
-        pClient->state        = DHCP_CLIENT_STATE_RENEWING;
-        pClient->secsElapsed  = 0U;
-        pClient->retxTimerSec = 60U;
-        sendRequest           = true;
-        dstIp                 = pClient->serverIp;
+        ++pClient->leaseElapsedSec;
+        if (pClient->leaseElapsedSec >= pClient->t1Sec)
+        {
+          pClient->state         = DHCP_CLIENT_STATE_RENEWING;
+          pClient->transactionId = AtomicIncrement32(&sTransactionIdCounter);
+          pClient->secsElapsed   = 0U;
+          pClient->retxTimerSec  = 60U;
+          sendRequest            = true;
+          dstIp                  = pClient->serverIp;
+        }
       }
       break;
 
     case DHCP_CLIENT_STATE_RENEWING:
+      if (pClient->secsElapsed < UINT16_MAX)
+      {
+        ++pClient->secsElapsed;
+      }
       ++pClient->leaseElapsedSec;
       if (pClient->leaseElapsedSec >= pClient->t2Sec)
       {
@@ -664,6 +780,10 @@ static void _ProcessDHCPClientTask(S_DHCPClient* pClient)
       break;
 
     case DHCP_CLIENT_STATE_REBINDING:
+      if (pClient->secsElapsed < UINT16_MAX)
+      {
+        ++pClient->secsElapsed;
+      }
       ++pClient->leaseElapsedSec;
       if (pClient->leaseElapsedSec >= pClient->leaseTimeSec)
       {
@@ -680,6 +800,7 @@ static void _ProcessDHCPClientTask(S_DHCPClient* pClient)
         pClient->transactionId    = AtomicIncrement32(&sTransactionIdCounter);
         pClient->secsElapsed      = 0U;
         pClient->retxBackoffSec   = DHCP_INITIAL_RETX_SEC;
+        wakeWorker                = true;
         pClient->retxTimerSec     = 0U;
       }
       else if (pClient->retxTimerSec > 1U)
@@ -700,6 +821,14 @@ static void _ProcessDHCPClientTask(S_DHCPClient* pClient)
   }
 
   SpinlockRelease(&pClient->lock);
+
+  if (wakeWorker == true)
+  {
+    error = KernelSemaphorePost(&sDhcpWorkerSem);
+    DHCP_ASSERT(error == NO_ERROR,
+                "Failed to post to DHCP worker semaphore",
+                error);
+  }
 
   if (sendDiscover == true)
   {
@@ -732,10 +861,37 @@ static int32_t _DHCPBuildAndSend(S_DHCPClient*  pClient,
                                  const uint8_t  kMessageType,
                                  const uint32_t kDstIP)
 {
-  S_DHCPMessage* pMsg;
-  ssize_t        sendResult;
-  uint8_t        packet[DHCP_MAX_PACKET_LEN];
-  uint32_t       offset;
+  S_DHCPMessage*    pMsg;
+  ssize_t           sendResult;
+  uint8_t           packet[DHCP_MAX_PACKET_LEN];
+  uint32_t          offset;
+  uint32_t          txId;
+  uint16_t          secsElapsed;
+  uint32_t          offeredIp;
+  uint32_t          serverIp;
+  E_DHCPClientState state;
+  T_UDPHandle       udpHandle;
+  S_NetworkDevice*  pDevice;
+
+  SpinlockAcquire(&pClient->lock);
+  if (pClient->stopped == true && kMessageType != DHCP_MSG_RELEASE)
+  {
+    SpinlockRelease(&pClient->lock);
+    return -EINTR;
+  }
+  txId        = pClient->transactionId;
+  secsElapsed = pClient->secsElapsed;
+  offeredIp   = pClient->offeredIPAddress;
+  serverIp    = pClient->serverIp;
+  state       = pClient->state;
+  udpHandle   = pClient->udpHandle;
+  pDevice     = pClient->pDevice;
+  SpinlockRelease(&pClient->lock);
+
+  if (udpHandle == UDP_INVALID_HANDLE)
+  {
+    return -EBADF;
+  }
 
   pMsg = (S_DHCPMessage*)packet;
   memset(pMsg, 0, sizeof(S_DHCPMessage));
@@ -744,21 +900,21 @@ static int32_t _DHCPBuildAndSend(S_DHCPClient*  pClient,
   pMsg->header.op    = DHCP_OP_BOOTREQUEST;
   pMsg->header.htype = DHCP_HTYPE_ETHERNET;
   pMsg->header.hlen  = ETH_ADDR_LEN;
-  pMsg->header.xid   = HTONL(pClient->transactionId);
-  pMsg->header.secs  = HTONS(pClient->secsElapsed);
+  pMsg->header.xid   = HTONL(txId);
+  pMsg->header.secs  = HTONS(secsElapsed);
   pMsg->header.yiaddr = IPV4_ADDR_ANY;
   pMsg->header.siaddr = IPV4_ADDR_ANY;
   pMsg->header.giaddr = IPV4_ADDR_ANY;
-  UnpackMACAddress(pClient->pDevice->macAddress, pMsg->header.chaddr);
+  UnpackMACAddress(pDevice->macAddress, pMsg->header.chaddr);
   pMsg->header.magicCookie = HTONL(DHCP_MAGIC_COOKIE);
 
   /* Set the ciaddr and flags based on the message type and client state. */
   if (kMessageType == DHCP_MSG_RELEASE ||
       (kMessageType == DHCP_MSG_REQUEST &&
-        (pClient->state == DHCP_CLIENT_STATE_RENEWING ||
-        pClient->state == DHCP_CLIENT_STATE_REBINDING)))
+        (state == DHCP_CLIENT_STATE_RENEWING ||
+         state == DHCP_CLIENT_STATE_REBINDING)))
   {
-    pMsg->header.ciaddr = pClient->offeredIPAddress;
+    pMsg->header.ciaddr = offeredIp;
     pMsg->header.flags  = 0U;
   }
   else
@@ -783,12 +939,12 @@ static int32_t _DHCPBuildAndSend(S_DHCPClient*  pClient,
   /* Option 50: Requested IP Address (SELECTING REQUEST and DECLINE only) */
   if (kMessageType == DHCP_MSG_DECLINE ||
       (kMessageType == DHCP_MSG_REQUEST &&
-      pClient->state == DHCP_CLIENT_STATE_REQUESTING))
+      state == DHCP_CLIENT_STATE_REQUESTING))
   {
     pMsg->options[offset++] = DHCP_OPT_REQUESTED_IP;
     pMsg->options[offset++] = sizeof(uint32_t);
     memcpy(&pMsg->options[offset],
-           &pClient->offeredIPAddress,
+           &offeredIp,
            sizeof(uint32_t));
     offset += sizeof(uint32_t);
   }
@@ -796,12 +952,11 @@ static int32_t _DHCPBuildAndSend(S_DHCPClient*  pClient,
   /* Option 54: Server Identifier (SELECTING REQUEST, DECLINE, and RELEASE) */
   if (kMessageType == DHCP_MSG_DECLINE ||
       kMessageType == DHCP_MSG_RELEASE ||
-      (kMessageType == DHCP_MSG_REQUEST && pClient->state ==
-      DHCP_CLIENT_STATE_REQUESTING))
+      (kMessageType == DHCP_MSG_REQUEST && state == DHCP_CLIENT_STATE_REQUESTING))
   {
     pMsg->options[offset++] = DHCP_OPT_SERVER_ID;
     pMsg->options[offset++] = sizeof(uint32_t);
-    memcpy(&pMsg->options[offset], &pClient->serverIp, sizeof(uint32_t));
+    memcpy(&pMsg->options[offset], &serverIp, sizeof(uint32_t));
     offset += sizeof(uint32_t);
   }
 
@@ -835,13 +990,13 @@ static int32_t _DHCPBuildAndSend(S_DHCPClient*  pClient,
                 (kDstIP >> 16) & 0xFF,
                 (kDstIP >> 24) & 0xFF);
 
-  sendResult = UDPSendTo(pClient->udpHandle,
-                          pClient->pDevice,
-                          packet,
-                          offset,
-                          kDstIP,
-                          DHCP_SERVER_PORT,
-                          false);
+  sendResult = UDPSendTo(udpHandle,
+                         pDevice,
+                         packet,
+                         offset,
+                         kDstIP,
+                         DHCP_SERVER_PORT,
+                         false);
   if (sendResult == offset)
   {
     KERNEL_DEBUG(DHCP_DEBUG_ENABLED,
@@ -1006,16 +1161,24 @@ static int32_t _ParseDHCPOptions(const uint8_t*       kpOptions,
     }
     else if (pParsedOptions->leaseTimeSec > 0U)
     {
-      if (pParsedOptions->t1Sec == 0U ||
-          pParsedOptions->t1Sec >= pParsedOptions->leaseTimeSec)
+      if (pParsedOptions->leaseTimeSec == DHCP_LEASE_INFINITE)
       {
-        pParsedOptions->t1Sec = pParsedOptions->leaseTimeSec / 2U;
+        pParsedOptions->t1Sec = DHCP_LEASE_INFINITE;
+        pParsedOptions->t2Sec = DHCP_LEASE_INFINITE;
       }
-      if (pParsedOptions->t2Sec == 0U ||
-          pParsedOptions->t2Sec <= pParsedOptions->t1Sec ||
-          pParsedOptions->t2Sec >= pParsedOptions->leaseTimeSec)
+      else
       {
-        pParsedOptions->t2Sec = (pParsedOptions->leaseTimeSec * 7U) / 8U;
+        if (pParsedOptions->t1Sec == 0U ||
+            pParsedOptions->t1Sec >= pParsedOptions->leaseTimeSec)
+        {
+          pParsedOptions->t1Sec = pParsedOptions->leaseTimeSec / 2U;
+        }
+        if (pParsedOptions->t2Sec == 0U ||
+            pParsedOptions->t2Sec <= pParsedOptions->t1Sec ||
+            pParsedOptions->t2Sec >= pParsedOptions->leaseTimeSec)
+        {
+          pParsedOptions->t2Sec = (uint32_t)(((uint64_t)pParsedOptions->leaseTimeSec * 7ULL) / 8ULL);
+        }
       }
     }
   }
@@ -1025,27 +1188,42 @@ static int32_t _ParseDHCPOptions(const uint8_t*       kpOptions,
 
 static void _HandleDHCPMessage(S_DHCPClient*  pClient,
                                const uint8_t* kpPacket,
-                               const size_t   kPacketLength)
+                               const size_t   kPacketLength,
+                               const uint16_t kSrcPort)
 {
   S_DHCPMessage*      pMsg;
   S_ParsedDHCPOptions parsedOptions;
   int32_t             parseResult;
   uint8_t             mac[ETH_ADDR_LEN];
+  uint8_t             conflictMAC[ETH_ADDR_LEN];
   bool                bound;
   bool                arpProbe;
+  bool                notifyWaiters;
   E_Return            error;
+  uint32_t            expectedXid;
+  uint32_t            offeredIp;
 
   /* Validate the parameters */
   if (pClient != NULL &&
       kpPacket != NULL &&
-      kPacketLength >= sizeof(S_DHCPMessageHeader))
+      kPacketLength >= sizeof(S_DHCPMessageHeader) &&
+      kSrcPort == DHCP_SERVER_PORT)
   {
     pMsg = (S_DHCPMessage*)kpPacket;
 
     UnpackMACAddress(pClient->pDevice->macAddress, mac);
 
+    SpinlockAcquire(&pClient->lock);
+    if (pClient->stopped == true)
+    {
+      SpinlockRelease(&pClient->lock);
+      return;
+    }
+    expectedXid = pClient->transactionId;
+    SpinlockRelease(&pClient->lock);
+
     /* Validate the transaction */
-    if (pMsg->header.xid == HTONL(pClient->transactionId) &&
+    if (pMsg->header.xid == HTONL(expectedXid) &&
         pMsg->header.magicCookie == HTONL(DHCP_MAGIC_COOKIE) &&
         pMsg->header.op == DHCP_OP_BOOTREPLY &&
         pMsg->header.htype == DHCP_HTYPE_ETHERNET &&
@@ -1062,6 +1240,12 @@ static void _HandleDHCPMessage(S_DHCPClient*  pClient,
         bound = false;
 
         SpinlockAcquire(&pClient->lock);
+
+        if (pClient->stopped == true || pClient->transactionId != expectedXid)
+        {
+          SpinlockRelease(&pClient->lock);
+          return;
+        }
 
         /* Handle the message based on the parsed options and current state */
         if (pClient->state == DHCP_CLIENT_STATE_SELECTING &&
@@ -1105,15 +1289,20 @@ static void _HandleDHCPMessage(S_DHCPClient*  pClient,
                   pClient->state == DHCP_CLIENT_STATE_REBINDING) &&
                  parsedOptions.messageType == DHCP_MSG_ACK &&
                  pMsg->header.yiaddr != IPV4_ADDR_ANY &&
-                 parsedOptions.leaseTimeSec > 0)
+                 parsedOptions.leaseTimeSec > 0 &&
+                 (pClient->state == DHCP_CLIENT_STATE_REBINDING ||
+                  pClient->serverIp == IPV4_ADDR_ANY ||
+                  parsedOptions.serverId == pClient->serverIp))
         {
           if (pClient->state == DHCP_CLIENT_STATE_REQUESTING)
           {
-            arpProbe = true;
+            arpProbe      = true;
+            notifyWaiters = true;
           }
           else
           {
-            arpProbe = false;
+            arpProbe      = false;
+            notifyWaiters = false;
           }
 
           pClient->offeredIPAddress = pMsg->header.yiaddr;
@@ -1133,21 +1322,67 @@ static void _HandleDHCPMessage(S_DHCPClient*  pClient,
           pClient->leaseElapsedSec  = 0U;
           pClient->retxTimerSec     = 0U;
           pClient->retxBackoffSec   = DHCP_INITIAL_RETX_SEC;
+          offeredIp                 = pClient->offeredIPAddress;
 
           SpinlockRelease(&pClient->lock);
 
           /* RFC 2131 §4.4.1 / RFC 5227: Probe offered IP before binding */
           if (arpProbe == true)
           {
-            ARPProbe(pClient->pDevice, pClient->offeredIPAddress);
+            ARPProbe(pClient->pDevice, offeredIp);
+            SleepNs(DHCP_ARP_PROBE_WAIT_NS, NULL);
+
+            if (ARPResolveAddress(pClient->pDevice, offeredIp, conflictMAC) == true)
+            {
+              SpinlockAcquire(&pClient->lock);
+              if (pClient->stopped == true || pClient->transactionId != expectedXid)
+              {
+                SpinlockRelease(&pClient->lock);
+                return;
+              }
+              SpinlockRelease(&pClient->lock);
+
+              (void)_DHCPBuildAndSend(pClient, DHCP_MSG_DECLINE, IPV4_ADDR_BROADCAST);
+
+              SpinlockAcquire(&pClient->lock);
+              if (pClient->stopped == false && pClient->transactionId == expectedXid)
+              {
+                pClient->state            = DHCP_CLIENT_STATE_INIT;
+                pClient->offeredIPAddress = IPV4_ADDR_ANY;
+                pClient->serverIp         = IPV4_ADDR_ANY;
+                pClient->transactionId    = AtomicIncrement32(&sTransactionIdCounter);
+                pClient->secsElapsed      = 0U;
+                pClient->retxTimerSec     = 0U;
+                pClient->retxBackoffSec   = DHCP_INITIAL_RETX_SEC;
+                SpinlockRelease(&pClient->lock);
+
+                error = KernelSemaphorePost(&sDhcpWorkerSem);
+                DHCP_ASSERT(error == NO_ERROR,
+                            "Failed to post to DHCP worker semaphore",
+                            error);
+              }
+              else
+              {
+                SpinlockRelease(&pClient->lock);
+              }
+              return;
+            }
           }
 
-          /* Apply network configuration to interface and announce via ARP */
+          SpinlockAcquire(&pClient->lock);
+          if (pClient->stopped == true || pClient->transactionId != expectedXid)
+          {
+            SpinlockRelease(&pClient->lock);
+            return;
+          }
+
+          /* Apply network configuration to interface */
           pClient->pDevice->ipv4Address      = pClient->offeredIPAddress;
           pClient->pDevice->ipv4Netmask      = pClient->offeredNetmask;
           pClient->pDevice->ipv4Gateway      = pClient->offeredGateway;
           pClient->pDevice->ipv4DnsPrimary   = pClient->dnsPrimary;
           pClient->pDevice->ipv4DnsSecondary = pClient->dnsSecondary;
+          pClient->state = DHCP_CLIENT_STATE_BOUND;
 
           KERNEL_DEBUG(DHCP_DEBUG_ENABLED,
                        MODULE_NAME,
@@ -1177,17 +1412,19 @@ static void _HandleDHCPMessage(S_DHCPClient*  pClient,
                        (pClient->dnsSecondary >> 24) & 0xFF,
                        pClient->leaseTimeSec);
 
-          SpinlockAcquire(&pClient->lock);
-          pClient->state = DHCP_CLIENT_STATE_BOUND;
+
           SpinlockRelease(&pClient->lock);
 
-          ARPAnnounce(pClient->pDevice, pClient->offeredIPAddress);
-          bound = true;
+          ARPAnnounce(pClient->pDevice, offeredIp);
+          bound = notifyWaiters;
         }
         else if ((pClient->state == DHCP_CLIENT_STATE_REQUESTING ||
                   pClient->state == DHCP_CLIENT_STATE_RENEWING   ||
                   pClient->state == DHCP_CLIENT_STATE_REBINDING) &&
-                 parsedOptions.messageType == DHCP_MSG_NAK)
+                 parsedOptions.messageType == DHCP_MSG_NAK &&
+                 (pClient->state == DHCP_CLIENT_STATE_REBINDING ||
+                  pClient->serverIp == IPV4_ADDR_ANY ||
+                  parsedOptions.serverId == pClient->serverIp))
         {
           /* RFC 2131 §4.4.1: On DHCPNAK, clear config and restart at INIT */
           pClient->pDevice->ipv4Address      = IPV4_ADDR_ANY;
@@ -1224,7 +1461,7 @@ static void _HandleDHCPMessage(S_DHCPClient*  pClient,
         /* Notify the waiting thread if the address is bound */
         if (bound == true)
         {
-          error = KernelSemaphorePost(&pClient->boundSemaphore);
+          error = KernelSemaphorePostAll(&pClient->boundSemaphore);
           DHCP_ASSERT(error == NO_ERROR,
                       "Failed to post to DHCP bound semaphore",
                       error);
@@ -1244,8 +1481,8 @@ static void _HandleDHCPMessage(S_DHCPClient*  pClient,
                    MODULE_NAME,
                    "Received DHCP message with mismatched transaction ID: "
                    "expected=%u, received=%u",
-                   pClient->transactionId,
-                   pMsg->header.xid);
+                   expectedXid,
+                   NTOHL(pMsg->header.xid));
     }
   }
   else
@@ -1263,20 +1500,18 @@ static void _ReleaseClient(S_DHCPClient* pClient)
 
   if (AtomicDecrement32(&pClient->refCount) == 1U)
   {
-    error = KernelSemaphorePostAll(&pClient->boundSemaphore);
-    DHCP_ASSERT(error == NO_ERROR,
-                "Failed to post all to DHCP bound semaphore",
-                error);
-
     error = KernelSemaphoreDestroy(&pClient->boundSemaphore);
     DHCP_ASSERT(error == NO_ERROR,
                 "Failed to destroy DHCP bound semaphore",
                 error);
 
-    closeRet = UDPClose(pClient->udpHandle);
-    DHCP_ASSERT(closeRet == 0,
-                "Failed to close UDP endpoint for DHCP client",
-                closeRet);
+    if (pClient->udpHandle != UDP_INVALID_HANDLE)
+    {
+      closeRet = UDPClose(pClient->udpHandle);
+      DHCP_ASSERT(closeRet == 0,
+                  "Failed to close UDP endpoint for DHCP client",
+                  closeRet);
+    }
 
     KFree(pClient);
   }
@@ -1337,6 +1572,7 @@ int32_t DHCPAcquireAddress(S_NetworkDevice* pDevice, const uint32_t kTimeoutMs)
   E_Return      error;
   int32_t       retVal;
   S_DHCPClient* pClient;
+  uint64_t      timeoutNs;
 
   retVal = DHCPStart(pDevice);
   if (retVal == 0 || retVal == -EALREADY)
@@ -1352,7 +1588,9 @@ int32_t DHCPAcquireAddress(S_NetworkDevice* pDevice, const uint32_t kTimeoutMs)
     if (pClient != NULL)
     {
       SpinlockAcquire(&pClient->lock);
-      if (pClient->state == DHCP_CLIENT_STATE_BOUND)
+      if (pClient->state == DHCP_CLIENT_STATE_BOUND ||
+          pClient->state == DHCP_CLIENT_STATE_RENEWING ||
+          pClient->state == DHCP_CLIENT_STATE_REBINDING)
       {
         SpinlockRelease(&pClient->lock);
         KERNEL_DEBUG(DHCP_DEBUG_ENABLED,
@@ -1363,9 +1601,16 @@ int32_t DHCPAcquireAddress(S_NetworkDevice* pDevice, const uint32_t kTimeoutMs)
       }
       else
       {
+        /* Drain stale semaphore tokens while holding pClient->lock */
+        while (KernelSemaphoreTryWait(&pClient->boundSemaphore, NULL) == NO_ERROR)
+        {
+        }
+
         SpinlockRelease(&pClient->lock);
-        error = KernelSemaphoreWait(&pClient->boundSemaphore,
-                                    kTimeoutMs * 1000000ULL);
+        timeoutNs = (kTimeoutMs == 0U) ?
+                    INFINITE_TIME_VALUE :
+                    ((uint64_t)kTimeoutMs * 1000000ULL);
+        error = KernelSemaphoreWait(&pClient->boundSemaphore, timeoutNs);
         if (error == NO_ERROR)
         {
           KERNEL_DEBUG(DHCP_DEBUG_ENABLED,
@@ -1373,7 +1618,10 @@ int32_t DHCPAcquireAddress(S_NetworkDevice* pDevice, const uint32_t kTimeoutMs)
                       "DHCP client acquired address for device: pDevice=%s",
                       pDevice->pName);
           SpinlockAcquire(&pClient->lock);
-          if (pClient->state == DHCP_CLIENT_STATE_BOUND)
+          if (pClient->stopped == false &&
+              (pClient->state == DHCP_CLIENT_STATE_BOUND ||
+               pClient->state == DHCP_CLIENT_STATE_RENEWING ||
+               pClient->state == DHCP_CLIENT_STATE_REBINDING))
           {
             retVal = 0;
           }
@@ -1412,7 +1660,6 @@ int32_t DHCPAcquireAddress(S_NetworkDevice* pDevice, const uint32_t kTimeoutMs)
                  MODULE_NAME,
                  "Failed to start DHCP client for device: pDevice=%s",
                  pDevice->pName);
-    retVal = -EINVAL;
   }
 
   return retVal;
@@ -1435,7 +1682,16 @@ int32_t DHCPStart(S_NetworkDevice* pDevice)
     if (pClient == NULL)
     {
       /* Allocate the client */
-      pClient = KMalloc(sizeof(S_DHCPClient), KMALLOC_FREE_POOL);
+      pClient = KMalloc(sizeof(S_DHCPClient));
+      if (pClient == NULL)
+      {
+        KERNEL_DEBUG(DHCP_DEBUG_ENABLED,
+                     MODULE_NAME,
+                     "Failed to allocate memory for DHCP client: "
+                     "pDevice=%s",
+                     pDevice->pName);
+        return -ENOMEM;
+      }
 
       /* Create the UDP endpoint */
       pClient->udpHandle = UDPCreate();
@@ -1455,6 +1711,7 @@ int32_t DHCPStart(S_NetworkDevice* pDevice)
             /* Initialize the client */
             SPINLOCK_INIT(pClient->lock);
             pClient->pDevice       = pDevice;
+            pClient->stopped       = false;
             pClient->state         = DHCP_CLIENT_STATE_INIT;
             pClient->transactionId = AtomicIncrement32(&sTransactionIdCounter);
 
@@ -1472,15 +1729,26 @@ int32_t DHCPStart(S_NetworkDevice* pDevice)
             pClient->retxTimerSec         = 0;
             pClient->retxBackoffSec       = DHCP_INITIAL_RETX_SEC;
 
+            pClient->refCount = 1U;
+
+            /* Re-check under sDHCPClientListLock to avoid TOCTOU race */
+            SpinlockAcquire(&sDHCPClientListLock);
+
+            if (_GetClientForDevice(pDevice) != NULL)
+            {
+              SpinlockRelease(&sDHCPClientListLock);
+              KernelSemaphoreDestroy(&pClient->boundSemaphore);
+              UDPClose(pClient->udpHandle);
+              KFree(pClient);
+              return -EALREADY;
+            }
+
             pDevice->ipv4Address      = IPV4_ADDR_ANY;
             pDevice->ipv4Netmask      = IPV4_ADDR_ANY;
             pDevice->ipv4Gateway      = IPV4_ADDR_ANY;
             pDevice->ipv4DnsPrimary   = IPV4_ADDR_ANY;
             pDevice->ipv4DnsSecondary = IPV4_ADDR_ANY;
 
-            pClient->refCount = 1U;
-            /* Add the client to the list */
-            SpinlockAcquire(&sDHCPClientListLock);
             pClient->pNext = spDHCPClientList;
             spDHCPClientList = pClient;
             SpinlockRelease(&sDHCPClientListLock);
@@ -1555,9 +1823,15 @@ int32_t DHCPStart(S_NetworkDevice* pDevice)
 
 int32_t DHCPRelease(S_NetworkDevice* pDevice)
 {
-  int32_t       retVal;
-  S_DHCPClient* pClient;
-  S_DHCPClient* pPrevClient;
+  int32_t           retVal;
+  S_DHCPClient*     pClient;
+  S_DHCPClient*     pPrevClient;
+  bool              sendRelease;
+  uint32_t          serverIp;
+  T_UDPHandle       udpHandle;
+  E_DHCPClientState state;
+  int32_t           closeRet;
+  E_Return          error;
 
   if (pDevice != NULL)
   {
@@ -1585,13 +1859,20 @@ int32_t DHCPRelease(S_NetworkDevice* pDevice)
       pClient->pNext = NULL;
       SpinlockRelease(&sDHCPClientListLock);
 
+      SpinlockAcquire(&pClient->lock);
+      pClient->stopped = true;
+      state       = pClient->state;
+      serverIp    = pClient->serverIp;
+      sendRelease = (state == DHCP_CLIENT_STATE_BOUND    ||
+                     state == DHCP_CLIENT_STATE_RENEWING ||
+                     state == DHCP_CLIENT_STATE_REBINDING) &&
+                    serverIp != IPV4_ADDR_ANY;
+      SpinlockRelease(&pClient->lock);
+
       /* Check if we should send a release message */
-      if ((pClient->state == DHCP_CLIENT_STATE_BOUND    ||
-          pClient->state == DHCP_CLIENT_STATE_RENEWING ||
-          pClient->state == DHCP_CLIENT_STATE_REBINDING) &&
-          pClient->serverIp != IPV4_ADDR_ANY)
+      if (sendRelease == true)
       {
-        retVal = _DHCPBuildAndSend(pClient, DHCP_MSG_RELEASE, pClient->serverIp);
+        retVal = _DHCPBuildAndSend(pClient, DHCP_MSG_RELEASE, serverIp);
         KERNEL_DEBUG(DHCP_DEBUG_ENABLED,
                     MODULE_NAME,
                     "Sent DHCPRELEASE for device: pDevice=%s, "
@@ -1600,12 +1881,33 @@ int32_t DHCPRelease(S_NetworkDevice* pDevice)
                     retVal);
       }
 
+      /* Close UDP handle immediately so port 68 is freed before return */
+      SpinlockAcquire(&pClient->lock);
+      udpHandle = pClient->udpHandle;
+      pClient->udpHandle = UDP_INVALID_HANDLE;
+
       /* Clear the DHCP client data */
       pClient->pDevice->ipv4Address      = IPV4_ADDR_ANY;
       pClient->pDevice->ipv4Netmask      = IPV4_ADDR_ANY;
       pClient->pDevice->ipv4Gateway      = IPV4_ADDR_ANY;
       pClient->pDevice->ipv4DnsPrimary   = IPV4_ADDR_ANY;
       pClient->pDevice->ipv4DnsSecondary = IPV4_ADDR_ANY;
+
+      SpinlockRelease(&pClient->lock);
+
+      /* Wake any thread waiting in DHCPAcquireAddress before releasing */
+      error = KernelSemaphorePostAll(&pClient->boundSemaphore);
+      DHCP_ASSERT(error == NO_ERROR,
+                  "Failed to post all to DHCP bound semaphore",
+                  error);
+
+      if (udpHandle != UDP_INVALID_HANDLE)
+      {
+        closeRet = UDPClose(udpHandle);
+        DHCP_ASSERT(closeRet == 0,
+                    "Failed to close UDP endpoint for DHCP client",
+                    closeRet);
+      }
 
       /* Release the client */
       _ReleaseClient(pClient);

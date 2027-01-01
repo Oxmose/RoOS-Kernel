@@ -14,8 +14,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __LIB_SYS_TYPES_H_
-#define __LIB_SYS_TYPES_H_
+#ifndef LIB_SYS_TYPES_H_
+#define LIB_SYS_TYPES_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -64,6 +64,6 @@ typedef unsigned int mode_t;
  ******************************************************************************/
 /* None */
 
-#endif /* #ifndef __LIB_SYS_TYPES_H_ */
+#endif /* #ifndef LIB_SYS_TYPES_H_ */
 
 /************************************ EOF *************************************/

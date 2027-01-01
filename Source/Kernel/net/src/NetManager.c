@@ -102,6 +102,14 @@ typedef struct S_DevQueueNode
 {
   /** @brief Pointer to the network device. */
   S_NetworkDevice* pDevice;
+  /** @brief Hardware queue index handled by this node. */
+  uint32_t queueIdx;
+  /** @brief Core ID executing this node. */
+  uint32_t coreId;
+  /** @brief True if this is queue 0 (primary node for device/route lookups). */
+  bool isPrimary;
+  /** @brief Atomic pending task flag for this queue. */
+  T_U32Atomic hasPendingTask;
   /** @brief Pointer to the next node in the queue. */
   struct S_DevQueueNode* pNext;
 } S_DevQueueNode;
@@ -280,6 +288,10 @@ static S_KernelThread** spKernelNetThreads;
 static S_KernelThread** spKernelPeriodicNetThreads;
 /** @brief Pointer to the task queue for the kernel worker. */
 static S_FastQueue** spPeriodicTaskQueue;
+/** @brief Locks protecting periodic task queues and worker wakeups. */
+static T_Spinlock* spPeriodicTaskQueueLock;
+/** @brief Lock serializing multi-queue registration metadata updates. */
+static T_Spinlock sQueueRegLock = SPINLOCK_INIT_VALUE;
 
 /*******************************************************************************
  * FUNCTIONS
@@ -304,10 +316,11 @@ static void* _VFSOpen(void*       pNetDevice,
   void* pDesc;
 
   (void)mode;
+  (void)flags;
 
   if (pNetDevice != NULL &&
-     ((*kpPath == VFS_PATH_DELIMITER && *(kpPath + 1) == 0) || *kpPath == 0) &&
-      (flags & O_RDWR) == O_RDWR)
+      kpPath != NULL &&
+      ((*kpPath == VFS_PATH_DELIMITER && *(kpPath + 1) == 0) || *kpPath == 0))
   {
     pDesc = pNetDevice;
   }
@@ -325,7 +338,7 @@ static int32_t _VFSClose(void* pNetDevice, void* pHandle)
 
   (void)pNetDevice;
 
-  if (pHandle != NULL && pHandle != (void*)-1)
+  if ((uintptr_t)pHandle > 0 && (uintptr_t)pHandle < (uintptr_t)-4095)
   {
     retVal = 0;
   }
@@ -342,37 +355,14 @@ static ssize_t _VFSWrite(void*       pNetDevice,
                          const void* kpBuffer,
                          size_t      count)
 {
-  ssize_t      retVal;
-  S_NetBuffer* pNetBuffer;
-  S_NetworkDevice* pNetDeviceInstance;
+  ssize_t retVal;
 
+  (void)pNetDevice;
   (void)pHandle;
+  (void)kpBuffer;
+  (void)count;
 
-  /* TODO: Update that function with is last */
-
-  pNetDeviceInstance = (S_NetworkDevice*)pNetDevice;
-  pNetBuffer = NetBufferAllocate(pNetDeviceInstance, count);
-  if (pNetBuffer != NULL)
-  {
-    pNetBuffer->length = count;
-    memcpy(pNetBuffer->pHead, kpBuffer, count);
-    KERNEL_DEBUG(NET_MGR_DEBUG_ENABLED,
-                 MODULE_NAME,
-                 "VFS write queued %zu bytes",
-                 count);
-    retVal = pNetDeviceInstance->operations.pSend(pNetDeviceInstance,
-                                                  pNetBuffer,
-                                                  true,
-                                                  true);
-  }
-  else
-  {
-    KERNEL_DEBUG(NET_MGR_DEBUG_ENABLED,
-                 MODULE_NAME,
-                 "VFS write failed: cannot allocate %zu-byte buffer",
-                 count);
-    retVal = -ENOMEM;
-  }
+  retVal = -ENOSYS;
 
   return retVal;
 }
@@ -389,7 +379,7 @@ static ssize_t _VFSRead(void*  pNetDevice,
   (void)pBuffer;
   (void)count;
 
-  retVal = -1;
+  retVal = -ENOSYS;
 
   return retVal;
 }
@@ -404,7 +394,9 @@ static ssize_t _VFSIOCTL(void*    pNetDevice,
 
   (void)pArgs;
 
-  if (pHandle != NULL && pHandle != (void*)-1)
+  if (pNetDevice != NULL &&
+      (uintptr_t)pHandle > 0 &&
+      (uintptr_t)pHandle < (uintptr_t)-4095)
   {
     pNetDeviceInstance = (S_NetworkDevice*)pNetDevice;
     KERNEL_DEBUG(NET_MGR_DEBUG_ENABLED,
@@ -417,7 +409,7 @@ static ssize_t _VFSIOCTL(void*    pNetDevice,
         retVal = pNetDeviceInstance->operations.pUplink(pNetDevice);
         if (retVal != NO_ERROR)
         {
-          retVal = -1;
+          retVal = -EINVAL;
         }
         else
         {
@@ -428,7 +420,7 @@ static ssize_t _VFSIOCTL(void*    pNetDevice,
         retVal = pNetDeviceInstance->operations.pDownlink(pNetDevice);
         if (retVal != NO_ERROR)
         {
-          retVal = -1;
+          retVal = -EINVAL;
         }
         else
         {
@@ -444,7 +436,7 @@ static ssize_t _VFSIOCTL(void*    pNetDevice,
   }
   else
   {
-    retVal = -1;
+    retVal = -EINVAL;
   }
 
   return retVal;
@@ -467,12 +459,13 @@ static void* _KernelNetThreadRoutine(void* pArgs)
     pNode = spDeviceQueue[cpuId];
     while (pNode != NULL)
     {
-      hasPendingTask = AtomicExchange32(&pNode->pDevice->hasPendingTask, 0);
+      hasPendingTask = AtomicExchange32(&pNode->hasPendingTask, 0);
       if (hasPendingTask != 0)
       {
         SpinlockRelease(&spDeviceQueueLock[cpuId]);
         /* Execute the task */
-        pNode->pDevice->operations.pInterrupt(pNode->pDevice->pDriverData);
+        pNode->pDevice->operations.pInterrupt(pNode->pDevice->pDriverData,
+                                              pNode->queueIdx);
         SpinlockAcquire(&spDeviceQueueLock[cpuId]);
       }
       pNode = pNode->pNext;
@@ -480,25 +473,31 @@ static void* _KernelNetThreadRoutine(void* pArgs)
     SpinlockRelease(&spDeviceQueueLock[cpuId]);
 
     KERNEL_ENTER_CRITICAL_LOCAL(intState);
-    SpinlockAcquire(&spDeviceQueueLock[cpuId]);
+    /* Submitters may run in interrupt context, so recheck pending work after
+     * marking the worker waiting instead of requiring them to take this lock. */
+    SetCurrentThreadToWaiting(NULL, true);
+    SpinlockAcquireISR(&spDeviceQueueLock[cpuId]);
 
-    /* Check if there are any devices in the queue */
     pNode = spDeviceQueue[cpuId];
     while (pNode != NULL)
     {
-      hasPendingTask = AtomicLoad32(&pNode->pDevice->hasPendingTask);
+      hasPendingTask = AtomicLoad32(&pNode->hasPendingTask);
       if (hasPendingTask != 0)
       {
         break;
       }
       pNode = pNode->pNext;
     }
-    SpinlockRelease(&spDeviceQueueLock[cpuId]);
+
+    SpinlockReleaseISR(&spDeviceQueueLock[cpuId]);
 
     if (pNode == NULL)
     {
-      /* No more work to do, sleep */
-      SetCurrentThreadToWaiting(NULL, true);
+      CPUSaveContextAndSchedule(pVCPU);
+    }
+    else
+    {
+      SetThreadToReady(GetCurrentThread());
       CPUSaveContextAndSchedule(pVCPU);
     }
     KERNEL_EXIT_CRITICAL_LOCAL(intState);
@@ -528,20 +527,25 @@ static void* _KernelNetPeriodicTaskRoutine(void* pArgs)
   while (true)
   {
     KERNEL_ENTER_CRITICAL_LOCAL(intState);
+    SpinlockAcquireISR(&spPeriodicTaskQueueLock[cpuId]);
     /* Get the task */
     taskAvailable = FQueuePop(spPeriodicTaskQueue[cpuId], &task);
 
     if (taskAvailable == false)
     {
-      /* No more work to do, sleep */
+      /* Pair the empty check and waiting transition with task submission. */
       SetCurrentThreadToWaiting(NULL, true);
+    }
+    SpinlockReleaseISR(&spPeriodicTaskQueueLock[cpuId]);
+
+    if (taskAvailable == false)
+    {
       CPUSaveContextAndSchedule(pVCPU);
       KERNEL_EXIT_CRITICAL_LOCAL(intState);
     }
     else
     {
       KERNEL_EXIT_CRITICAL_LOCAL(intState);
-      /* Execute the task */
       task.pTask(task.pArg);
     }
   }
@@ -571,8 +575,10 @@ static void _NetManagerPeriodicTaskHandler(void* pArg)
   coreId = CPUGetId();
 
   /* Enqueue the task */
+  SpinlockAcquire(&spPeriodicTaskQueueLock[coreId]);
   FQueuePush(spPeriodicTaskQueue[coreId], &newTask);
   SetThreadToReady(spKernelPeriodicNetThreads[coreId]);
+  SpinlockRelease(&spPeriodicTaskQueueLock[coreId]);
 }
 
 void NetManagerInit(void)
@@ -590,31 +596,53 @@ void NetManagerInit(void)
   /* Initialize the network buffer system */
   NetBufferInit();
 
-  /* Initialize the ARP protocol */
-  ARPInit();
-
-  /* Initialize the IPv4 protocol */
-  IPV4Init();
-
-  /* Initialize the UDP protocol */
-  UDPInit();
-
-  /* Initialize the DHCP */
-  DHCPInit();
-
-  /* Initialize the DNS */
-  DNSInit();
-
-  KERNEL_DEBUG(NET_MGR_DEBUG_ENABLED,
-               MODULE_NAME,
-               "Initialized network protocols");
-
-  /* Spawn kernel worker threads */
   cpuCount = CPUGetCount();
-  spKernelNetThreads = KMalloc(sizeof(S_KernelThread*) * cpuCount,
-                               KMALLOC_NO_FREE_POOL);
-  spKernelPeriodicNetThreads = KMalloc(sizeof(S_KernelThread*) * cpuCount,
-                               KMALLOC_NO_FREE_POOL);
+
+  /* Initialize the device and periodic task queues before protocol init
+   * and thread creation so timers/workers never see NULL queues. */
+  spDeviceQueue = KMallocNoFree(sizeof(S_DevQueueNode*) * cpuCount);
+  NETMGR_ASSERT(spDeviceQueue != NULL,
+                "Failed to allocate memory for device queue.",
+                ERR_NO_MEMORY);
+
+  spDeviceQueueLock = KMallocNoFree(sizeof(T_Spinlock) * cpuCount);
+  NETMGR_ASSERT(spDeviceQueueLock != NULL,
+                "Failed to allocate memory for device queue lock.",
+                ERR_NO_MEMORY);
+
+  spPeriodicTaskQueue = KMallocNoFree(sizeof(S_FastQueue*) * cpuCount);
+  NETMGR_ASSERT(spPeriodicTaskQueue != NULL,
+                "Failed to allocate memory for periodic task queue.",
+                ERR_NO_MEMORY);
+
+  spPeriodicTaskQueueLock = KMallocNoFree(sizeof(T_Spinlock) * cpuCount);
+  NETMGR_ASSERT(spPeriodicTaskQueueLock != NULL,
+                "Failed to allocate memory for periodic task queue lock.",
+                ERR_NO_MEMORY);
+
+  spKernelNetThreads = KMalloc(sizeof(S_KernelThread*) * cpuCount);
+  NETMGR_ASSERT(spKernelNetThreads != NULL,
+                "Failed to allocate memory for kernel net threads.",
+                ERR_NO_MEMORY);
+
+  spKernelPeriodicNetThreads = KMalloc(sizeof(S_KernelThread*) * cpuCount);
+  NETMGR_ASSERT(spKernelPeriodicNetThreads != NULL,
+                "Failed to allocate memory for kernel periodic net threads.",
+                ERR_NO_MEMORY);
+
+  for (i = 0; i < cpuCount; ++i)
+  {
+    spDeviceQueue[i] = NULL;
+    spPeriodicTaskQueue[i] = FQueueCreate(NET_MGR_TASK_QUEUE_SIZE,
+                                          sizeof(S_KernelNetworkWorkerTask));
+    NETMGR_ASSERT(spPeriodicTaskQueue[i] != NULL,
+                  "Failed to create periodic task queue.",
+                  ERR_NO_MEMORY);
+    SPINLOCK_INIT(spDeviceQueueLock[i]);
+    SPINLOCK_INIT(spPeriodicTaskQueueLock[i]);
+  }
+
+  /* Spawn worker threads before initializing protocols that arm timers */
   for (i = 0; i < cpuCount; ++i)
   {
     snprintf(name, THREAD_NAME_MAX_LENGTH, "knetd-%u", i);
@@ -648,20 +676,17 @@ void NetManagerInit(void)
                    "Failed to create kernel net worker thread.",
                    retCode);
   }
-  /* Initialize the device queue */
-  spDeviceQueue = KMalloc(sizeof(S_DevQueueNode*) * cpuCount,
-                          KMALLOC_NO_FREE_POOL);
-  spDeviceQueueLock = KMalloc(sizeof(T_Spinlock) * cpuCount,
-                              KMALLOC_NO_FREE_POOL);
-  spPeriodicTaskQueue = KMalloc(sizeof(S_FastQueue*) * cpuCount,
-                                KMALLOC_NO_FREE_POOL);
-  for (i = 0; i < cpuCount; ++i)
-  {
-    spDeviceQueue[i] = NULL;
-    spPeriodicTaskQueue[i] = FQueueCreate(NET_MGR_TASK_QUEUE_SIZE,
-                                          sizeof(S_KernelNetworkWorkerTask));
-    SPINLOCK_INIT(spDeviceQueueLock[i]);
-  }
+
+  /* Initialize network protocols now that queues and threads are ready */
+  ARPInit();
+  IPV4Init();
+  UDPInit();
+  DHCPInit();
+  DNSInit();
+
+  KERNEL_DEBUG(NET_MGR_DEBUG_ENABLED,
+               MODULE_NAME,
+               "Initialized network protocols");
 
   KERNEL_DEBUG(NET_MGR_DEBUG_ENABLED,
                MODULE_NAME,
@@ -682,12 +707,30 @@ E_Return NetManagerCreateBufferPool(const size_t     kBufferSize,
   uint32_t              i;
   S_NetworkPacketBuffer packetBuffer;
 
+  if (pDevice == NULL ||
+      kBufferSize == 0U ||
+      kBufferCount <= 1U ||
+      kBufferCount > (SIZE_MAX / 2U) ||
+      kAlignment == 0U ||
+      (kAlignment & (kAlignment - 1U)) != 0U)
+  {
+    return ERR_INVALID_PARAMETER;
+  }
+  if (kBufferSize > (SIZE_MAX - (kAlignment - 1U)))
+  {
+    return ERR_INVALID_PARAMETER;
+  }
+
   /* Make sure to have a power of 2 buffer count */
   buffersToAllocate = kBufferCount * 2 - 1;
   buffersToAllocate = _GetNextPowerOfTwo(buffersToAllocate);
 
   /* Calculate the total memory size needed for the buffer pool */
   bufferAlignedSize = (kBufferSize + kAlignment - 1) & ~(kAlignment - 1);
+  if (buffersToAllocate > (SIZE_MAX / bufferAlignedSize))
+  {
+    return ERR_INVALID_PARAMETER;
+  }
   totalMemorySize   = buffersToAllocate * bufferAlignedSize;
   totalMemorySize   = ALIGN_UP(totalMemorySize , KERNEL_PAGE_SIZE);
 
@@ -725,6 +768,21 @@ E_Return NetManagerCreateBufferPool(const size_t     kBufferSize,
     /* Initialize the free buffer queue */
     pDevice->pFreeBufferQueue = FQueueCreate(pDevice->reservedBufferCount,
                                              sizeof(S_NetworkPacketBuffer));
+    if (pDevice->pFreeBufferQueue == NULL)
+    {
+      retCode = MemoryKernelFree(pDevice->pMemoryPool, pDevice->memoryPoolSize);
+      NETMGR_ASSERT(retCode == NO_ERROR,
+                    "Failed to free buffer pool memory",
+                    retCode);
+
+      KERNEL_DEBUG(NET_MGR_DEBUG_ENABLED,
+                   MODULE_NAME,
+                   "Failed to create free buffer queue: size=%zu",
+                   pDevice->reservedBufferCount);
+      return ERR_NO_MEMORY;
+    }
+
+    SPINLOCK_INIT(pDevice->freeBufferQueueLock);
 
     for (i = 0; i < pDevice->reservedBufferCount; ++i)
     {
@@ -751,6 +809,12 @@ E_Return NetManagerCreateBufferPool(const size_t     kBufferSize,
 E_Return NetManagerReleaseBufferPool(S_NetworkDevice* pDevice)
 {
   E_Return retCode;
+
+  if (pDevice == NULL || pDevice->pMemoryPool == NULL)
+  {
+    return ERR_INVALID_PARAMETER;
+  }
+
   /* Reclaim all buffers (free and in-use) and free the memory allocated for the
    * buffer pool.
    */
@@ -764,7 +828,13 @@ E_Return NetManagerReleaseBufferPool(S_NetworkDevice* pDevice)
                 "Failed to free buffer pool memory",
                 retCode);
 
-  FQueueDestroy(pDevice->pFreeBufferQueue);
+  if (pDevice->pFreeBufferQueue != NULL)
+  {
+    FQueueDestroy(pDevice->pFreeBufferQueue);
+    pDevice->pFreeBufferQueue = NULL;
+  }
+
+  pDevice->pMemoryPool = NULL;
 
   return retCode;
 }
@@ -792,6 +862,8 @@ E_Return NetManagerRegisterDevice(T_NetUpLink      pUplink,
       pDownlink != NULL &&
       pSend != NULL &&
       pCtrl != NULL &&
+      pInterrupt != NULL &&
+      kAllocatedCore < CPUGetCount() &&
       pDevice != NULL)
   {
     pDevice->pDriverData           = pDriverData;
@@ -802,9 +874,12 @@ E_Return NetManagerRegisterDevice(T_NetUpLink      pUplink,
     pDevice->operations.pInterrupt = pInterrupt;
     pDevice->pFreeBufferQueue      = NULL;
     pDevice->allocatedCore         = kAllocatedCore;
-    pDevice->hasPendingTask        = 0U;
+    pDevice->numQueues             = 1U;
+    memset(pDevice->pQueueNodes, 0, sizeof(pDevice->pQueueNodes));
     pDevice->supportTxOffload      = kSupportTxOffload;
     pDevice->supportRxOffload      = kSupportRxOffload;
+    pDevice->txLock                = SPINLOCK_INIT_VALUE;
+    pDevice->freeBufferQueueLock   = SPINLOCK_INIT_VALUE;
 
     /* Setup the device name */
     if (kFunction == 0xFF)
@@ -829,6 +904,28 @@ E_Return NetManagerRegisterDevice(T_NetUpLink      pUplink,
              NET_MGR_IFACE_PATH_PREFIX "%s",
              pDevice->pName);
 
+    pDevNode = KMalloc(sizeof(S_DevQueueNode));
+    if (pDevNode == NULL)
+    {
+      KERNEL_DEBUG(NET_MGR_DEBUG_ENABLED,
+                   MODULE_NAME,
+                   "Failed to register network device %s: cannot allocate "
+                   "memory for device queue node",
+                   pDevice->pName);
+      return ERR_NO_MEMORY;
+    }
+    pDevice->pTxWaitingQueue = KQueueCreate(NULL);
+    if (pDevice->pTxWaitingQueue == NULL)
+    {
+      KERNEL_DEBUG(NET_MGR_DEBUG_ENABLED,
+                   MODULE_NAME,
+                   "Failed to register network device %s: cannot allocate "
+                   "memory for TX waiting queue",
+                   pDevice->pName);
+      KFree(pDevNode);
+      return ERR_NO_MEMORY;
+    }
+
     /* Create the device entry in the network manager */
     pDevice->fsDriver = RegisterVFSDriver(name,
                                           pDevice,
@@ -841,14 +938,17 @@ E_Return NetManagerRegisterDevice(T_NetUpLink      pUplink,
 
     if (pDevice->fsDriver != VFS_DRIVER_INVALID)
     {
-      pDevNode = KMalloc(sizeof(S_DevQueueNode), KMALLOC_FREE_POOL);
-      pDevNode->pDevice = pDevice;
+      pDevNode->pDevice        = pDevice;
+      pDevNode->queueIdx       = 0U;
+      pDevNode->coreId         = kAllocatedCore;
+      pDevNode->isPrimary      = true;
+      pDevNode->hasPendingTask = 0U;
 
       /* Set the device's parameters */
       pDevice->isLoopback       = false;
-      pDevice->ipv4Address      = IPV4_ADDR_ANY;//0x0300A8C0;
-      pDevice->ipv4Netmask      = IPV4_ADDR_ANY;//0x00FFFFFF;
-      pDevice->ipv4Gateway      = IPV4_ADDR_ANY;//0x0200A8C0;
+      pDevice->ipv4Address      = IPV4_ADDR_ANY;
+      pDevice->ipv4Netmask      = IPV4_ADDR_ANY;
+      pDevice->ipv4Gateway      = IPV4_ADDR_ANY;
       pDevice->ipv4DnsPrimary   = IPV4_ADDR_ANY;
       pDevice->ipv4DnsSecondary = IPV4_ADDR_ANY;
       memset(pDevice->ipv6Address, 0, sizeof(pDevice->ipv6Address));
@@ -859,20 +959,20 @@ E_Return NetManagerRegisterDevice(T_NetUpLink      pUplink,
       SpinlockAcquire(&spDeviceQueueLock[kAllocatedCore]);
       pDevNode->pNext = spDeviceQueue[kAllocatedCore];
       spDeviceQueue[kAllocatedCore] = pDevNode;
+      pDevice->pQueueNodes[0] = pDevNode;
       SpinlockRelease(&spDeviceQueueLock[kAllocatedCore]);
 
-      pDevice->txLock = SPINLOCK_INIT_VALUE;
-      pDevice->pTxWaitingQueue = KQueueCreate(NULL);
       KERNEL_DEBUG(NET_MGR_DEBUG_ENABLED,
-                   MODULE_NAME,
-                   "Registered network device %s on CPU %u",
-                   pDevice->pName,
-                   kAllocatedCore);
+                  MODULE_NAME,
+                  "Registered network device %s on CPU %u",
+                  pDevice->pName,
+                  kAllocatedCore);
       retCode = NO_ERROR;
     }
     else
     {
-      FQueueDestroy(pDevice->pFreeBufferQueue);
+      KQueueDestroy(&pDevice->pTxWaitingQueue);
+      KFree(pDevNode);
       KERNEL_DEBUG(NET_MGR_DEBUG_ENABLED,
                    MODULE_NAME,
                    "Failed to register network device %s",
@@ -895,60 +995,61 @@ S_NetworkFragmentList* NetManagerAllocateFragmentList(void)
 {
   S_NetworkFragmentList* pFragmentList;
 
-  pFragmentList = KMalloc(sizeof(S_NetworkFragmentList), KMALLOC_FREE_POOL);
-  KERNEL_DEBUG(NET_MGR_DEBUG_ENABLED,
-               MODULE_NAME,
-               "Allocated receive fragment list: %p",
-               pFragmentList);
+  pFragmentList = KMalloc(sizeof(S_NetworkFragmentList));
+  if (pFragmentList == NULL)
+  {
+    KERNEL_DEBUG(NET_MGR_DEBUG_ENABLED,
+                 MODULE_NAME,
+                 "Failed to allocate memory for network fragment list");
+    return NULL;
+  }
+  else
+  {
+    KERNEL_DEBUG(NET_MGR_DEBUG_ENABLED,
+                MODULE_NAME,
+                "Allocated receive fragment list: %p",
+                pFragmentList);
+  }
 
   return pFragmentList;
 }
-#if 0
-#include <KernelOutput.h>
-uint64_t timeStart;
-uint64_t timeEnd;
-uint64_t packets = 0;
 
-#endif
 void NetManagerProcessReceivedPacket(S_NetworkFragmentList* pFragmentList,
                                      S_NetworkDevice*       pDevice)
 {
   S_NetBuffer* pBuffer;
-#if 0
-  /* Go through each fragment and process it */
-  for (uint32_t i = 0; i < pFragmentList->fragmentCount; i++)
+  bool         isSingleFragment;
+  uint8_t      singleFragChecksumFlags;
+
+  if (pFragmentList == NULL ||
+      pDevice == NULL ||
+      pDevice->pFreeBufferQueue == NULL)
   {
+    if (pFragmentList != NULL && pDevice != NULL && pDevice->pFreeBufferQueue == NULL)
+    {
+      KFree(pFragmentList);
+    }
+
     KERNEL_DEBUG(NET_MGR_DEBUG_ENABLED,
                  MODULE_NAME,
-                 "Received packet fragment %d/%d, size: %zu bytes",
-                 i + 1,
-                 pFragmentList->fragmentCount,
-                 pFragmentList->pFragments[i].size);
+                 "Dropping receive packet: invalid parameter");
+    return;
   }
 
-  if (packets == 0)
-  {
-    timeStart = TimeGetUptime();
-  }
-  packets++;
-  if (packets == 10000)
-  {
-    timeEnd = TimeGetUptime();
-    KPrintf("Received 10000 packets in %llu ns\n", timeEnd - timeStart);
-    KPrintf("Average time per packet: %llu ns\n", (timeEnd - timeStart) / 10000);
-    KPrintf("Average speed: %llu Mbps\n", (1000000000 / ((timeEnd - timeStart) / 10000)) * 1500 * 8 / 1024 / 1024);
-    packets = 0;
-  }
-#endif
+  /* Snapshot metadata before NetBufferFromRX, which may free pFragmentList */
+  isSingleFragment        = (pFragmentList->fragmentCount == 1U);
+  singleFragChecksumFlags = isSingleFragment ?
+                            pFragmentList->pFragments[0].checksumFlags :
+                            NET_BUFFER_CHECKSUM_NONE;
 
   /* Allocate the buffer */
   pBuffer = NetBufferFromRX(pDevice, pFragmentList);
   if (pBuffer != NULL)
   {
     /* Manage RX checksum offload */
-    if (pFragmentList->fragmentCount == 1)
+    if (isSingleFragment == true)
     {
-      pBuffer->checksumFlags |= pFragmentList->pFragments[0].checksumFlags;
+      pBuffer->checksumFlags |= singleFragChecksumFlags;
     }
     KERNEL_DEBUG(NET_MGR_DEBUG_ENABLED,
                  MODULE_NAME,
@@ -959,6 +1060,7 @@ void NetManagerProcessReceivedPacket(S_NetworkFragmentList* pFragmentList,
   }
   else
   {
+    /* NetBufferFromRX already released pFragmentList on failure */
     KERNEL_DEBUG(NET_MGR_DEBUG_ENABLED,
                  MODULE_NAME,
                  "Dropping receive packet: cannot create network buffer");
@@ -972,6 +1074,11 @@ void NetManagerNotifyTXComplete(S_NetBuffer* pBuffer,
   S_NetworkDevice*   pDevice;
   S_KernelThread*    pThread;
   uint32_t           intState;
+
+  if (pBuffer == NULL || pBuffer->pDevice == NULL)
+  {
+    return;
+  }
 
   pDevice = pBuffer->pDevice;
   KERNEL_DEBUG(NET_MGR_DEBUG_ENABLED,
@@ -1008,6 +1115,17 @@ void NetManagerFreeFragmentList(S_NetworkFragmentList* pFragmentList,
                                 S_NetworkDevice*       pDevice)
 {
   uint32_t i;
+  uint32_t intState;
+
+  if (pFragmentList == NULL ||
+      pDevice == NULL ||
+      pDevice->pFreeBufferQueue == NULL)
+  {
+    return;
+  }
+
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  SpinlockAcquireISR(&pDevice->freeBufferQueueLock);
 
   /* Add back the free buffers for the network device */
   for (i = 0; i < pFragmentList->fragmentCount; ++i)
@@ -1016,6 +1134,9 @@ void NetManagerFreeFragmentList(S_NetworkFragmentList* pFragmentList,
     FQueuePush(pDevice->pFreeBufferQueue, &pFragmentList->pFragments[i].buffer);
   }
 
+  SpinlockReleaseISR(&pDevice->freeBufferQueueLock);
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
+
   /* Free the fragment list */
   KFree(pFragmentList);
   KERNEL_DEBUG(NET_MGR_DEBUG_ENABLED,
@@ -1023,15 +1144,29 @@ void NetManagerFreeFragmentList(S_NetworkFragmentList* pFragmentList,
                "Freed receive fragment list");
 }
 
+bool NetManagerPopFreeBuffer(S_NetworkDevice*       pDevice,
+                             S_NetworkPacketBuffer* pBuffer)
+{
+  bool     retVal;
+  uint32_t intState;
+
+  if (pDevice == NULL || pDevice->pFreeBufferQueue == NULL || pBuffer == NULL)
+  {
+    return false;
+  }
+
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  SpinlockAcquireISR(&pDevice->freeBufferQueueLock);
+  retVal = FQueuePop(pDevice->pFreeBufferQueue, pBuffer);
+  SpinlockReleaseISR(&pDevice->freeBufferQueueLock);
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
+
+  return retVal;
+}
+
 void NetManagerSubmitTask(S_NetworkDevice* pDevice)
 {
-  KERNEL_DEBUG(NET_MGR_DEBUG_ENABLED,
-               MODULE_NAME,
-               "Submitting network interrupt task");
-
-  /* Set the task to be submitted on the current core */
-  AtomicOr32(&pDevice->hasPendingTask, 1U);
-  SetThreadToReady(spKernelNetThreads[pDevice->allocatedCore]);
+  NetManagerSubmitQueueTask(pDevice, 0U);
 }
 
 T_NetManagerTaskHandle NetManagerAddPeriodicTask(T_NetManagerTask task,
@@ -1042,13 +1177,34 @@ T_NetManagerTaskHandle NetManagerAddPeriodicTask(T_NetManagerTask task,
   S_TimerPeriodicTask*               pTaskHandle;
   S_KernelNetworkWorkerPeriodicTask* pPeriodicTask;
 
-  pPeriodicTask = KMalloc(sizeof(S_KernelNetworkWorkerPeriodicTask),
-                           KMALLOC_FREE_POOL);
+  if (task == NULL || kCpuId >= CPUGetCount())
+  {
+    return NET_MGR_TASK_HANDLE_INVALID;
+  }
+
+  pPeriodicTask = KMalloc(sizeof(S_KernelNetworkWorkerPeriodicTask));
+  if (pPeriodicTask == NULL)
+  {
+    KERNEL_DEBUG(NET_MGR_DEBUG_ENABLED,
+                 MODULE_NAME,
+                 "Failed to allocate memory for periodic task");
+    return NET_MGR_TASK_HANDLE_INVALID;
+  }
+
   pPeriodicTask->pTask = task;
   pPeriodicTask->pArg = pArg;
 
   /* Create the task */
-  pTaskHandle = KMalloc(sizeof(S_TimerPeriodicTask), KMALLOC_FREE_POOL);
+  pTaskHandle = KMalloc(sizeof(S_TimerPeriodicTask));
+  if (pTaskHandle == NULL)
+  {
+    KERNEL_DEBUG(NET_MGR_DEBUG_ENABLED,
+                 MODULE_NAME,
+                 "Failed to allocate memory for periodic task handle");
+    KFree(pPeriodicTask);
+    return NET_MGR_TASK_HANDLE_INVALID;
+  }
+
   pTaskHandle->pTask = _NetManagerPeriodicTaskHandler;
   pTaskHandle->pArg = pPeriodicTask;
 
@@ -1056,6 +1212,12 @@ T_NetManagerTaskHandle NetManagerAddPeriodicTask(T_NetManagerTask task,
   pPeriodicTask->timerHandle = TimeManagerAddTask(pTaskHandle,
                                                   kPeriodNs,
                                                   kCpuId);
+  if (pPeriodicTask->timerHandle == NULL)
+  {
+    KFree(pTaskHandle);
+    KFree(pPeriodicTask);
+    return NET_MGR_TASK_HANDLE_INVALID;
+  }
 
   return pTaskHandle;
 }
@@ -1064,6 +1226,11 @@ void NetManagerRemovePeriodicTask(T_NetManagerTaskHandle taskHandle)
 {
   S_TimerPeriodicTask*               pTaskHandle;
   S_KernelNetworkWorkerPeriodicTask* pPeriodicTask;
+
+  if (taskHandle == NET_MGR_TASK_HANDLE_INVALID)
+  {
+    return;
+  }
 
   pTaskHandle = (S_TimerPeriodicTask*)taskHandle;
   pPeriodicTask = (S_KernelNetworkWorkerPeriodicTask*)pTaskHandle->pArg;
@@ -1085,7 +1252,7 @@ ssize_t NetManagerTransmitPacket(S_NetBuffer* pBuffer,
   uint32_t         intState;
   S_KernelThread*  pCurThread;
 
-  if (pBuffer != NULL)
+  if (pBuffer != NULL && pBuffer->pDevice != NULL)
   {
     pDevice = pBuffer->pDevice;
     KERNEL_DEBUG(NET_MGR_DEBUG_ENABLED,
@@ -1144,7 +1311,7 @@ ssize_t NetManagerTransmitPacket(S_NetBuffer* pBuffer,
     KERNEL_DEBUG(NET_MGR_DEBUG_ENABLED,
                  MODULE_NAME,
                  "Transmit rejected: null buffer");
-    retVal = -1;
+    retVal = -EINVAL;
   }
 
   return retVal;
@@ -1156,11 +1323,15 @@ S_NetworkDevice* IPV4GetRouteDevice(const uint32_t kDstIPAddress)
   S_NetworkDevice* pDev;
   S_NetworkDevice* pDefaultDevice;
   S_NetworkDevice* pMatchedDevice;
+  S_NetworkDevice* pFallbackDevice;
   uint32_t         cpuCount;
   uint32_t         i;
+  uint32_t         bestNetmask;
 
-  pDefaultDevice = NULL;
-  pMatchedDevice = NULL;
+  pDefaultDevice  = NULL;
+  pMatchedDevice  = NULL;
+  pFallbackDevice = NULL;
+  bestNetmask     = 0U;
 
   cpuCount = CPUGetCount();
 
@@ -1170,6 +1341,12 @@ S_NetworkDevice* IPV4GetRouteDevice(const uint32_t kDstIPAddress)
     pCurr = spDeviceQueue[i];
     while (pCurr != NULL)
     {
+      if (pCurr->isPrimary == false)
+      {
+        pCurr = pCurr->pNext;
+        continue;
+      }
+
       pDev = pCurr->pDevice;
       if (pDev->ipv4Address != IPV4_ADDR_ANY &&
           pDev->ipv4Netmask != IPV4_ADDR_ANY)
@@ -1177,11 +1354,22 @@ S_NetworkDevice* IPV4GetRouteDevice(const uint32_t kDstIPAddress)
         if ((kDstIPAddress & pDev->ipv4Netmask) ==
             (pDev->ipv4Address & pDev->ipv4Netmask))
         {
-          pMatchedDevice = pDev;
-          break;
+          if (pMatchedDevice == NULL ||
+              NTOHL(pDev->ipv4Netmask) > NTOHL(bestNetmask))
+          {
+            pMatchedDevice = pDev;
+            bestNetmask    = pDev->ipv4Netmask;
+          }
         }
 
-        if (pDefaultDevice == NULL && pDev->ipv4Gateway != IPV4_ADDR_ANY)
+        if (pFallbackDevice == NULL && pDev->isLoopback == false)
+        {
+          pFallbackDevice = pDev;
+        }
+
+        if (pDefaultDevice == NULL &&
+            pDev->isLoopback == false &&
+            pDev->ipv4Gateway != IPV4_ADDR_ANY)
         {
           pDefaultDevice = pDev;
         }
@@ -1189,14 +1377,21 @@ S_NetworkDevice* IPV4GetRouteDevice(const uint32_t kDstIPAddress)
       pCurr = pCurr->pNext;
     }
     SpinlockRelease(&spDeviceQueueLock[i]);
-
-    if (pMatchedDevice != NULL)
-    {
-      break;
-    }
   }
 
-  return (pMatchedDevice != NULL) ? pMatchedDevice : pDefaultDevice;
+  if (pMatchedDevice != NULL)
+  {
+    return pMatchedDevice;
+  }
+  if (pDefaultDevice != NULL)
+  {
+    return pDefaultDevice;
+  }
+  if (kDstIPAddress == IPV4_ADDR_BROADCAST || (kDstIPAddress & 0xF0U) == 0xE0U)
+  {
+    return pFallbackDevice;
+  }
+  return NULL;
 }
 
 S_NetworkDevice* NetManagerGetDevice(const char* kpDeviceName)
@@ -1216,6 +1411,12 @@ S_NetworkDevice* NetManagerGetDevice(const char* kpDeviceName)
     pCurr = spDeviceQueue[i];
     while (pCurr != NULL)
     {
+      if (pCurr->isPrimary == false)
+      {
+        pCurr = pCurr->pNext;
+        continue;
+      }
+
       pDev = pCurr->pDevice;
       if (strncmp(pDev->pName, kpDeviceName, NET_MGR_IFACE_NAME_MAX_LENGTH) == 0)
       {
@@ -1253,6 +1454,12 @@ uint32_t* NetManagerGetAvailableDNS(uint32_t* pCount)
     pCurr = spDeviceQueue[i];
     while (pCurr != NULL)
     {
+      if (pCurr->isPrimary == false)
+      {
+        pCurr = pCurr->pNext;
+        continue;
+      }
+
       pDev = pCurr->pDevice;
       if (pDev->ipv4DnsPrimary != IPV4_ADDR_ANY)
       {
@@ -1270,7 +1477,15 @@ uint32_t* NetManagerGetAvailableDNS(uint32_t* pCount)
   *pCount = 0;
   if (dnsCount > 0)
   {
-    pDnsIps = KMalloc(sizeof(uint32_t) * dnsCount, KMALLOC_FREE_POOL);
+    pDnsIps = KMalloc(sizeof(uint32_t) * dnsCount);
+    if (pDnsIps == NULL)
+    {
+      KERNEL_DEBUG(NET_MGR_DEBUG_ENABLED,
+                   MODULE_NAME,
+                   "Failed to allocate memory for DNS IPs");
+      *pCount = 0;
+      return NULL;
+    }
     for (i = 0; i < cpuCount; ++i)
     {
       SpinlockAcquire(&spDeviceQueueLock[i]);
@@ -1281,6 +1496,12 @@ uint32_t* NetManagerGetAvailableDNS(uint32_t* pCount)
         {
           break;
         }
+        if (pCurr->isPrimary == false)
+        {
+          pCurr = pCurr->pNext;
+          continue;
+        }
+
         pDev = pCurr->pDevice;
         if (pDev->ipv4DnsPrimary != IPV4_ADDR_ANY)
         {
@@ -1300,6 +1521,11 @@ uint32_t* NetManagerGetAvailableDNS(uint32_t* pCount)
       }
       SpinlockRelease(&spDeviceQueueLock[i]);
     }
+    if (*pCount == 0U)
+    {
+      KFree(pDnsIps);
+      pDnsIps = NULL;
+    }
   }
   else
   {
@@ -1312,5 +1538,76 @@ uint32_t* NetManagerGetAvailableDNS(uint32_t* pCount)
 void NetManagerReleaseDNS(uint32_t* pDnsIps)
 {
   KFree(pDnsIps);
+}
+
+E_Return NetManagerRegisterDeviceQueue(S_NetworkDevice* pDevice,
+                                       const uint32_t   kQueueIdx,
+                                       const uint32_t   kAllocatedCore)
+{
+  S_DevQueueNode* pDevNode;
+
+  SpinlockAcquire(&sQueueRegLock);
+  if (pDevice == NULL ||
+      kQueueIdx == 0U ||
+      kQueueIdx >= NET_MGR_MAX_QUEUES ||
+      kAllocatedCore >= CPUGetCount() ||
+      pDevice->pQueueNodes[kQueueIdx] != NULL)
+  {
+    SpinlockRelease(&sQueueRegLock);
+    return ERR_INVALID_PARAMETER;
+  }
+
+  pDevNode = KMalloc(sizeof(S_DevQueueNode));
+  if (pDevNode == NULL)
+  {
+    SpinlockRelease(&sQueueRegLock);
+    return ERR_NO_MEMORY;
+  }
+
+  pDevNode->pDevice        = pDevice;
+  pDevNode->queueIdx       = kQueueIdx;
+  pDevNode->coreId         = kAllocatedCore;
+  pDevNode->isPrimary      = false;
+  pDevNode->hasPendingTask = 0U;
+
+  SpinlockAcquire(&spDeviceQueueLock[kAllocatedCore]);
+  pDevNode->pNext = spDeviceQueue[kAllocatedCore];
+  spDeviceQueue[kAllocatedCore] = pDevNode;
+
+  pDevice->pQueueNodes[kQueueIdx] = pDevNode;
+  if (kQueueIdx + 1U > pDevice->numQueues)
+  {
+    pDevice->numQueues = kQueueIdx + 1U;
+  }
+  SpinlockRelease(&spDeviceQueueLock[kAllocatedCore]);
+  SpinlockRelease(&sQueueRegLock);
+
+  return NO_ERROR;
+}
+
+void NetManagerSubmitQueueTask(S_NetworkDevice* pDevice,
+                               const uint32_t   kQueueIdx)
+{
+  S_DevQueueNode* pNode;
+
+  if (pDevice == NULL || kQueueIdx >= NET_MGR_MAX_QUEUES)
+  {
+    return;
+  }
+
+  pNode = pDevice->pQueueNodes[kQueueIdx];
+  if (pNode == NULL || pNode->coreId >= CPUGetCount())
+  {
+    return;
+  }
+
+  KERNEL_DEBUG(NET_MGR_DEBUG_ENABLED,
+               MODULE_NAME,
+               "Submitting network interrupt task for device %s on CPU %u",
+               pDevice->pName,
+               pNode->coreId);
+
+  AtomicOr32(&pNode->hasPendingTask, 1U);
+  SetThreadToReady(spKernelNetThreads[pNode->coreId]);
 }
 /************************************ EOF *************************************/

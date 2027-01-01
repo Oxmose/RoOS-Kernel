@@ -21,6 +21,7 @@
  * INCLUDES
  ******************************************************************************/
 /* Included headers */
+#include <IPv4.h>
 #include <Panic.h>
 #include <errno.h>
 #include <stdint.h>
@@ -149,6 +150,8 @@ typedef struct
 {
   /** @brief Network device to send the ARP request on. */
   S_NetworkDevice* pDevice;
+  /** @brief Sender IPv4 address snapshot. */
+  uint32_t senderIPv4;
   /** @brief Target IPv4 address to resolve. */
   uint32_t ipv4Address;
   /** @brief Destination Ethernet MAC. */
@@ -367,6 +370,7 @@ static S_ARPCacheEntry* _ARPAddEntry(const uint32_t   kIPv4Address,
   {
     pEntry->ipv4Address = kIPv4Address;
     pEntry->pDevice = pDevice;
+    pEntry->retries = 0;
     pEntry->pendingPktCount = 0;
     pEntry->pPendingPktsHead = NULL;
     pEntry->pPendingPktsTail = NULL;
@@ -386,6 +390,11 @@ static void _SendARPPacket(S_NetworkDevice* pDevice,
   S_NetBuffer* pBuffer;
   S_ARPHeader* pARP;
   ssize_t      retVal;
+
+  if (pDevice == NULL || kpDstEthernetMAC == NULL || kpTargetMAC == NULL)
+  {
+    return;
+  }
 
   /* Allocate a buffer for the ARP packet */
   pBuffer = NetBufferAllocate(pDevice, 0);
@@ -442,6 +451,7 @@ static void _ARPPeriodicTaskRoutine(void* pArg)
   S_ARPCacheEntry* pEntry;
   S_NetBuffer*     pPendingPkt;
   S_ARPRetryItem   retryList[ARP_MAX_RETRIES_PER_TICK];
+  S_NetBuffer*     pDropListHead;
   uint32_t         retries;
   uint32_t         i;
 
@@ -452,6 +462,7 @@ static void _ARPPeriodicTaskRoutine(void* pArg)
                "Running ARP periodic task");
 
   retries = 0;
+  pDropListHead = NULL;
   /* Walk the ARP cache and update the timers */
   SpinlockAcquire(&sARPCacheLock);
   for (i = 0; i < ARP_CACHE_SIZE; ++i)
@@ -460,6 +471,16 @@ static void _ARPPeriodicTaskRoutine(void* pArg)
     if (pEntry->state != ARP_STATE_FREE)
     {
       /* Decrement the TTL */
+      if (pEntry->ttlNs > ARP_RETRY_INTERVAL_NS)
+      {
+        pEntry->ttlNs -= ARP_RETRY_INTERVAL_NS;
+      }
+      else
+      {
+        pEntry->ttlNs = 0;
+      }
+
+
       if (pEntry->ttlNs == 0)
       {
         KERNEL_DEBUG(ARP_DEBUG_ENABLED,
@@ -479,6 +500,7 @@ static void _ARPPeriodicTaskRoutine(void* pArg)
               if (retries < ARP_MAX_RETRIES_PER_TICK)
               {
                 retryList[retries].pDevice     = pEntry->pDevice;
+                retryList[retries].senderIPv4  = pEntry->pDevice->ipv4Address;
                 retryList[retries].ipv4Address = pEntry->ipv4Address;
                 memcpy(retryList[retries].dstMAC, skBroadcastMAC, ETH_ADDR_LEN);
                 ++retries;
@@ -488,14 +510,13 @@ static void _ARPPeriodicTaskRoutine(void* pArg)
             }
             else
             {
-              /* Drop pending packets and free the entry */
+              /* Detach pending packets to free outside the spinlock */
               while (pEntry->pPendingPktsHead != NULL)
               {
                 pPendingPkt = pEntry->pPendingPktsHead;
                 pEntry->pPendingPktsHead = pPendingPkt->pNext;
-                pPendingPkt->pNext = NULL;
-
-                NetBufferFree(pPendingPkt);
+                pPendingPkt->pNext = pDropListHead;
+                pDropListHead = pPendingPkt;
               }
               pEntry->pPendingPktsTail = NULL;
               pEntry->pendingPktCount = 0;
@@ -508,6 +529,7 @@ static void _ARPPeriodicTaskRoutine(void* pArg)
               if (retries < ARP_MAX_RETRIES_PER_TICK)
               {
                 retryList[retries].pDevice     = pEntry->pDevice;
+                retryList[retries].senderIPv4  = pEntry->pDevice->ipv4Address;
                 retryList[retries].ipv4Address = pEntry->ipv4Address;
                 memcpy(retryList[retries].dstMAC,
                       pEntry->macAddress,
@@ -535,17 +557,17 @@ static void _ARPPeriodicTaskRoutine(void* pArg)
             break;
         }
       }
-      else if (pEntry->ttlNs > ARP_RETRY_INTERVAL_NS)
-      {
-        pEntry->ttlNs -= ARP_RETRY_INTERVAL_NS;
-      }
-      else
-      {
-        pEntry->ttlNs = 0;
-      }
     }
   }
   SpinlockRelease(&sARPCacheLock);
+
+  while (pDropListHead != NULL)
+  {
+    pPendingPkt = pDropListHead;
+    pDropListHead = pDropListHead->pNext;
+    pPendingPkt->pNext = NULL;
+    NetBufferFree(pPendingPkt);
+  }
 
   if (retries > 0)
   {
@@ -556,7 +578,7 @@ static void _ARPPeriodicTaskRoutine(void* pArg)
                      ARP_OP_REQUEST,
                      retryList[i].dstMAC,
                      skZeroMAC,
-                     retryList[i].pDevice->ipv4Address,
+                     retryList[i].senderIPv4,
                      retryList[i].ipv4Address);
     }
   }
@@ -607,8 +629,10 @@ void ARPReceiveFrame(S_NetBuffer* pBuffer)
   S_NetBuffer*     pPendingPkt;
   ssize_t          retVal;
   uint8_t          senderMAC[ETH_ADDR_LEN];
+  uint8_t          localMAC[ETH_ADDR_LEN];
+  uint32_t         devIP;
 
-  if (pBuffer != NULL)
+  if (pBuffer != NULL && pBuffer->pDevice != NULL)
   {
     KERNEL_DEBUG(ARP_DEBUG_ENABLED,
                  MODULE_NAME,
@@ -635,8 +659,13 @@ void ARPReceiveFrame(S_NetBuffer* pBuffer)
           NTOHS(pARP->protocolType) == ARP_PRO_IPV4 &&
           pARP->hwLen == ETH_ADDR_LEN &&
           pARP->protLen == sizeof(uint32_t) &&
+          (NTOHS(pARP->opCode) == ARP_OP_REQUEST ||
+           NTOHS(pARP->opCode) == ARP_OP_REPLY) &&
           EthernetIsAddressMulticast(pARP->sha) == false &&
-          memcmp(pARP->sha, skZeroMAC, ETH_ADDR_LEN) != 0)
+          memcmp(pARP->sha, skZeroMAC, ETH_ADDR_LEN) != 0 &&
+          ((pARP->spa == IPV4_ADDR_ANY &&
+            NTOHS(pARP->opCode) == ARP_OP_REQUEST) ||
+           IPV4IsBroadcastOrMulticast(pBuffer->pDevice, pARP->spa) == false))
       {
         isValid = true;
       }
@@ -651,8 +680,10 @@ void ARPReceiveFrame(S_NetBuffer* pBuffer)
       if (isValid == true)
       {
         memcpy(senderMAC, pARP->sha, ETH_ADDR_LEN);
+        devIP = pBuffer->pDevice->ipv4Address;
+        UnpackMACAddress(pBuffer->pDevice->macAddress, localMAC);
 
-        if (pARP->tpa != 0 && pARP->tpa == pBuffer->pDevice->ipv4Address)
+        if (pARP->tpa != 0 && pARP->tpa == devIP)
         {
           KERNEL_DEBUG(ARP_DEBUG_ENABLED,
                        MODULE_NAME,
@@ -670,7 +701,16 @@ void ARPReceiveFrame(S_NetBuffer* pBuffer)
         SpinlockAcquire(&sARPCacheLock);
         /* Update the ARP cache */
         pPendingPktList = NULL;
-        if (pARP->spa != 0 && pARP->spa != pBuffer->pDevice->ipv4Address)
+        if (devIP != IPV4_ADDR_ANY &&
+            pARP->spa == devIP &&
+            memcmp(senderMAC, localMAC, ETH_ADDR_LEN) != 0)
+        {
+          KERNEL_DEBUG(ARP_DEBUG_ENABLED,
+                       MODULE_NAME,
+                       "IPv4 address conflict detected for device %s",
+                       pBuffer->pDevice->pName);
+        }
+        else if (pARP->spa != 0 && pARP->spa != devIP)
         {
           pEntry = _ARPLookup(pARP->spa, pBuffer->pDevice);
           if (pEntry != NULL)
@@ -689,7 +729,10 @@ void ARPReceiveFrame(S_NetBuffer* pBuffer)
               pEntry->pendingPktCount = 0;
             }
           }
-          else if (isLocalHost == true)
+          else if (isLocalHost == true ||
+                   (devIP == IPV4_ADDR_ANY &&
+                    NTOHS(pARP->opCode) == ARP_OP_REPLY &&
+                    memcmp(pARP->tha, localMAC, ETH_ADDR_LEN) == 0))
           {
             /* Add a new entry to the ARP cache */
             pEntry = _ARPAddEntry(pARP->spa, senderMAC, pBuffer->pDevice);
@@ -734,7 +777,7 @@ void ARPReceiveFrame(S_NetBuffer* pBuffer)
                          ARP_OP_REPLY,
                          senderMAC,
                          senderMAC,
-                         pBuffer->pDevice->ipv4Address,
+                         devIP,
                          pARP->spa);
         }
       }
@@ -768,8 +811,10 @@ ssize_t ARPResolveTransmitFrame(S_NetBuffer*   pBuffer,
   bool             sendRequest;
   ssize_t          packetLen;
   uint8_t          macAddress[ETH_ADDR_LEN];
+  uint32_t         devIP;
+  uint32_t         devNetmask;
 
-  if (pBuffer != NULL)
+  if (pBuffer != NULL && pBuffer->pDevice != NULL)
   {
     KERNEL_DEBUG(ARP_DEBUG_ENABLED,
                  MODULE_NAME,
@@ -778,14 +823,52 @@ ssize_t ARPResolveTransmitFrame(S_NetBuffer*   pBuffer,
                  (kIPv4Address >> 8) & 0xFF,
                  (kIPv4Address >> 16) & 0xFF,
                  (kIPv4Address >> 24) & 0xFF);
+
+    if (kIPv4Address == IPV4_ADDR_ANY)
+    {
+      return -EINVAL;
+    }
+
+    /* Loopback devices bypass ARP */
+    if (pBuffer->pDevice->isLoopback == true)
+    {
+      packetLen = pBuffer->length;
+      UnpackMACAddress(pBuffer->pDevice->macAddress, macAddress);
+      retVal = EthernetTransmitFrame(pBuffer,
+                                     macAddress,
+                                     ETH_TYPE_IPV4,
+                                     kIsLastOfBurst,
+                                     kIsBlocking);
+      return (retVal < 0) ? retVal : packetLen;
+    }
+
+    /* IPv4 multicast (224.0.0.0/4) maps directly to 01:00:5E:xx:yy:zz */
+    if ((kIPv4Address & 0xF0U) == 0xE0U)
+    {
+      packetLen = pBuffer->length;
+      macAddress[0] = 0x01U;
+      macAddress[1] = 0x00U;
+      macAddress[2] = 0x5EU;
+      macAddress[3] = (uint8_t)((kIPv4Address >> 8) & 0x7FU);
+      macAddress[4] = (uint8_t)((kIPv4Address >> 16) & 0xFFU);
+      macAddress[5] = (uint8_t)((kIPv4Address >> 24) & 0xFFU);
+      retVal = EthernetTransmitFrame(pBuffer,
+                                     macAddress,
+                                     ETH_TYPE_IPV4,
+                                     kIsLastOfBurst,
+                                     kIsBlocking);
+      return (retVal < 0) ? retVal : packetLen;
+    }
+
     /* Check for broadcast or subnet broadcast */
-    subNextBroad = (pBuffer->pDevice->ipv4Address &
-                    pBuffer->pDevice->ipv4Netmask) |
-                   (~pBuffer->pDevice->ipv4Netmask);
+    devIP        = pBuffer->pDevice->ipv4Address;
+    devNetmask   = pBuffer->pDevice->ipv4Netmask;
+    subNextBroad = (devIP & devNetmask) | (~devNetmask);
     if (kIPv4Address != 0xFFFFFFFFU &&
-        (pBuffer->pDevice->ipv4Netmask == 0U ||
-         pBuffer->pDevice->ipv4Netmask == 0xFFFFFFFFU ||
-         pBuffer->pDevice->ipv4Netmask == 0xFEFFFFFFU ||
+        (devIP == IPV4_ADDR_ANY ||
+         devNetmask == 0U ||
+         devNetmask == 0xFFFFFFFFU ||
+         devNetmask == 0xFEFFFFFFU ||
          kIPv4Address != subNextBroad))
     {
       sendRequest = false;
@@ -851,7 +934,7 @@ ssize_t ARPResolveTransmitFrame(S_NetBuffer*   pBuffer,
                              ARP_OP_REQUEST,
                              skBroadcastMAC,
                              skZeroMAC,
-                             pBuffer->pDevice->ipv4Address,
+                             devIP,
                              kIPv4Address);
             }
 
@@ -886,7 +969,7 @@ ssize_t ARPResolveTransmitFrame(S_NetBuffer*   pBuffer,
         {
           pEntry->state = ARP_STATE_PROBE;
           pEntry->ttlNs = ARP_RETRY_INTERVAL_NS;
-          pEntry->retries = 0;
+          pEntry->retries = 1;
           sendRequest = true;
         }
         else
@@ -902,7 +985,7 @@ ssize_t ARPResolveTransmitFrame(S_NetBuffer*   pBuffer,
                          ARP_OP_REQUEST,
                          macAddress,
                          skZeroMAC,
-                         pBuffer->pDevice->ipv4Address,
+                         devIP,
                          kIPv4Address);
         }
         packetLen = pBuffer->length;
@@ -953,6 +1036,8 @@ ssize_t ARPResolveTransmitFrame(S_NetBuffer*   pBuffer,
 
 void ARPProbe(S_NetworkDevice* pDevice, const uint32_t kIPv4Address)
 {
+  S_ARPCacheEntry* pEntry;
+
   if (pDevice != NULL && kIPv4Address != 0)
   {
     KERNEL_DEBUG(ARP_DEBUG_ENABLED,
@@ -962,6 +1047,15 @@ void ARPProbe(S_NetworkDevice* pDevice, const uint32_t kIPv4Address)
                  (kIPv4Address >> 8) & 0xFF,
                  (kIPv4Address >> 16) & 0xFF,
                  (kIPv4Address >> 24) & 0xFF);
+
+    SpinlockAcquire(&sARPCacheLock);
+    pEntry = _ARPLookup(kIPv4Address, pDevice);
+    if (pEntry != NULL && pEntry->pendingPktCount == 0U)
+    {
+      pEntry->state = ARP_STATE_FREE;
+    }
+    SpinlockRelease(&sARPCacheLock);
+
     _SendARPPacket(pDevice,
                    ARP_OP_REQUEST,
                    skBroadcastMAC,
@@ -1004,10 +1098,19 @@ bool ARPResolveAddress(const S_NetworkDevice* kpDevice,
   bool             retVal;
   uint32_t         subNextBroad;
   S_ARPCacheEntry* pEntry;
+  bool             sendProbe;
+  uint8_t          probeMAC[ETH_ADDR_LEN];
+  uint32_t         devIP;
+  uint32_t         devNetmask;
 
   retVal = false;
-  if (kpDevice != NULL)
+  if (kpDevice != NULL && outMacAddress != NULL)
   {
+    if (kIPv4Address == IPV4_ADDR_ANY)
+    {
+      return false;
+    }
+
     KERNEL_DEBUG(ARP_DEBUG_ENABLED,
                  MODULE_NAME,
                  "Resolving ARP for IP: %u.%u.%u.%u",
@@ -1015,42 +1118,79 @@ bool ARPResolveAddress(const S_NetworkDevice* kpDevice,
                  (kIPv4Address >> 8) & 0xFF,
                  (kIPv4Address >> 16) & 0xFF,
                  (kIPv4Address >> 24) & 0xFF);
+    if (kpDevice->isLoopback == true)
+    {
+      UnpackMACAddress(kpDevice->macAddress, outMacAddress);
+      return true;
+    }
+
+    if ((kIPv4Address & 0xF0U) == 0xE0U)
+    {
+      outMacAddress[0] = 0x01U;
+      outMacAddress[1] = 0x00U;
+      outMacAddress[2] = 0x5EU;
+      outMacAddress[3] = (uint8_t)((kIPv4Address >> 8) & 0x7FU);
+      outMacAddress[4] = (uint8_t)((kIPv4Address >> 16) & 0xFFU);
+      outMacAddress[5] = (uint8_t)((kIPv4Address >> 24) & 0xFFU);
+      return true;
+    }
+
     /* Check for broadcast or subnet broadcast */
-    subNextBroad = (kpDevice->ipv4Address & kpDevice->ipv4Netmask) |
-                   (~kpDevice->ipv4Netmask);
+    devIP      = kpDevice->ipv4Address;
+    devNetmask = kpDevice->ipv4Netmask;
+    subNextBroad = (devIP & devNetmask) | (~devNetmask);
     if (kIPv4Address != 0xFFFFFFFFU &&
-        (kpDevice->ipv4Netmask == 0U ||
-         kpDevice->ipv4Netmask == 0xFFFFFFFFU ||
-         kpDevice->ipv4Netmask == 0xFEFFFFFFU ||
+        (devIP == IPV4_ADDR_ANY ||
+         devNetmask == 0U ||
+         devNetmask == 0xFFFFFFFFU ||
+         devNetmask == 0xFEFFFFFFU ||
          kIPv4Address != subNextBroad))
     {
+      sendProbe = false;
 
-        /* Find an ARP entry for the destination IP */
-        SpinlockAcquire(&sARPCacheLock);
-        pEntry = _ARPLookup(kIPv4Address, kpDevice);
-        if (pEntry != NULL &&
-            (pEntry->state == ARP_STATE_REACHABLE ||
-            pEntry->state == ARP_STATE_PROBE))
+      /* Find an ARP entry for the destination IP */
+      SpinlockAcquire(&sARPCacheLock);
+      pEntry = _ARPLookup(kIPv4Address, kpDevice);
+      if (pEntry != NULL &&
+          (pEntry->state == ARP_STATE_REACHABLE ||
+           pEntry->state == ARP_STATE_STALE ||
+           pEntry->state == ARP_STATE_PROBE))
+      {
+        if (pEntry->state == ARP_STATE_STALE)
         {
-          retVal = true;
-          memcpy(outMacAddress, pEntry->macAddress, ETH_ADDR_LEN);
+          pEntry->state = ARP_STATE_PROBE;
+          pEntry->ttlNs = ARP_RETRY_INTERVAL_NS;
+          pEntry->retries = 1;
+          memcpy(probeMAC, pEntry->macAddress, ETH_ADDR_LEN);
+          sendProbe = true;
         }
-        else
-        {
-          retVal = false;
-          KERNEL_DEBUG(ARP_DEBUG_ENABLED,
-                       MODULE_NAME,
-                       "Failed to resolve ARP: address not found");
-        }
-        SpinlockRelease(&sARPCacheLock);
+
+        retVal = true;
+        memcpy(outMacAddress, pEntry->macAddress, ETH_ADDR_LEN);
+      }
+      else
+      {
+        retVal = false;
+        KERNEL_DEBUG(ARP_DEBUG_ENABLED,
+                      MODULE_NAME,
+                      "Failed to resolve ARP: address not found");
+      }
+      SpinlockRelease(&sARPCacheLock);
+
+      if (sendProbe == true)
+      {
+        _SendARPPacket((S_NetworkDevice*)kpDevice,
+                        ARP_OP_REQUEST,
+                        probeMAC,
+                        skZeroMAC,
+                        devIP,
+                        kIPv4Address);
+      }
     }
     else
     {
-      retVal = false;
-      KERNEL_DEBUG(ARP_DEBUG_ENABLED,
-                   MODULE_NAME,
-                   "Failed to resolve ARP: broadcast or subnet broadcast"
-                   " address");
+      memcpy(outMacAddress, skBroadcastMAC, ETH_ADDR_LEN);
+      retVal = true;
     }
   }
   else
@@ -1058,7 +1198,7 @@ bool ARPResolveAddress(const S_NetworkDevice* kpDevice,
     retVal = false;
     KERNEL_DEBUG(ARP_DEBUG_ENABLED,
                  MODULE_NAME,
-                 "Failed to resolve ARP: null device");
+                 "Failed to resolve ARP: invalid device or output buffer");
   }
 
   return retVal;

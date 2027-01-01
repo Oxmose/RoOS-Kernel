@@ -16,8 +16,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __CPU_CPUSET_H_
-#define __CPU_CPUSET_H_
+#ifndef CPU_CPUSET_H_
+#define CPU_CPUSET_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -55,8 +55,8 @@ typedef char S_CPUMaskString[CPU_MASK_TABLE_SIZE * 16 + 1];
  * @param[out] CPU_MASK The mask to udpate.
  * @param[in] CPU_ID The CPU Id to set in the mask.
  */
-#define CPU_MASK_SET(CPU_MASK, CPU_ID) {                        \
-  CPU_MASK.mask[CPU_ID / 64ULL] |= (1ULL << (CPU_ID % 64ULL));  \
+#define CPU_MASK_SET(CPU_MASK, CPU_ID) {                              \
+  (CPU_MASK).mask[(CPU_ID) / 64ULL] |= (1ULL << ((CPU_ID) % 64ULL));  \
 }
 
 /**
@@ -65,7 +65,7 @@ typedef char S_CPUMaskString[CPU_MASK_TABLE_SIZE * 16 + 1];
  * @param[out] CPU_MASK The mask to reset.
  */
 #define CPU_MASK_RESET(CPU_MASK) {        \
-  memset(&CPU_MASK, 0, sizeof(CPU_MASK)); \
+  memset(&(CPU_MASK), 0, sizeof((CPU_MASK))); \
 }
 
 /**
@@ -74,8 +74,8 @@ typedef char S_CPUMaskString[CPU_MASK_TABLE_SIZE * 16 + 1];
  * @param[out] CPU_MASK The mask to udpate.
  * @param[in] CPU_ID The CPU Id to clear in the mask.
  */
-#define CPU_MASK_CLEAR(CPU_MASK, CPU_ID) {                      \
-  CPU_MASK.mask[CPU_ID / 64ULL] &= ~(1ULL << (CPU_ID % 64ULL)); \
+#define CPU_MASK_CLEAR(CPU_MASK, CPU_ID) {                            \
+  (CPU_MASK).mask[(CPU_ID) / 64ULL] &= ~(1ULL << ((CPU_ID) % 64ULL)); \
 }
 
 /**
@@ -85,7 +85,7 @@ typedef char S_CPUMaskString[CPU_MASK_TABLE_SIZE * 16 + 1];
  * @param[in] CPU_ID The CPU Id to get in the mask.
  */
 #define CPU_MASK_GET(CPU_MASK, CPU_ID) \
-  (CPU_MASK.mask[CPU_ID / 64ULL] & (1ULL << (CPU_ID % 64ULL)))
+  ((CPU_MASK).mask[(CPU_ID) / 64ULL] & (1ULL << ((CPU_ID) % 64ULL)))
 
   /**
  * @brief Copy a CPU mask.
@@ -93,8 +93,8 @@ typedef char S_CPUMaskString[CPU_MASK_TABLE_SIZE * 16 + 1];
  * @param[out] CPU_MASK_DEST The destination mask.
  * @param[in] CPU_MASK_SRC The source mask to copy.
  */
-#define CPU_MASK_COPY(CPU_MASK_DEST, CPU_MASK_SRC) {            \
-  memcpy(&CPU_MASK_DEST, &CPU_MASK_SRC, sizeof(CPU_MASK_DEST)); \
+#define CPU_MASK_COPY(CPU_MASK_DEST, CPU_MASK_SRC) {                  \
+  memcpy(&(CPU_MASK_DEST), &(CPU_MASK_SRC), sizeof((CPU_MASK_DEST))); \
 }
 
 /**
@@ -107,7 +107,7 @@ typedef char S_CPUMaskString[CPU_MASK_TABLE_SIZE * 16 + 1];
   uint32_t i;                                                 \
   for (i = 0; i < CPU_MASK_TABLE_SIZE; ++i)                   \
   {                                                           \
-    CPU_MASK_DEST.mask[i] |= CPU_MASK_SRC.mask[i];            \
+    (CPU_MASK_DEST).mask[i] |= (CPU_MASK_SRC).mask[i];        \
   }                                                           \
 }
 
@@ -140,6 +140,6 @@ typedef char S_CPUMaskString[CPU_MASK_TABLE_SIZE * 16 + 1];
 void CPUGetMaskString(const S_CPUMask* kpMask, S_CPUMaskString maskString);
 
 
-#endif /* #ifndef __CPU_CPU_H_ */
+#endif /* #ifndef CPU_CPU_H_ */
 
 /************************************ EOF *************************************/

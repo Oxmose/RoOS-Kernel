@@ -20,8 +20,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __LIB_VECTOR_H_
-#define __LIB_VECTOR_H_
+#ifndef LIB_VECTOR_H_
+#define LIB_VECTOR_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -268,6 +268,6 @@ E_Return VectorGet(const S_Vector* kpVector,
  */
 E_Return VectorSet(S_Vector* pVector, const size_t kPosition, void* pData);
 
-#endif /* #ifndef __LIB_VECTOR_H_ */
+#endif /* #ifndef LIB_VECTOR_H_ */
 
 /************************************ EOF *************************************/

@@ -784,7 +784,7 @@ static bool _FindEntry(const char*          kpHostname,
     entry    = (uint32_t)(nameHash & (DNS_TABLE_SIZE - 1));
 
     KERNEL_ENTER_CRITICAL_LOCAL(intState);
-    SpinlockAcquire(&sDnsCacheLock);
+    SpinlockAcquireISR(&sDnsCacheLock);
 
     curr = spDnsHashTable[entry];
     while (curr != DNS_INVALID_IDX)
@@ -833,7 +833,7 @@ static bool _FindEntry(const char*          kpHostname,
       curr = spDnsCache[curr].hashNext;
     }
 
-    SpinlockRelease(&sDnsCacheLock);
+    SpinlockReleaseISR(&sDnsCacheLock);
     KERNEL_EXIT_CRITICAL_LOCAL(intState);
   }
 
@@ -864,14 +864,16 @@ static void _AddEntry(const char*          kpHostname,
                kpHostname,
                kType);
 
-  if (kpHostname != NULL && kpHostname[0] != '\0')
+  if (kpHostname != NULL &&
+      kpHostname[0] != '\0' &&
+      (kType == DNS_ENTRY_TYPE_A || kType == DNS_ENTRY_TYPE_AAAA))
   {
     nameHash = _HashDomain(kpHostname);
     entry    = (uint32_t)(nameHash & (DNS_TABLE_SIZE - 1));
     found    = false;
 
     KERNEL_ENTER_CRITICAL_LOCAL(intState);
-    SpinlockAcquire(&sDnsCacheLock);
+    SpinlockAcquireISR(&sDnsCacheLock);
 
     /* Search if already exist */
     newIdx = spDnsHashTable[entry];
@@ -890,14 +892,6 @@ static void _AddEntry(const char*          kpHostname,
         else if (kType == DNS_ENTRY_TYPE_AAAA)
         {
           memcpy(&spDnsCache[newIdx].ipEntry, kpIpEntry, sizeof(uint8_t) * 16);
-        }
-        else
-        {
-          KERNEL_ERROR(MODULE_NAME,
-                       "Unsupported DNS entry type: %d",
-                       kType);
-          /* Unsupported entry type */
-          break;
         }
         spDnsCache[newIdx].ttlEnd = kTime;
 
@@ -950,7 +944,7 @@ static void _AddEntry(const char*          kpHostname,
       _LinkCache(newIdx);
     }
 
-    SpinlockRelease(&sDnsCacheLock);
+    SpinlockReleaseISR(&sDnsCacheLock);
     KERNEL_EXIT_CRITICAL_LOCAL(intState);
   }
 }
@@ -1199,6 +1193,10 @@ static int32_t _ProcessDNSResponse(S_ResolveContext*    pContext,
   uint16_t     rrClass;
   uint32_t     rrTtl;
   uint16_t     rrDataLen;
+  uint16_t     raw16;
+  uint32_t     raw32;
+  uint16_t     qType;
+  uint16_t     qClass;
 
   KERNEL_DEBUG(DNS_DEBUG_ENABLED,
                MODULE_NAME,
@@ -1206,6 +1204,7 @@ static int32_t _ProcessDNSResponse(S_ResolveContext*    pContext,
                pContext->currentName,
                kType);
 
+  result = 0;
   if (kResponseLen >= sizeof(S_DNSHeader))
   {
     pHeader = (S_DNSHeader*)pContext->responseBuffer;
@@ -1243,6 +1242,22 @@ static int32_t _ProcessDNSResponse(S_ResolveContext*    pContext,
             result = -EPROTO;
             break;
           }
+          if (i == 0U)
+          {
+            memcpy(&raw16, &pContext->responseBuffer[offset + consumed], sizeof(uint16_t));
+            qType = NTOHS(raw16);
+            memcpy(&raw16, &pContext->responseBuffer[offset + consumed + 2], sizeof(uint16_t));
+            qClass = NTOHS(raw16);
+            _StripTrailingDot(pContext->rrName);
+            if (!_CompareDomains(pContext->rrName, pContext->currentName) ||
+                qType != (uint16_t)kType ||
+                qClass != DNS_CLASS_IN)
+            {
+              result = -EINVAL;
+              break;
+            }
+          }
+
           offset += consumed + 4;
         }
 
@@ -1265,14 +1280,19 @@ static int32_t _ProcessDNSResponse(S_ResolveContext*    pContext,
             }
             offset += consumed;
 
-            rrType = NTOHS(*(uint16_t*)&pContext->responseBuffer[offset]);
-            rrClass = NTOHS(*(uint16_t*)&pContext->responseBuffer[offset + 2]);
-            rrTtl = NTOHL(*(uint32_t*)&pContext->responseBuffer[offset + 4]);
-            rrDataLen = NTOHS(*(uint16_t*)&pContext->responseBuffer[offset + 8]);
+            memcpy(&raw16, &pContext->responseBuffer[offset], sizeof(uint16_t));
+            rrType = NTOHS(raw16);
+            memcpy(&raw16, &pContext->responseBuffer[offset + 2], sizeof(uint16_t));
+            rrClass = NTOHS(raw16);
+            memcpy(&raw32, &pContext->responseBuffer[offset + 4], sizeof(uint32_t));
+            rrTtl = NTOHL(raw32);
+            memcpy(&raw16, &pContext->responseBuffer[offset + 8], sizeof(uint16_t));
+            rrDataLen = NTOHS(raw16);
             offset += 10;
 
             if ((offset + rrDataLen) > kResponseLen)
             {
+              result = -EPROTO;
               break;
             }
 
@@ -1285,21 +1305,29 @@ static int32_t _ProcessDNSResponse(S_ResolveContext*    pContext,
                              MODULE_NAME,
                              "CNAME record found: %s -> (CNAME)",
                              pContext->rrName);
+                consumed = 0;
                 result = _DecodeName(pContext->responseBuffer,
-                                     kResponseLen,
+                                     offset + rrDataLen,
                                      offset,
                                      pContext->nextCname,
-                                     DNS_MAX_HOSTNAME_LENGTH,
-                                     NULL);
-                if (result >= 0)
+                                     sizeof(pContext->nextCname),
+                                     &consumed);
+                if (result >= 0 && consumed == rrDataLen)
                 {
                   _StripTrailingDot(pContext->nextCname);
-                  _StripTrailingDot(pContext->targetName);
                   strncpy(pContext->targetName,
                           pContext->nextCname,
                           DNS_MAX_HOSTNAME_LENGTH);
                   pContext->targetName[DNS_MAX_HOSTNAME_LENGTH] = '\0';
+                  if (rrTtl < *pTtlSec)
+                  {
+                    *pTtlSec = rrTtl;
+                  }
                   *pCnameRedirected = true;
+                }
+                else
+                {
+                  result = -EPROTO;
                 }
               }
               else if (rrType == (uint16_t)kType)
@@ -1314,14 +1342,20 @@ static int32_t _ProcessDNSResponse(S_ResolveContext*    pContext,
                 {
                   memcpy(pResolvedIP, &pContext->responseBuffer[offset], 4);
                   *pQuerySuccess = true;
-                  *pTtlSec = rrTtl;
+                  if (rrTtl < *pTtlSec)
+                  {
+                    *pTtlSec = rrTtl;
+                  }
                   break;
                 }
                 else if (kType == DNS_ENTRY_TYPE_AAAA && rrDataLen == 16)
                 {
                   memcpy(pResolvedIP, &pContext->responseBuffer[offset], 16);
                   *pQuerySuccess = true;
-                  *pTtlSec = rrTtl;
+                  if (rrTtl < *pTtlSec)
+                  {
+                    *pTtlSec = rrTtl;
+                  }
                   break;
                 }
               }
@@ -1407,11 +1441,13 @@ static int32_t _SendDNSQuery(S_ResolveContext*    pContext,
   uint16_t     srcPort;
   int32_t      internalResult;
   uint64_t     startTime;
+  uint16_t     qTypeNbo;
+  uint16_t     qClassNbo;
 
   /* Initialize values */
   *pCnameRedirected = false;
   *pQuerySuccess    = false;
-  *pTtlSec          = 0;
+  *pTtlSec          = DNS_MAX_TTL_SEC;
 
   /* Initialize the query buffer */
   memset(pContext->queryBuffer, 0, sizeof(pContext->queryBuffer));
@@ -1429,8 +1465,10 @@ static int32_t _SendDNSQuery(S_ResolveContext*    pContext,
   {
     /* Set the query type and class */
     txLen = sizeof(S_DNSHeader) + nameLen;
-    *(uint16_t*)&pContext->queryBuffer[txLen]      = HTONS(kType);
-    *(uint16_t*)&pContext->queryBuffer[txLen + 2U] = HTONS(DNS_CLASS_IN);
+    qTypeNbo  = HTONS(kType);
+    qClassNbo = HTONS(DNS_CLASS_IN);
+    memcpy(&pContext->queryBuffer[txLen], &qTypeNbo, sizeof(uint16_t));
+    memcpy(&pContext->queryBuffer[txLen + 2U], &qClassNbo, sizeof(uint16_t));
     txLen += 4;
 
     /* Opend the UDP socket */
@@ -1471,9 +1509,8 @@ static int32_t _SendDNSQuery(S_ResolveContext*    pContext,
           srcPort = 0;
           /* Wait for the response */
           startTime = TimeGetUptime();
-          result    = 0;
-          while ((TimeGetUptime() - startTime) < DNS_RESPONSE_TIMEOUT_NS &&
-                 result <= 0)
+          result    = -ETIMEDOUT;
+          while ((TimeGetUptime() - startTime) < DNS_RESPONSE_TIMEOUT_NS)
           {
             result = UDPReceiveFrom(udpHandle,
                                     pContext->responseBuffer,
@@ -1482,42 +1519,43 @@ static int32_t _SendDNSQuery(S_ResolveContext*    pContext,
                                     &srcPort,
                                     false,
                                     0);
-            if (result <= 0)
+            if (result > 0)
+            {
+              result = _ProcessDNSResponse(pContext,
+                                           (size_t)result,
+                                           kType,
+                                           pResolvedIP,
+                                           pCnameRedirected,
+                                           pQuerySuccess,
+                                           pTtlSec,
+                                           pHeader->transactionId,
+                                           srcIp,
+                                           srcPort,
+                                           *pDnsIp);
+              if (result != -EINVAL)
+              {
+                break;
+              }
+              result = -ETIMEDOUT;
+            }
+            else if (result < 0 && result != -EAGAIN)
+            {
+              break;
+            }
+            else
             {
               SleepNs(DNS_RESPONSE_DELAY_NS, NULL);
             }
           }
-          if (result > 0)
+          if (result >= 0 ||
+              result == -ENOENT ||
+              result == -EMSGSIZE ||
+              result == -EPROTO)
           {
-            KERNEL_DEBUG(DNS_DEBUG_ENABLED,
-                         MODULE_NAME,
-                         "Received DNS response for hostname='%s', type=%d from "
-                         "server %u.%u.%u.%u",
-                         pContext->currentName,
-                         kType,
-                         srcIp & 0xFF,
-                         (srcIp >> 8) & 0xFF,
-                         (srcIp >> 16) & 0xFF,
-                         (srcIp >> 24) & 0xFF);
-            /* Process the response */
-            result = _ProcessDNSResponse(pContext,
-                                         (size_t)result,
-                                         kType,
-                                         pResolvedIP,
-                                         pCnameRedirected,
-                                         pQuerySuccess,
-                                         pTtlSec,
-                                         pHeader->transactionId,
-                                         srcIp,
-                                         srcPort,
-                                         *pDnsIp);
-            if (result >= 0)
-            {
-              /* Successful response processed */
-              break;
-            }
+            /* Definitive response processed */
+            break;
           }
-          else
+          if (result == -ETIMEDOUT)
           {
             KERNEL_DEBUG(DNS_DEBUG_ENABLED,
                          MODULE_NAME,
@@ -1558,6 +1596,7 @@ static int32_t _PerformDNSQuery(S_ResolveContext*    pContext,
   size_t   i;
   size_t   j;
   uint32_t ttlSec;
+  uint32_t minTtl;
   uint64_t ttlNew;
   bool     cnameRedirected;
   bool     querySuccess;
@@ -1569,12 +1608,14 @@ static int32_t _PerformDNSQuery(S_ResolveContext*    pContext,
   pContext->currentName[DNS_MAX_HOSTNAME_LENGTH] = '\0';
   _StripTrailingDot(pContext->currentName);
 
+  minTtl = DNS_MAX_TTL_SEC;
+
   /* Perform the DNS query and handle CNAME redirection */
   for (i = 0; i < DNS_MAX_CNAME_REDIRECTS; ++i)
   {
-    ttlSec = 0;
+    ttlSec          = DNS_MAX_TTL_SEC;
     cnameRedirected = false;
-    querySuccess = false;
+    querySuccess    = false;
 
     for (j = 0; j < kDnsCount; ++j)
     {
@@ -1610,6 +1651,14 @@ static int32_t _PerformDNSQuery(S_ResolveContext*    pContext,
                    "Resolved hostname: %s, TTL: %u seconds",
                    pContext->currentName,
                    ttlSec);
+      if (ttlSec < minTtl)
+      {
+        minTtl = ttlSec;
+      }
+      if (minTtl < DNS_MIN_TTL_SEC)
+      {
+        minTtl = DNS_MIN_TTL_SEC;
+      }
       if (ttlSec < DNS_MIN_TTL_SEC)
       {
         ttlSec = DNS_MIN_TTL_SEC;
@@ -1618,12 +1667,11 @@ static int32_t _PerformDNSQuery(S_ResolveContext*    pContext,
       {
         ttlSec = DNS_MAX_TTL_SEC;
       }
-      ttlNew = (uint64_t)ttlSec + (TimeGetUptime() / 1000000000ULL);
+      ttlNew = (uint64_t)minTtl + (TimeGetUptime() / 1000000000ULL);
       _AddEntry(pContext->cleanHostname, kType, pResolvedIP, ttlNew);
-      if (strncmp(pContext->currentName,
-                  pContext->cleanHostname,
-                  DNS_MAX_HOSTNAME_LENGTH) != 0)
+      if (_CompareDomains(pContext->currentName, pContext->cleanHostname) == false)
       {
+        ttlNew = (uint64_t)ttlSec + (TimeGetUptime() / 1000000000ULL);
         _AddEntry(pContext->currentName, kType, pResolvedIP, ttlNew);
         KERNEL_DEBUG(DNS_DEBUG_ENABLED,
                      MODULE_NAME,
@@ -1639,6 +1687,10 @@ static int32_t _PerformDNSQuery(S_ResolveContext*    pContext,
     else if (cnameRedirected == true)
     {
       /* Follow the CNAME redirection */
+      if (ttlSec < minTtl)
+      {
+        minTtl = ttlSec;
+      }
       strncpy(pContext->currentName,
               pContext->nextCname,
               DNS_MAX_HOSTNAME_LENGTH);
@@ -1675,7 +1727,35 @@ static int32_t _Resolve(const char*          kpHostname,
 
   if (kpHostname != NULL && pResolvedIP != NULL && kpHostname[0] != '\0')
   {
-    pContext = KMalloc(sizeof(S_ResolveContext), KMALLOC_FREE_POOL);
+    if (strlen(kpHostname) > DNS_MAX_HOSTNAME_LENGTH)
+    {
+      return -ENAMETOOLONG;
+    }
+    /* Check IP literals before stripping trailing dot */
+    if (_ParseIPv4Literal(kpHostname, &parsedV4) == true)
+    {
+      if (kType == DNS_ENTRY_TYPE_A)
+      {
+        *(uint32_t*)pResolvedIP = parsedV4;
+        return 0;
+      }
+      return -EINVAL;
+    }
+    if (_ParseIPv6Literal(kpHostname, parsedV6) == true)
+    {
+      if (kType == DNS_ENTRY_TYPE_AAAA)
+      {
+        memcpy(pResolvedIP, parsedV6, sizeof(parsedV6));
+        return 0;
+      }
+      return -EINVAL;
+    }
+
+    pContext = KMalloc(sizeof(S_ResolveContext));
+    if (pContext == NULL)
+    {
+      return -ENOMEM;
+    }
 
     /* Prepare the hostname for resolution */
     strncpy(pContext->cleanHostname, kpHostname, DNS_MAX_HOSTNAME_LENGTH);
@@ -1689,68 +1769,44 @@ static int32_t _Resolve(const char*          kpHostname,
 
     if (pContext->cleanHostname[0] != '\0')
     {
-      /* Check IPv4 format */
-      if (_ParseIPv4Literal(pContext->cleanHostname, &parsedV4) == true)
+      /* Get the current time in seconds */
+      currentTime = TimeGetUptime() / 1000000000ULL;
+
+      /* Check if the hostname is already in the cache */
+      inCache = _FindEntry(pContext->cleanHostname,
+                           kType,
+                           currentTime,
+                           (S_DNSIpEntry*)pResolvedIP);
+
+      if (inCache == false)
       {
-        if (kType == DNS_ENTRY_TYPE_A)
+        pDnsIps = NetManagerGetAvailableDNS(&dnsCount);
+
+        if (pDnsIps != NULL && dnsCount > 0)
         {
-          *(uint32_t*)pResolvedIP = parsedV4;
-          result = 0;
+          /* Perform DNS resolution using the available DNS servers */
+          result = _PerformDNSQuery(pContext,
+                                    kType,
+                                    pResolvedIP,
+                                    pDnsIps,
+                                    dnsCount);
+          NetManagerReleaseDNS(pDnsIps);
         }
         else
         {
-          result = -EINVAL;
-        }
-      }
-      else if (_ParseIPv6Literal(pContext->cleanHostname, parsedV6) == true)
-      {
-        if (kType == DNS_ENTRY_TYPE_AAAA)
-        {
-          memcpy(pResolvedIP, parsedV6, sizeof(parsedV6));
-          result = 0;
-        }
-        else
-        {
-          result = -EINVAL;
+          if (pDnsIps != NULL)
+          {
+            NetManagerReleaseDNS(pDnsIps);
+          }
+          KERNEL_DEBUG(DNS_DEBUG_ENABLED,
+                       MODULE_NAME,
+                       "No available DNS servers for resolution");
+          result = -ENETUNREACH;
         }
       }
       else
       {
-        /* Get the current time in seconds */
-        currentTime = TimeGetUptime() / 1000000000ULL;
-
-        /* Check if the hostname is already in the cache */
-        inCache = _FindEntry(pContext->cleanHostname,
-                             kType,
-                             currentTime,
-                             (S_DNSIpEntry*)pResolvedIP);
-
-        if (inCache == false)
-        {
-          pDnsIps = NetManagerGetAvailableDNS(&dnsCount);
-
-          if (pDnsIps != NULL && dnsCount > 0)
-          {
-            /* Perform DNS resolution using the available DNS servers */
-            result = _PerformDNSQuery(pContext,
-                                      kType,
-                                      pResolvedIP,
-                                      pDnsIps,
-                                      dnsCount);
-            NetManagerReleaseDNS(pDnsIps);
-          }
-          else
-          {
-            KERNEL_DEBUG(DNS_DEBUG_ENABLED,
-                        MODULE_NAME,
-                        "No available DNS servers for resolution");
-            result = -ENETUNREACH;
-          }
-        }
-        else
-        {
-          result = 0;
-        }
+        result = 0;
       }
     }
     else
@@ -1790,7 +1846,7 @@ static int32_t _EncodeQName(const char*  kpHostname,
   labelLenIdx = 0U;
   labelLen    = 0U;
 
-  if (kpHostname != NULL && pOutBuf != NULL && kMaxLen >= 2U)
+  if (kpHostname != NULL && pOutBuf != NULL && pOutWritten != NULL && kMaxLen >= 2U)
   {
     pOutBuf[outIdx++] = 0U;
     retVal = 0;
@@ -1862,7 +1918,7 @@ static int32_t _DecodeName(const uint8_t* kpPacket,
   int32_t  retVal;
   uint8_t  len;
 
-  if (kpPacket != NULL && pOutName != NULL && kStartOffset < kPacketLen)
+  if (kpPacket != NULL && pOutName != NULL && kOutMaxLen > 0U && kStartOffset < kPacketLen)
   {
     cur      = kStartOffset;
     outIdx   = 0U;
@@ -1999,12 +2055,12 @@ void DNSFlushCache(void)
                "Flushing DNS cache");
 
   KERNEL_ENTER_CRITICAL_LOCAL(intState);
-  SpinlockAcquire(&sDnsCacheLock);
+  SpinlockAcquireISR(&sDnsCacheLock);
 
   /* Invalidate all cache entries. */
   _InitCache();
 
-  SpinlockRelease(&sDnsCacheLock);
+  SpinlockReleaseISR(&sDnsCacheLock);
   KERNEL_EXIT_CRITICAL_LOCAL(intState);
 }
 

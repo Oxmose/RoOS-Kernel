@@ -6,9 +6,11 @@
  * @details These tests exercise the DeviceManager, PCIe, AHCI and disk
  * manager through their public VFS interface.
  ******************************************************************************/
-#ifdef _TESTING_FRAMEWORK_ENABLED
+#include <TestList.h>
+#if defined(_TESTING_FRAMEWORK_ENABLED) && TEST_STORAGE_ENABLED
 
 #include <IOCTL.h>
+#include <errno.h>
 #include <string.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -219,7 +221,7 @@ static void _TestStoragePartitionBoundary(void)
                           partitionSize, readSize, TEST_STORAGE_ENABLED);
     readSize = VFSRead(fd, &byte, sizeof(byte));
     TEST_POINT_ASSERT_INT(TEST_STORAGE_BOUNDARY_END(i),
-                          readSize == -1, -1, readSize,
+                          readSize == -EINVAL, -EINVAL, readSize,
                           TEST_STORAGE_ENABLED);
     TEST_POINT_ASSERT_INT(TEST_STORAGE_BOUNDARY_CLOSE(i),
                           VFSClose(fd) == 0, 1, 0, TEST_STORAGE_ENABLED);

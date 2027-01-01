@@ -18,8 +18,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __NET_ICMP_H_
-#define __NET_ICMP_H_
+#ifndef NET_ICMP_H_
+#define NET_ICMP_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -289,6 +289,6 @@ ssize_t ICMPRequestTimestamp(S_NetworkDevice* pDevice,
                              uint32_t*        pOriginateTimestamp,
                              uint32_t*        pReceiveTimestamp,
                              uint32_t*        pTransmitTimestamp);
-#endif /* #ifndef __NET_ICMP_H_ */
+#endif /* #ifndef NET_ICMP_H_ */
 
 /************************************ EOF *************************************/

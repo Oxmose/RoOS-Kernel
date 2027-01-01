@@ -13,8 +13,8 @@
  * settings that the user can set before generating the kernel's binary.
  ******************************************************************************/
 
-#ifndef __GLOBAL_CONFIG_H_
-#define __GLOBAL_CONFIG_H_
+#ifndef GLOBAL_CONFIG_H_
+#define GLOBAL_CONFIG_H_
 
 /* Architecture definitions */
 #define ARCH_64_BITS
@@ -31,7 +31,7 @@
 
 /**************************** SYSTEM CONFIGURATION ****************************/
 /* Maximal number of CPU supported by the architecture */
-#define SOC_MAX_CPU_COUNT 64
+#define SOC_MAX_CPU_COUNT 32
 /* Scheduler tick frequency in HZ */
 #define CONFIG_SCHEDULER_TICK_FREQUENCY_HZ 200
 /* UART configuration */
@@ -102,5 +102,6 @@
 #define ICMP_DEBUG_ENABLED 0
 #define DHCP_DEBUG_ENABLED 0
 #define DNS_DEBUG_ENABLED 0
+#define MEMORY_DEBUG_ENABLED 0
 
 #endif /* ifndef __GLOBAL_CONFIG_H_ */

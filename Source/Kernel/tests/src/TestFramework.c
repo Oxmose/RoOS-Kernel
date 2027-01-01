@@ -313,7 +313,7 @@ void TestFrameworkInit(void)
 
 void TestFrameworkEnd(void)
 {
-  uint32_t        i;
+  volatile uint32_t        i;
   S_TestItem*     pTestCursor;
   uint32_t        intState;
   S_IPIParameters params;
@@ -324,7 +324,7 @@ void TestFrameworkEnd(void)
 
   CPUSendIPI(CPU_IPI_BROADCAST_TO_OTHER, &params);
 
-  for (i = 0; i < 100000; ++i)
+  for (i = 0; i < 100000000; ++i)
   {
     CPUPause();
   }

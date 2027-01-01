@@ -16,8 +16,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __LIB_USER_LIBC_INTERNAL_H_
-#define __LIB_USER_LIBC_INTERNAL_H_
+#ifndef LIB_USER_LIBC_INTERNAL_H_
+#define LIB_USER_LIBC_INTERNAL_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -124,6 +124,6 @@ void CPUMemoryFenceAcquire(void);
 void CPUMemoryFenceRelease(void);
 
 
-#endif /* #ifndef __LIB_USER_LIBC_INTERNAL_H_ */
+#endif /* #ifndef LIB_USER_LIBC_INTERNAL_H_ */
 
 /************************************ EOF *************************************/

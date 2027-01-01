@@ -3,7 +3,8 @@
  *
  * @brief Kernel libc integration tests.
  ******************************************************************************/
-#ifdef _TESTING_FRAMEWORK_ENABLED
+#include <TestList.h>
+#if defined(_TESTING_FRAMEWORK_ENABLED) && TEST_LIBC_ENABLED
 
 /*******************************************************************************
  * INCLUDES
@@ -449,14 +450,16 @@ void LibcTest(void)
                           TEST_LIBC_ENABLED);
   result = snprintf(buffer, 5, "abcdef");
   TEST_POINT_ASSERT_INT(TEST_LIBC_FORMAT_ID + 2,
-                        result == 4 && buffer[4] == 0,
-                        4,
+                        result == 6 && memcmp(buffer, "abcd", 4) == 0 &&
+                          buffer[4] == 0,
+                        6,
                         result,
                         TEST_LIBC_ENABLED);
+  result = snprintf(NULL, 0, "x");
   TEST_POINT_ASSERT_INT(TEST_LIBC_FORMAT_ID + 3,
-                        snprintf(NULL, 0, "x") == -1,
-                        -1,
-                        snprintf(NULL, 0, "x"),
+                        result == 1,
+                        1,
+                        result,
                         TEST_LIBC_ENABLED);
   result = _CallVsnprintf(buffer, sizeof(buffer), "%u:%s", 7U, "ok");
   TEST_POINT_ASSERT_INT(TEST_LIBC_FORMAT_ID + 4,
@@ -514,6 +517,6 @@ void LibcTest(void)
   TEST_FRAMEWORK_END();
 }
 
-#endif /* #ifdef _TESTING_FRAMEWORK_ENABLED */
+#endif /* TEST_LIBC_ENABLED */
 
 /************************************ EOF *************************************/

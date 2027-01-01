@@ -20,8 +20,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __CORE_KERNEL_QUEUE_H_
-#define __CORE_KERNEL_QUEUE_H_
+#ifndef CORE_KERNEL_QUEUE_H_
+#define CORE_KERNEL_QUEUE_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -57,7 +57,7 @@ typedef struct S_KernelQueueNode
   void* pData;
 
   /** @brief Node's allocation pool. */
-  S_ProcessHeap* pAllocPool;
+  S_KernelHeap* pAllocPool;
 } S_KernelQueueNode;
 
 /** @brief Queue structure. */
@@ -72,7 +72,7 @@ typedef struct
   volatile size_t size;
 
   /** @brief Queue's allocation pool. */
-  S_ProcessHeap* pAllocPool;
+  S_KernelHeap* pAllocPool;
 } S_KernelQueue;
 
 /*******************************************************************************
@@ -109,7 +109,7 @@ typedef struct
  *
  * @return The node pointer is returned.
  */
-S_KernelQueueNode* KQueueCreateNode(void* pData, S_ProcessHeap* pHeapPool);
+S_KernelQueueNode* KQueueCreateNode(void* pData, S_KernelHeap* pHeapPool);
 
 /**
  * @brief Initializes a new queue node.
@@ -144,7 +144,7 @@ void KQueueDestroyNode(S_KernelQueueNode** ppNode);
  *
  * @return A pointer to the create queue is returned.
  */
-S_KernelQueue* KQueueCreate(S_ProcessHeap* pHeapPool);
+S_KernelQueue* KQueueCreate(S_KernelHeap* pHeapPool);
 
 /**
  * @brief Deletes a previously created queue.
@@ -240,11 +240,9 @@ size_t KQueueSize(const S_KernelQueue* kpQueue);
  * freed using the kfree function.
  *
  * @param[in, out] pQueue The queue to clean.
- * @param[in] kCleanData Tells if the data in the detroyed node should be freed
- * using the kfree function.
  */
 void KQueueClean(S_KernelQueue* pQueue);
 
-#endif /* #ifndef __CORE_KERNEL_QUEUE_H_ */
+#endif /* #ifndef CORE_KERNEL_QUEUE_H_ */
 
 /************************************ EOF *************************************/

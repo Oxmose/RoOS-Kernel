@@ -16,7 +16,8 @@
  *
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
-#ifdef _TESTING_FRAMEWORK_ENABLED
+#include <TestList.h>
+#if defined(_TESTING_FRAMEWORK_ENABLED) && TEST_OS_KMUTEX_ENABLED
 
 /*******************************************************************************
  * INCLUDES
@@ -77,6 +78,10 @@ static void* _TestPrioMutexRoutine(void* args);
 static void* _TestFIFOMutexRoutine(void* args);
 static void* _TestTrylockMutexRoutine(void* args);
 static void* _TestElevationMutexRoutine(void* args);
+static void* _TestElevationDirectLockRoutine(void* args);
+static void* _TestElevationTryLockRoutine(void* args);
+static void* _TestElevationHandoffOwnerRoutine(void* args);
+static void* _TestElevationHandoffWaiterRoutine(void* args);
 
 static void _TestMutualExclusion(void);
 static void _TestRecursiveMutex(void);
@@ -379,8 +384,8 @@ static void* _TestElevationMutexRoutine(void* args)
                             TEST_OS_KMUTEX_ENABLED);
 
     TEST_POINT_ASSERT_BYTE(TEST_KMUTEX_ELEVATION_PRIO(11),
-                            pCurThread->priority == 10,
-                            10,
+                            pCurThread->priority == 9,
+                            9,
                             pCurThread->priority,
                             TEST_OS_KMUTEX_ENABLED);
 
@@ -413,8 +418,8 @@ static void* _TestElevationMutexRoutine(void* args)
                             TEST_OS_KMUTEX_ENABLED);
 
     TEST_POINT_ASSERT_BYTE(TEST_KMUTEX_ELEVATION_PRIO(15),
-                            pCurThread->priority == 10,
-                            10,
+                            pCurThread->priority == 7,
+                            7,
                             pCurThread->priority,
                             TEST_OS_KMUTEX_ENABLED);
 
@@ -845,12 +850,180 @@ static void _TestTrylockMutex(void)
   }
 }
 
+static void* _TestElevationDirectLockRoutine(void* args)
+{
+  S_KernelMutex*  pMutex;
+  S_KernelThread* pThread;
+  E_Return        error;
+
+  pMutex = (S_KernelMutex*)args;
+  pThread = GetCurrentThread();
+
+  error = KernelMutexLock(pMutex);
+  TEST_POINT_ASSERT_RCODE(TEST_KMUTEX_ELEVATION_PRIO(27),
+                          error == NO_ERROR,
+                          NO_ERROR,
+                          error,
+                          TEST_OS_KMUTEX_ENABLED);
+  TEST_POINT_ASSERT_BYTE(TEST_KMUTEX_ELEVATION_PRIO(28),
+                         pThread->priority == 10,
+                         10,
+                         pThread->priority,
+                         TEST_OS_KMUTEX_ENABLED);
+
+  error = KernelMutexUnlock(pMutex);
+  TEST_POINT_ASSERT_RCODE(TEST_KMUTEX_ELEVATION_PRIO(29),
+                          error == NO_ERROR,
+                          NO_ERROR,
+                          error,
+                          TEST_OS_KMUTEX_ENABLED);
+  TEST_POINT_ASSERT_BYTE(TEST_KMUTEX_ELEVATION_PRIO(30),
+                         pThread->priority == 12,
+                         12,
+                         pThread->priority,
+                         TEST_OS_KMUTEX_ENABLED);
+
+  return NULL;
+}
+
+static void* _TestElevationTryLockRoutine(void* args)
+{
+  S_KernelMutex*  pMutex;
+  S_KernelThread* pThread;
+  E_Return        error;
+  int32_t         lockState;
+
+  pMutex = (S_KernelMutex*)args;
+  pThread = GetCurrentThread();
+
+  error = KernelMutexTryLock(pMutex, &lockState);
+  TEST_POINT_ASSERT_RCODE(TEST_KMUTEX_ELEVATION_PRIO(31),
+                          error == NO_ERROR,
+                          NO_ERROR,
+                          error,
+                          TEST_OS_KMUTEX_ENABLED);
+  TEST_POINT_ASSERT_INT(TEST_KMUTEX_ELEVATION_PRIO(32),
+                        lockState == 1,
+                        1,
+                        lockState,
+                        TEST_OS_KMUTEX_ENABLED);
+  TEST_POINT_ASSERT_BYTE(TEST_KMUTEX_ELEVATION_PRIO(33),
+                         pThread->priority == 10,
+                         10,
+                         pThread->priority,
+                         TEST_OS_KMUTEX_ENABLED);
+
+  error = KernelMutexUnlock(pMutex);
+  TEST_POINT_ASSERT_RCODE(TEST_KMUTEX_ELEVATION_PRIO(34),
+                          error == NO_ERROR,
+                          NO_ERROR,
+                          error,
+                          TEST_OS_KMUTEX_ENABLED);
+  TEST_POINT_ASSERT_BYTE(TEST_KMUTEX_ELEVATION_PRIO(35),
+                         pThread->priority == 12,
+                         12,
+                         pThread->priority,
+                         TEST_OS_KMUTEX_ENABLED);
+
+  return NULL;
+}
+
+static void* _TestElevationHandoffOwnerRoutine(void* args)
+{
+  S_KernelMutex*  pMutex;
+  S_KernelThread* pThread;
+  E_Return        error;
+  uint32_t        waitCount;
+
+  pMutex = (S_KernelMutex*)args;
+  pThread = GetCurrentThread();
+
+  error = KernelMutexLock(pMutex);
+  TEST_POINT_ASSERT_RCODE(TEST_KMUTEX_ELEVATION_PRIO(36),
+                          error == NO_ERROR,
+                          NO_ERROR,
+                          error,
+                          TEST_OS_KMUTEX_ENABLED);
+  TEST_POINT_ASSERT_BYTE(TEST_KMUTEX_ELEVATION_PRIO(37),
+                         pThread->priority == 10,
+                         10,
+                         pThread->priority,
+                         TEST_OS_KMUTEX_ENABLED);
+
+  for (waitCount = 0;
+       waitCount < 1000 && pMutex->pWaitingList->size == 0;
+       ++waitCount)
+  {
+    SleepNs(1000000, NULL);
+  }
+  TEST_POINT_ASSERT_UINT(TEST_KMUTEX_ELEVATION_PRIO(38),
+                         pMutex->pWaitingList->size == 1,
+                         1,
+                         pMutex->pWaitingList->size,
+                         TEST_OS_KMUTEX_ENABLED);
+
+  error = KernelMutexUnlock(pMutex);
+  TEST_POINT_ASSERT_RCODE(TEST_KMUTEX_ELEVATION_PRIO(39),
+                          error == NO_ERROR,
+                          NO_ERROR,
+                          error,
+                          TEST_OS_KMUTEX_ENABLED);
+  TEST_POINT_ASSERT_BYTE(TEST_KMUTEX_ELEVATION_PRIO(40),
+                         pThread->priority == 12,
+                         12,
+                         pThread->priority,
+                         TEST_OS_KMUTEX_ENABLED);
+
+  return NULL;
+}
+
+static void* _TestElevationHandoffWaiterRoutine(void* args)
+{
+  S_KernelMutex*  pMutex;
+  S_KernelThread* pThread;
+  E_Return        error;
+
+  pMutex = (S_KernelMutex*)args;
+  pThread = GetCurrentThread();
+
+  SleepNs(10000000, NULL);
+  error = KernelMutexLock(pMutex);
+  TEST_POINT_ASSERT_RCODE(TEST_KMUTEX_ELEVATION_PRIO(41),
+                          error == NO_ERROR,
+                          NO_ERROR,
+                          error,
+                          TEST_OS_KMUTEX_ENABLED);
+  TEST_POINT_ASSERT_BYTE(TEST_KMUTEX_ELEVATION_PRIO(42),
+                         pThread->priority == 10,
+                         10,
+                         pThread->priority,
+                         TEST_OS_KMUTEX_ENABLED);
+
+  error = KernelMutexUnlock(pMutex);
+  TEST_POINT_ASSERT_RCODE(TEST_KMUTEX_ELEVATION_PRIO(43),
+                          error == NO_ERROR,
+                          NO_ERROR,
+                          error,
+                          TEST_OS_KMUTEX_ENABLED);
+  TEST_POINT_ASSERT_BYTE(TEST_KMUTEX_ELEVATION_PRIO(44),
+                         pThread->priority == 14,
+                         14,
+                         pThread->priority,
+                         TEST_OS_KMUTEX_ENABLED);
+
+  return NULL;
+}
+
 static void _TestElevationMutex(void)
 {
   S_KernelMutex mutex;
   uint32_t i;
   E_Return error;
   S_KernelThread* pThreads[4];
+  S_KernelThread* pDirectThread;
+  S_KernelThread* pTryLockThread;
+  S_KernelThread* pHandoffOwner;
+  S_KernelThread* pHandoffWaiter;
   S_CPUMask       cpuMask;
   void*           retVal;
   char            name[32] = "MUTEX_ELEVATION_TEST\0";
@@ -863,6 +1036,58 @@ static void _TestElevationMutex(void)
                           NO_ERROR,
                           error,
                           TEST_OS_KMUTEX_ENABLED);
+
+  CPU_MASK_RESET(cpuMask);
+  CPU_MASK_SET(cpuMask, 0);
+  error = CreateThread(&pDirectThread,
+                       true,
+                       12,
+                       name,
+                       0x1000,
+                       cpuMask,
+                       _TestElevationDirectLockRoutine,
+                       &mutex,
+                       NULL);
+  TEST_POINT_ASSERT_RCODE(TEST_KMUTEX_ELEVATION_PRIO(45),
+                          error == NO_ERROR,
+                          NO_ERROR,
+                          error,
+                          TEST_OS_KMUTEX_ENABLED);
+  if (error == NO_ERROR)
+  {
+    error = JoinThread(pDirectThread, &retVal);
+    TEST_POINT_ASSERT_RCODE(TEST_KMUTEX_ELEVATION_PRIO(46),
+                            error == NO_ERROR,
+                            NO_ERROR,
+                            error,
+                            TEST_OS_KMUTEX_ENABLED);
+  }
+
+  CPU_MASK_RESET(cpuMask);
+  CPU_MASK_SET(cpuMask, 0);
+  error = CreateThread(&pTryLockThread,
+                       true,
+                       12,
+                       name,
+                       0x1000,
+                       cpuMask,
+                       _TestElevationTryLockRoutine,
+                       &mutex,
+                       NULL);
+  TEST_POINT_ASSERT_RCODE(TEST_KMUTEX_ELEVATION_PRIO(47),
+                          error == NO_ERROR,
+                          NO_ERROR,
+                          error,
+                          TEST_OS_KMUTEX_ENABLED);
+  if (error == NO_ERROR)
+  {
+    error = JoinThread(pTryLockThread, &retVal);
+    TEST_POINT_ASSERT_RCODE(TEST_KMUTEX_ELEVATION_PRIO(48),
+                            error == NO_ERROR,
+                            NO_ERROR,
+                            error,
+                            TEST_OS_KMUTEX_ENABLED);
+  }
 
   CPU_MASK_RESET(cpuMask);
   CPU_MASK_SET(cpuMask, 0 % CPUGetCount());
@@ -946,6 +1171,61 @@ static void _TestElevationMutex(void)
                             error,
                             TEST_OS_KMUTEX_ENABLED);
   }
+
+  pHandoffOwner = NULL;
+  CPU_MASK_RESET(cpuMask);
+  CPU_MASK_SET(cpuMask, 0);
+  error = CreateThread(&pHandoffOwner,
+                       true,
+                       12,
+                       name,
+                       0x1000,
+                       cpuMask,
+                       _TestElevationHandoffOwnerRoutine,
+                       &mutex,
+                       NULL);
+  TEST_POINT_ASSERT_RCODE(TEST_KMUTEX_ELEVATION_PRIO(49),
+                          error == NO_ERROR,
+                          NO_ERROR,
+                          error,
+                          TEST_OS_KMUTEX_ENABLED);
+
+  pHandoffWaiter = NULL;
+  CPU_MASK_RESET(cpuMask);
+  CPU_MASK_SET(cpuMask, 0);
+  error = CreateThread(&pHandoffWaiter,
+                       true,
+                       14,
+                       name,
+                       0x1000,
+                       cpuMask,
+                       _TestElevationHandoffWaiterRoutine,
+                       &mutex,
+                       NULL);
+  TEST_POINT_ASSERT_RCODE(TEST_KMUTEX_ELEVATION_PRIO(50),
+                          error == NO_ERROR,
+                          NO_ERROR,
+                          error,
+                          TEST_OS_KMUTEX_ENABLED);
+
+  if (pHandoffOwner != NULL)
+  {
+    error = JoinThread(pHandoffOwner, &retVal);
+    TEST_POINT_ASSERT_RCODE(TEST_KMUTEX_ELEVATION_PRIO(51),
+                            error == NO_ERROR,
+                            NO_ERROR,
+                            error,
+                            TEST_OS_KMUTEX_ENABLED);
+  }
+  if (pHandoffWaiter != NULL)
+  {
+    error = JoinThread(pHandoffWaiter, &retVal);
+    TEST_POINT_ASSERT_RCODE(TEST_KMUTEX_ELEVATION_PRIO(52),
+                            error == NO_ERROR,
+                            NO_ERROR,
+                            error,
+                            TEST_OS_KMUTEX_ENABLED);
+  }
 }
 
 static void* _TestRoutine(void* args)
@@ -1020,6 +1300,6 @@ void KernelMutexTest(void)
   }
 }
 
-#endif /* #ifdef _TESTING_FRAMEWORK_ENABLED */
+#endif /* TEST_OS_KMUTEX_ENABLED */
 
 /************************************ EOF *************************************/

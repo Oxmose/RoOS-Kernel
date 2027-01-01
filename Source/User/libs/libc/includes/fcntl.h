@@ -15,8 +15,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __LIB_FCNTL_H_
-#define __LIB_FCNTL_H_
+#ifndef LIB_FCNTL_H_
+#define LIB_FCNTL_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -74,6 +74,6 @@
  */
 int open(const char* pathname, int flags, mode_t mode);
 
-#endif /* #ifndef __LIB_FCNTL_H_ */
+#endif /* #ifndef LIB_FCNTL_H_ */
 
 /************************************ EOF *************************************/

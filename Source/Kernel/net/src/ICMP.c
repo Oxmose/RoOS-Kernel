@@ -118,6 +118,8 @@ typedef struct S_PingRequest
   uint16_t sequenceNumber;
   /** @brief Target IP address of the ping request. */
   uint32_t targetIp;
+  /** @brief Network device used to transmit the request. */
+  S_NetworkDevice* pDevice;
   /** @brief Network buffer for the ping reply. */
   S_NetBuffer* pReplyBuffer;
   /** @brief Semaphore to signal the completion of the ping request. */
@@ -135,6 +137,8 @@ typedef struct S_TimestampRequest
   uint16_t sequenceNumber;
   /** @brief Target IP address of the timestamp request. */
   uint32_t targetIp;
+  /** @brief Network device used to transmit the request. */
+  S_NetworkDevice* pDevice;
   /** @brief Network buffer for the timestamp reply. */
   S_NetBuffer* pReplyBuffer;
   /** @brief Semaphore to signal the completion of the timestamp request. */
@@ -298,6 +302,7 @@ static void _HandleEchoReply(S_NetBuffer*   pBuffer,
     {
       if (pPingRequest->identifier == NTOHS(pICMPEcho->identifier) &&
           pPingRequest->sequenceNumber == NTOHS(pICMPEcho->sequenceNumber) &&
+          (pPingRequest->pDevice == NULL || pPingRequest->pDevice == pBuffer->pDevice) &&
           (pPingRequest->targetIp == kSrcIp ||
            IPV4IsBroadcastOrMulticast(pBuffer->pDevice,
                                        pPingRequest->targetIp) == true))
@@ -360,7 +365,8 @@ static void _HandleEchoRequest(S_NetBuffer*   pBuffer,
 
   /* Validate the source IP address */
   isInvalid = IPV4IsBroadcastOrMulticast(pBuffer->pDevice, kDstIp) ||
-              IPV4IsBroadcastOrMulticast(pBuffer->pDevice, kSrcIp);
+              IPV4IsBroadcastOrMulticast(pBuffer->pDevice, kSrcIp) ||
+              (pBuffer->pDevice->ipv4Address == IPV4_ADDR_ANY);
 
   if (isInvalid == false &&
       pBuffer->length >= sizeof(S_ICMPEcho))
@@ -458,6 +464,7 @@ static void _HandleTimestampReply(S_NetBuffer*   pBuffer,
     {
       if (pTimeRequest->identifier == NTOHS(pICMPTimestamp->identifier) &&
           pTimeRequest->sequenceNumber == NTOHS(pICMPTimestamp->sequenceNumber) &&
+          (pTimeRequest->pDevice == NULL || pTimeRequest->pDevice == pBuffer->pDevice) &&
           (pTimeRequest->targetIp == kSrcIp ||
            IPV4IsBroadcastOrMulticast(pBuffer->pDevice,
                                        pTimeRequest->targetIp) == true))
@@ -524,7 +531,8 @@ static void _HandleTimestampRequest(S_NetBuffer*   pBuffer,
 
   /* Validate the source IP address */
   isInvalid = IPV4IsBroadcastOrMulticast(pBuffer->pDevice, kDstIp) ||
-              IPV4IsBroadcastOrMulticast(pBuffer->pDevice, kSrcIp);
+              IPV4IsBroadcastOrMulticast(pBuffer->pDevice, kSrcIp) ||
+              (pBuffer->pDevice->ipv4Address == IPV4_ADDR_ANY);
   if (isInvalid == false &&
       pBuffer->length >= sizeof(S_ICMPTimestampRequest))
   {
@@ -623,9 +631,12 @@ static void _HandleICMPError(const uint8_t  kType,
       origIhlBytes = (kpOrigIP->versionIHL & 0x0FU) * 4U;
       if ((kpOrigIP->versionIHL >> 4U) == 4U &&
           origIhlBytes >= IPV4_HEADER_MIN_LEN &&
+          (NTOHS(kpOrigIP->flagsFragmentOffset) & 0x1FFFU) == 0U &&
           quotedLen >= (origIhlBytes + ICMP_QUOTE_BYTES))
       {
-        if (kpOrigIP->srcIPAddress == pBuffer->pDevice->ipv4Address)
+        if (pBuffer->pDevice != NULL &&
+            pBuffer->pDevice->ipv4Address != IPV4_ADDR_ANY &&
+            kpOrigIP->srcIPAddress == pBuffer->pDevice->ipv4Address)
         {
           kpPorts = (const S_ICMPQuotedPorts*)(kpQuotedData + origIhlBytes);
 
@@ -695,7 +706,7 @@ void ICMPReceiveFrame(S_NetBuffer*   pBuffer,
   S_ICMPHeader* pICMPHeader;
   uint16_t      checkSum;
 
-  if (pBuffer != NULL && pBuffer->length >= sizeof(S_ICMPHeader))
+  if (pBuffer != NULL && pBuffer->pDevice != NULL && pBuffer->length >= sizeof(S_ICMPHeader))
   {
     pICMPHeader = (S_ICMPHeader*)NetBufferPull(pBuffer, sizeof(S_ICMPHeader));
     if (pICMPHeader != NULL)
@@ -972,7 +983,7 @@ ssize_t ICMPSendError(S_NetBuffer*   pBuffer,
             pICMPHeader->code     = kCode;
             pICMPHeader->checksum = 0;
 
-            *(uint32_t*)(pErrorBuffer->pData + sizeof(S_ICMPHeader)) = kRestWord;
+            *(uint32_t*)(pErrorBuffer->pData + sizeof(S_ICMPHeader)) = HTONL(kRestWord);
 
             /* Copy the quoted original IPv4 header + 8 bytes of payload */
             memcpy(pErrorBuffer->pData + sizeof(S_ICMPHeader) + sizeof(uint32_t),
@@ -1215,6 +1226,7 @@ ssize_t ICMPPing(S_NetworkDevice* pDevice,
   S_KernelSemaphore semaphore;
   S_PingRequest*    pPrev;
   bool              wasInList;
+  uint64_t          timeoutNs;
 
   /* Initialize the ping request structure */
   pingRequest.identifier     = kIdentifier;
@@ -1230,6 +1242,7 @@ ssize_t ICMPPing(S_NetworkDevice* pDevice,
 
   if (pDevice != NULL)
   {
+    pingRequest.pDevice = pDevice;
     /* Create a semaphore for the ping request */
     error = KernelSemaphoreInit(&semaphore, KSEMAPHORE_FLAG_QUEUING_PRIO, 0);
     if (error == NO_ERROR)
@@ -1250,8 +1263,10 @@ ssize_t ICMPPing(S_NetworkDevice* pDevice,
                                     kAdditionalDataLength);
       if (retCode == (ssize_t)kAdditionalDataLength)
       {
-        error = KernelSemaphoreWait(pingRequest.pSemaphore,
-                                    kTimeoutMs * 1000000ULL);
+        timeoutNs = (kTimeoutMs == 0U) ?
+                    INFINITE_TIME_VALUE :
+                    (kTimeoutMs * 1000000ULL);
+        error = KernelSemaphoreWait(pingRequest.pSemaphore, timeoutNs);
         if (error != NO_ERROR)
         {
           wasInList = false;
@@ -1301,8 +1316,26 @@ ssize_t ICMPPing(S_NetworkDevice* pDevice,
         }
         else
         {
-          *ppReplyBuffer = pingRequest.pReplyBuffer;
-          retCode = pingRequest.pReplyBuffer->length;
+          if (pingRequest.pReplyBuffer != NULL)
+          {
+            retCode = pingRequest.pReplyBuffer->length;
+            if (ppReplyBuffer != NULL)
+            {
+              *ppReplyBuffer = pingRequest.pReplyBuffer;
+            }
+            else
+            {
+              NetBufferFree(pingRequest.pReplyBuffer);
+            }
+          }
+          else
+          {
+            if (ppReplyBuffer != NULL)
+            {
+              *ppReplyBuffer = NULL;
+            }
+            retCode = -EINTR;
+          }
         }
       }
       else
@@ -1393,18 +1426,36 @@ ssize_t ICMPRequestTimestamp(S_NetworkDevice* pDevice,
   S_TimestampRequest*     pPrev;
   S_ICMPTimestampRequest* pICMPTimestamp;
   bool                    wasInList;
+  uint64_t                timeoutNs;
+
+  if (pOriginateTimestamp == NULL ||
+      pReceiveTimestamp == NULL ||
+      pTransmitTimestamp == NULL)
+  {
+    return -EINVAL;
+  }
+
+  if (pDevice == NULL)
+  {
+    pDevice = IPV4GetRouteDevice(kDstIp);
+
+    if (pDevice == NULL)
+    {
+      KERNEL_DEBUG(ICMP_DEBUG_ENABLED,
+                  MODULE_NAME,
+                  "Failed to find route to destination IP: dstIp=0x%08X",
+                  kDstIp);
+      return -ENETUNREACH;
+    }
+  }
 
   /* Initialize the timestamp request structure */
   request.identifier     = kIdentifier;
   request.sequenceNumber = kSequenceNumber;
   request.targetIp       = kDstIp;
+  request.pDevice        = pDevice;
   request.pReplyBuffer   = NULL;
   request.pSemaphore     = &semaphore;
-
-  if (pDevice == NULL)
-  {
-    pDevice = IPV4GetRouteDevice(kDstIp);
-  }
 
   /* Create a semaphore for the timestamp request */
   error = KernelSemaphoreInit(&semaphore, KSEMAPHORE_FLAG_QUEUING_PRIO, 0);
@@ -1425,7 +1476,10 @@ ssize_t ICMPRequestTimestamp(S_NetworkDevice* pDevice,
                                        pOriginateTimestamp);
     if (retCode > 0)
     {
-      error = KernelSemaphoreWait(request.pSemaphore, kTimeoutMs * 1000000ULL);
+      timeoutNs = (kTimeoutMs == 0U) ?
+                  INFINITE_TIME_VALUE :
+                  (kTimeoutMs * 1000000ULL);
+      error = KernelSemaphoreWait(request.pSemaphore, timeoutNs);
       if (error != NO_ERROR)
       {
         wasInList = false;
@@ -1471,11 +1525,18 @@ ssize_t ICMPRequestTimestamp(S_NetworkDevice* pDevice,
       }
       else
       {
-        pICMPTimestamp = (S_ICMPTimestampRequest*)request.pReplyBuffer->pData;
-        *pReceiveTimestamp  = NTOHL(pICMPTimestamp->receiveTimestamp);
-        *pTransmitTimestamp = NTOHL(pICMPTimestamp->transmitTimestamp);
-        NetBufferFree(request.pReplyBuffer);
-        retCode = 0;
+        if (request.pReplyBuffer != NULL)
+        {
+          pICMPTimestamp = (S_ICMPTimestampRequest*)request.pReplyBuffer->pData;
+          *pReceiveTimestamp  = NTOHL(pICMPTimestamp->receiveTimestamp);
+          *pTransmitTimestamp = NTOHL(pICMPTimestamp->transmitTimestamp);
+          NetBufferFree(request.pReplyBuffer);
+          retCode = 0;
+        }
+        else
+        {
+          retCode = -EINTR;
+        }
       }
     }
     else

@@ -23,6 +23,8 @@
 /* Included headers */
 #include <Panic.h>
 #include <IOCTL.h>
+#include <string.h>
+#include <errno.h>
 #include <Memory.h>
 #include <stdint.h>
 #include <stddef.h>
@@ -54,7 +56,7 @@
 #define RAMDISK_FDT_DEVICE_PROP "device"
 
 /** @brief The size in bytes of a RamDisk block */
-#define RAMDISK_BLOCK_SIZE 512
+#define RAMDISK_BLOCK_SIZE 512U
 
 /*******************************************************************************
  * STRUCTURES AND TYPES
@@ -98,7 +100,7 @@ typedef struct
  *
 */
 #define RAMDISK_ASSERT(COND, MSG, ERROR) {              \
-  if ((COND) == false)                                   \
+  if ((COND) == false)                                  \
   {                                                     \
     PANIC(ERROR, MODULE_NAME, MSG, false, false);       \
   }                                                     \
@@ -279,7 +281,12 @@ static E_Return _Attach(const S_FDTNode* kpFdtNode)
   E_Return             error;
 
   /* Create the driver controller structure */
-  pCtrl = KMalloc(sizeof(S_RAMDiskController), KMALLOC_FREE_POOL);
+  pCtrl = KMalloc(sizeof(S_RAMDiskController));
+  if (pCtrl == NULL)
+  {
+    return ERR_NO_MEMORY;
+  }
+
   memset(pCtrl, 0, sizeof(S_RAMDiskController));
 
   retCode = KernelMutexInit(&pCtrl->lock,
@@ -299,6 +306,14 @@ static E_Return _Attach(const S_FDTNode* kpFdtNode)
       pCtrl->startVirtAddr = (void*)FDTTOCPU32(*kpPtrProp);
 #endif
 
+      if (pCtrl->size == 0)
+      {
+        error = KernelMutexDestroy(&pCtrl->lock);
+        RAMDISK_ASSERT(error == NO_ERROR, "Failed to destroy mutex", error);
+        KFree(pCtrl);
+        return ERR_INVALID_VALUE;
+      }
+
       /* Map the ramdisk in memory */
       pCtrl->startVirtAddr = MemoryKernelMap(pCtrl->startVirtAddr,
                                               pCtrl->size,
@@ -310,7 +325,7 @@ static E_Return _Attach(const S_FDTNode* kpFdtNode)
       {
         /* Get the device path */
         kpStrProp = FDTGetProp(kpFdtNode, RAMDISK_FDT_DEVICE_PROP, &propLen);
-        if (kpStrProp != NULL && propLen  != 0)
+        if (kpStrProp != NULL && propLen > 1 && kpStrProp[propLen - 1] == 0)
         {
           /* Register the driver */
           pCtrl->vfsDriver = RegisterVFSDriver(kpStrProp,
@@ -374,22 +389,24 @@ static void* _VFSOpen(void*       pDrvCtrl,
   (void)mode;
 
   if (pDrvCtrl != NULL &&
+      kpPath != NULL &&
+      (flags & (O_RDONLY | O_WRONLY)) != 0 &&
      ((*kpPath == VFS_PATH_DELIMITER && *(kpPath + 1) == 0) || *kpPath == 0))
   {
     pDesc = KMallocUser(sizeof(S_RAMDiskFileDescriptor), NULL);
     if (pDesc != NULL)
     {
       memset(pDesc, 0, sizeof(S_RAMDiskFileDescriptor));
-      pDesc->isReadOnly = (flags & O_RDWR) != O_RDWR;
+      pDesc->isReadOnly = (flags & O_WRONLY) == 0;
     }
     else
     {
-      pDesc = (void*)-1;
+      pDesc = (void*)-ENOMEM;
     }
   }
   else
   {
-    pDesc = (void*)-1;
+    pDesc = (void*)-EINVAL;
   }
 
   return pDesc;
@@ -401,14 +418,14 @@ static int32_t _VFSClose(void* pDrvCtrl, void* pHandle)
 
   (void)pDrvCtrl;
 
-  if (pHandle != NULL && pHandle != (void*)-1)
+  if ((uintptr_t)pHandle > 0 && (uintptr_t)pHandle < (uintptr_t)-4095)
   {
     KFreeUser(pHandle, NULL);
     retVal = 0;
   }
   else
   {
-    retVal = -1;
+    retVal = -EINVAL;
   }
 
   return retVal;
@@ -419,12 +436,16 @@ static ssize_t _VFSRead(void*  pDrvCtrl,
                         void*  pBuffer,
                         size_t count)
 {
-  ssize_t                  maxRead;
+  size_t                   toRead;
+  ssize_t                  retVal;
   S_RAMDiskFileDescriptor* pDesc;
   S_RAMDiskController*     pCtrl;
   E_Return                 error;
 
-  if (pHandle != NULL && pHandle != (void*)-1 && pBuffer != NULL)
+  if ((uintptr_t)pHandle > 0 &&
+      (uintptr_t)pHandle < (uintptr_t)-4095 &&
+      pDrvCtrl != NULL &&
+      pBuffer != NULL)
   {
     pCtrl = pDrvCtrl;
     pDesc = pHandle;
@@ -434,29 +455,31 @@ static ssize_t _VFSRead(void*  pDrvCtrl,
     {
       if (pDesc->offset <= pCtrl->size)
       {
-        maxRead = MIN(count, pCtrl->size - pDesc->offset);
-        memcpy(pBuffer, (char*)pCtrl->startVirtAddr + pDesc->offset, maxRead);
+        toRead = MIN(count, pCtrl->size - pDesc->offset);
+        toRead = MIN(toRead, (size_t)INT32_MAX);
+        memcpy(pBuffer, (char*)pCtrl->startVirtAddr + pDesc->offset, toRead);
       }
       else
       {
-        maxRead = 0;
+        toRead = 0;
       }
-      pDesc->offset += maxRead;
+      pDesc->offset += toRead;
+      retVal = (ssize_t)toRead;
 
       error = KernelMutexUnlock(&pCtrl->lock);
       RAMDISK_ASSERT(error == NO_ERROR, "Failed to unlock mutex", error);
     }
     else
     {
-      maxRead = -1;
+      retVal = -EBADFD;
     }
   }
   else
   {
-    maxRead = -1;
+    retVal = -EINVAL;
   }
 
-  return maxRead;
+  return retVal;
 }
 
 static ssize_t _VFSWrite(void*       pDrvCtrl,
@@ -464,44 +487,55 @@ static ssize_t _VFSWrite(void*       pDrvCtrl,
                          const void* kpBuffer,
                          size_t      count)
 {
-  ssize_t                  maxWrite;
+  size_t                   toWrite;
+  ssize_t                  retVal;
   S_RAMDiskFileDescriptor* pDesc;
   S_RAMDiskController*     pCtrl;
   E_Return                 error;
 
-  if (pHandle != NULL && pHandle != (void*)-1 && kpBuffer != NULL)
+  if ((uintptr_t)pHandle > 0 &&
+      (uintptr_t)pHandle < (uintptr_t)-4095 &&
+      pDrvCtrl != NULL &&
+      kpBuffer != NULL)
   {
     pCtrl = pDrvCtrl;
     pDesc = pHandle;
+
+    if (pDesc->isReadOnly == true)
+    {
+      return -EPERM;
+    }
 
     error = KernelMutexLock(&pCtrl->lock);
     if (error == NO_ERROR)
     {
       if (pDesc->offset <= pCtrl->size)
       {
-        maxWrite = MIN(count, pCtrl->size - pDesc->offset);
-        memcpy((char*)pCtrl->startVirtAddr + pDesc->offset, kpBuffer, maxWrite);
+        toWrite = MIN(count, pCtrl->size - pDesc->offset);
+        toWrite = MIN(toWrite, (size_t)INT32_MAX);
+        memcpy((char*)pCtrl->startVirtAddr + pDesc->offset, kpBuffer, toWrite);
       }
       else
       {
-        maxWrite = 0;
+        toWrite = 0;
       }
-      pDesc->offset += maxWrite;
+      pDesc->offset += toWrite;
+      retVal = (ssize_t)toWrite;
 
       error = KernelMutexUnlock(&pCtrl->lock);
       RAMDISK_ASSERT(error == NO_ERROR, "Failed to unlock mutex", error);
     }
     else
     {
-      maxWrite = -1;
+      retVal = -EBADFD;
     }
   }
   else
   {
-    maxWrite = -1;
+    retVal = -EINVAL;
   }
 
-  return maxWrite;
+  return retVal;
 }
 
 static ssize_t _VFSIOCTL(void*    pDriverData,
@@ -510,6 +544,13 @@ static ssize_t _VFSIOCTL(void*    pDriverData,
                          void*    pArgs)
 {
   ssize_t retVal;
+
+  if ((uintptr_t)pHandle == 0 ||
+      (uintptr_t)pHandle >= (uintptr_t)-4095 ||
+      pDriverData == NULL)
+  {
+    return -EINVAL;
+  }
 
   switch(operation)
   {
@@ -523,7 +564,7 @@ static ssize_t _VFSIOCTL(void*    pDriverData,
       retVal = _VFSTell(pDriverData, pHandle, pArgs);
       break;
     default:
-      retVal = -1;
+      retVal = -EINVAL;
   }
 
   return retVal;
@@ -536,35 +577,78 @@ static ssize_t _VFSSeek(void*                 pDriverData,
   S_RAMDiskFileDescriptor* pDesc;
   S_RAMDiskController*     pCtrl;
   ssize_t                  retVal;
+  ssize_t                  newOffset;
+  E_Return                 error;
 
-  if (pHandle != NULL && pHandle != (void*)-1)
+  if ((uintptr_t)pHandle > 0 &&
+      (uintptr_t)pHandle < (uintptr_t)-4095 &&
+      pDriverData != NULL &&
+      pArgs != NULL &&
+      MemoryIsMappedWithFlags(pArgs,
+                              sizeof(S_SeekIOCTLArguments),
+                              MEMMGR_MAP_USER |
+                              MEMMGR_MAP_KERNEL |
+                              MEMMGR_MAP_RO) == true)
   {
     pDesc = pHandle;
     pCtrl = pDriverData;
 
-    if (pArgs->direction == SEEK_SET)
+    error = KernelMutexLock(&pCtrl->lock);
+    if (error == NO_ERROR)
     {
-      pDesc->offset = pArgs->offset;
-      retVal = pDesc->offset;
-    }
-    else if (pArgs->direction == SEEK_CUR)
-    {
-      pDesc->offset += pArgs->offset;
-      retVal = pDesc->offset;
-    }
-    else if (pArgs->direction == SEEK_END)
-    {
-      pDesc->offset = pCtrl->size + pArgs->offset;
-      retVal = pDesc->offset;
+      if (pArgs->direction == SEEK_SET)
+      {
+        newOffset = pArgs->offset;
+      }
+      else if (pArgs->direction == SEEK_CUR)
+      {
+        if (pArgs->offset > 0 &&
+            (size_t)pArgs->offset > pCtrl->size - pDesc->offset)
+        {
+          newOffset = -1;
+        }
+        else
+        {
+          newOffset = (ssize_t)pDesc->offset + pArgs->offset;
+        }
+      }
+      else if (pArgs->direction == SEEK_END)
+      {
+        if (pArgs->offset > 0)
+        {
+          newOffset = -1;
+        }
+        else
+        {
+          newOffset = (ssize_t)pCtrl->size + pArgs->offset;
+        }
+      }
+      else
+      {
+        newOffset = -1;
+      }
+
+      if (newOffset >= 0 && (size_t)newOffset <= pCtrl->size)
+      {
+        pDesc->offset = (size_t)newOffset;
+        retVal = newOffset;
+      }
+      else
+      {
+        retVal = -EINVAL;
+      }
+
+      error = KernelMutexUnlock(&pCtrl->lock);
+      RAMDISK_ASSERT(error == NO_ERROR, "Failed to unlock mutex", error);
     }
     else
     {
-      retVal = -1;
+      retVal = -EBADFD;
     }
   }
   else
   {
-    retVal = -1;
+    retVal = -EINVAL;
   }
 
   return retVal;
@@ -573,19 +657,34 @@ static ssize_t _VFSSeek(void*                 pDriverData,
 static ssize_t _VFSTell(void* pDriverData, void* pHandle, void* pArgs)
 {
   S_RAMDiskFileDescriptor* pDesc;
+  S_RAMDiskController*     pCtrl;
   ssize_t                  retVal;
+  E_Return                 error;
 
   (void)pArgs;
-  (void)pDriverData;
 
-  if (pHandle != NULL && pHandle != (void*)-1)
+  if ((uintptr_t)pHandle > 0 &&
+      (uintptr_t)pHandle < (uintptr_t)-4095 &&
+      pDriverData != NULL)
   {
     pDesc = pHandle;
-    retVal = pDesc->offset;
+    pCtrl = pDriverData;
+
+    error = KernelMutexLock(&pCtrl->lock);
+    if (error == NO_ERROR)
+    {
+      retVal = (ssize_t)pDesc->offset;
+      error = KernelMutexUnlock(&pCtrl->lock);
+      RAMDISK_ASSERT(error == NO_ERROR, "Failed to unlock mutex", error);
+    }
+    else
+    {
+      retVal = -EBADFD;
+    }
   }
   else
   {
-    retVal = -1;
+    retVal = -EINVAL;
   }
 
   return retVal;

@@ -16,7 +16,8 @@
  *
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
-#ifdef _TESTING_FRAMEWORK_ENABLED
+#include <TestList.h>
+#if defined(_TESTING_FRAMEWORK_ENABLED) && TEST_OS_UHASHTABLE_ENABLED
 
 /*******************************************************************************
  * INCLUDES
@@ -65,8 +66,6 @@ static uint32_t sGSeed = 0x21025;
  * STATIC FUNCTIONS DECLARATIONS
  ******************************************************************************/
 static uint32_t _RandomGet(void);
-static void* _Alloc(const size_t kSize);
-static void _Free(void* ptr);
 
 /*******************************************************************************
  * FUNCTIONS
@@ -77,18 +76,6 @@ static uint32_t _RandomGet(void)
   return sGSeed;
 }
 
-static void* _Alloc(const size_t kSize)
-{
-  void* addr;
-  addr = KMalloc(kSize, KMALLOC_FREE_POOL);
-  return addr;
-}
-
-static void _Free(void* ptr)
-{
-  KFree(ptr);
-}
-
 void UHashtableTest(void)
 {
   size_t        i;
@@ -96,7 +83,7 @@ void UHashtableTest(void)
   uint32_t      data;
   E_Return      err;
 
-  table = UHashtableCreate(UHASHTABLE_ALLOCATOR(_Alloc, _Free), &err);
+  table = UHashtableCreate(UHASHTABLE_ALLOCATOR(KMalloc, KFree), &err);
   TEST_POINT_ASSERT_RCODE(TEST_UHASHTABLE_CREATE_ID(0),
                           err == NO_ERROR,
                           NO_ERROR,
@@ -320,7 +307,7 @@ void UHashtableTest(void)
                             TEST_OS_UHASHTABLE_ENABLED);
   }
 
-  table = UHashtableCreate(UHASHTABLE_ALLOCATOR(_Alloc, _Free), &err);
+  table = UHashtableCreate(UHASHTABLE_ALLOCATOR(KMalloc, KFree), &err);
   TEST_POINT_ASSERT_RCODE(TEST_UHASHTABLE_CREATE_ID(4),
                           err == NO_ERROR,
                           NO_ERROR,
@@ -342,7 +329,7 @@ void UHashtableTest(void)
                             (uint64_t)table->capacity,
                             TEST_OS_UHASHTABLE_ENABLED);
 
-  uint32_t* table_data = _Alloc(sizeof(uint32_t) * 200);
+  uint32_t* table_data = KMalloc(sizeof(uint32_t) * 200);
   TEST_POINT_ASSERT_UDWORD(TEST_UHASHTABLE_CREATE_ID(8),
                             table_data != NULL,
                             (uint64_t)1,
@@ -404,11 +391,11 @@ void UHashtableTest(void)
                             (uint64_t)table->capacity,
                             TEST_OS_UHASHTABLE_ENABLED);
 
-  _Free(table_data);
+  KFree(table_data);
 
   TEST_FRAMEWORK_END();
 }
 
-#endif /* #ifdef _TESTING_FRAMEWORK_ENABLED */
+#endif /* TEST_OS_UHASHTABLE_ENABLED */
 
 /************************************ EOF *************************************/

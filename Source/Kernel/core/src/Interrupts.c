@@ -129,7 +129,7 @@ static uint32_t sInterruptAllocMapSize;
 static T_Spinlock sInterruptLock = SPINLOCK_INIT_VALUE;
 
 /** @brief The last core that was allocated an interrupt. */
-static uint32_t sLastAllocatedCore = 0;
+static uint32_t sLastAllocatedCore = 0U;
 
 /*******************************************************************************
  * FUNCTIONS
@@ -210,47 +210,72 @@ void InterruptInit(void)
 {
   size_t   tableSize;
   uint32_t i;
+  uint32_t totalLines;
 
   /* Get the CPU interrupt configuration */
   kspCpuInterruptConfig = CPUGetInterruptConfig();
 
-  tableSize = sizeof(T_InterruptHandler) *
-              kspCpuInterruptConfig->totalInterruptLines;
+  INTERRUPT_ASSERT(kspCpuInterruptConfig != NULL &&
+                   kspCpuInterruptConfig->totalInterruptLines > 0U,
+                   "Invalid CPU interrupt configuration.",
+                   ERR_INVALID_PARAMETER);
+
+  totalLines = kspCpuInterruptConfig->totalInterruptLines;
+  INTERRUPT_ASSERT(kspCpuInterruptConfig->minFreeInterruptLine <=
+                   kspCpuInterruptConfig->maxFreeInterruptLine &&
+                   kspCpuInterruptConfig->maxFreeInterruptLine < totalLines &&
+                   kspCpuInterruptConfig->schedulerInterruptLine < totalLines &&
+                   kspCpuInterruptConfig->spuriousInterruptLine < totalLines &&
+                   kspCpuInterruptConfig->ipiInterruptLine < totalLines,
+                   "Interrupt configuration vectors out of bounds.",
+                   ERR_INVALID_PARAMETER);
+
+  tableSize = sizeof(T_InterruptHandler) * totalLines;
 
   /* Allocate and blank custom interrupt handlers */
-  spHandlerTable = KMalloc(tableSize, KMALLOC_NO_FREE_POOL);
+  spHandlerTable = KMallocNoFree(tableSize);
+  INTERRUPT_ASSERT(spHandlerTable != NULL,
+                   "Failed to allocate memory for interrupt handlers.",
+                   ERR_NO_MEMORY);
+
   memset(spHandlerTable, 0, tableSize);
 
   /* Setup the interrupts allocator */
-  tableSize = kspCpuInterruptConfig->totalInterruptLines / 64;
-  if ((kspCpuInterruptConfig->totalInterruptLines & 63) != 0)
+  tableSize = totalLines / 64U;
+  if ((totalLines & 63U) != 0U)
   {
     tableSize++;
   }
-  sInterruptAllocMapSize = tableSize;
+  sInterruptAllocMapSize = (uint32_t)tableSize;
   tableSize *= sizeof(uint64_t);
-  spInterruptAllocMap = KMalloc(tableSize, KMALLOC_NO_FREE_POOL);
+  spInterruptAllocMap = KMallocNoFree(tableSize);
+  INTERRUPT_ASSERT(spInterruptAllocMap != NULL,
+                   "Failed to allocate memory for interrupt allocation map.",
+                   ERR_NO_MEMORY);
+
   memset(spInterruptAllocMap, 0, tableSize);
 
   /* Setup the non free interrupt lines from begining */
+  for (i = 0U; i < (sInterruptAllocMapSize * 64U); ++i)
+  {
+    if (i > kspCpuInterruptConfig->minFreeInterruptLine &&
+        i > kspCpuInterruptConfig->maxFreeInterruptLine)
+    {
+      spInterruptAllocMap[i / 64U] |= (1ULL << (i & 63U));
+    }
+  }
   for (i = 0; i < kspCpuInterruptConfig->minFreeInterruptLine; ++i)
   {
-    spInterruptAllocMap[i / 64] |= (1ULL << (i & 63));
+    spInterruptAllocMap[i / 64U] |= (1ULL << (i & 63U));
   }
-  /* Setup the non free interrupt lines to the end */
-  for (i = kspCpuInterruptConfig->maxFreeInterruptLine + 1;
-       i < tableSize / sizeof(uint64_t);
-       ++i)
-  {
-    spInterruptAllocMap[i / 64] |= (1ULL << (i & 63));
-  }
+
   /* Setup the special interrupt lines */
   i = kspCpuInterruptConfig->schedulerInterruptLine;
-  spInterruptAllocMap[i / 64] |= (1ULL << (i & 63));
+  spInterruptAllocMap[i / 64U] |= (1ULL << (i & 63U));
   i = kspCpuInterruptConfig->spuriousInterruptLine;
-  spInterruptAllocMap[i / 64] |= (1ULL << (i & 63));
+  spInterruptAllocMap[i / 64U] |= (1ULL << (i & 63U));
   i = kspCpuInterruptConfig->ipiInterruptLine;
-  spInterruptAllocMap[i / 64] |= (1ULL << (i & 63));
+  spInterruptAllocMap[i / 64U] |= (1ULL << (i & 63U));
 
   /* Init driver */
   sInterruptDriver.pHandleSpurious    = _InitDriverHandleSpurious;
@@ -286,10 +311,12 @@ E_Return InterruptRegister(const uint32_t           kInterruptId,
                            const T_InterruptHandler kHandler)
 {
   E_Return retCode;
+  uint32_t intState;
 
   if (kHandler != NULL)
   {
-    SpinlockAcquire(&sInterruptLock);
+    KERNEL_ENTER_CRITICAL_LOCAL(intState);
+    SpinlockAcquireISR(&sInterruptLock);
     if (kInterruptId < kspCpuInterruptConfig->totalInterruptLines)
     {
       if (spHandlerTable[kInterruptId] == NULL)
@@ -306,7 +333,8 @@ E_Return InterruptRegister(const uint32_t           kInterruptId,
     {
       retCode = ERR_INVALID_PARAMETER;
     }
-    SpinlockRelease(&sInterruptLock);
+    SpinlockReleaseISR(&sInterruptLock);
+    KERNEL_EXIT_CRITICAL_LOCAL(intState);
   }
   else
   {
@@ -319,8 +347,10 @@ E_Return InterruptRegister(const uint32_t           kInterruptId,
 E_Return InterruptRemove(const uint32_t kInterruptId)
 {
   E_Return retCode;
+  uint32_t intState;
 
-  SpinlockAcquire(&sInterruptLock);
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  SpinlockAcquireISR(&sInterruptLock);
   if (kInterruptId < kspCpuInterruptConfig->totalInterruptLines)
   {
     spHandlerTable[kInterruptId] = NULL;
@@ -330,7 +360,8 @@ E_Return InterruptRemove(const uint32_t kInterruptId)
   {
     retCode = ERR_INVALID_PARAMETER;
   }
-  SpinlockRelease(&sInterruptLock);
+  SpinlockReleaseISR(&sInterruptLock);
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
 
   return retCode;
 }
@@ -356,21 +387,27 @@ void InterruptSetEOI(const uint32_t kInterruptId)
 int32_t AllocateInterruptLine(void)
 {
   uint32_t i;
+  uint32_t j;
   int32_t  newInt;
+  uint32_t intState;
+  uint32_t candidate;
 
-  SpinlockAcquire(&sInterruptLock);
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  SpinlockAcquireISR(&sInterruptLock);
 
   newInt = -1;
   for (i = 0; i < sInterruptAllocMapSize; ++i)
   {
     if (spInterruptAllocMap[i] != UINT64_MAX)
     {
-      for (uint32_t j = 0; j < 64; ++j)
+      for (j = 0; j < 64; ++j)
       {
-        if ((spInterruptAllocMap[i] & (1ULL << j)) == 0)
+        candidate = (i * 64U) + j;
+        if (candidate < kspCpuInterruptConfig->totalInterruptLines &&
+            (spInterruptAllocMap[i] & (1ULL << j)) == 0ULL)
         {
           spInterruptAllocMap[i] |= (1ULL << j);
-          newInt = (int32_t)(i * 64 + j);
+          newInt = (int32_t)candidate;
           i = sInterruptAllocMapSize;
           break;
         }
@@ -378,34 +415,42 @@ int32_t AllocateInterruptLine(void)
     }
   }
 
-  SpinlockRelease(&sInterruptLock);
+  SpinlockReleaseISR(&sInterruptLock);
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
 
   return newInt;
 }
 
 void FreeInterruptLine(const int32_t kInterruptId)
 {
-  SpinlockAcquire(&sInterruptLock);
+  uint32_t intState;
+
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  SpinlockAcquireISR(&sInterruptLock);
 
   if (kInterruptId >= 0 &&
       (uint32_t)kInterruptId < kspCpuInterruptConfig->totalInterruptLines)
   {
-    spInterruptAllocMap[kInterruptId / 64] &= ~(1ULL << (kInterruptId & 63));
+    spInterruptAllocMap[kInterruptId / 64U] &= ~(1ULL << (kInterruptId & 63U));
   }
 
-  SpinlockRelease(&sInterruptLock);
+  SpinlockReleaseISR(&sInterruptLock);
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
 }
 
 uint32_t GetBalancedInterruptHandlerCore(void)
 {
   uint32_t nextCore;
+  uint32_t intState;
 
-  SpinlockAcquire(&sInterruptLock);
+  KERNEL_ENTER_CRITICAL_LOCAL(intState);
+  SpinlockAcquireISR(&sInterruptLock);
 
-  nextCore = (sLastAllocatedCore + 1) % CPUGetCount();
+  nextCore = (sLastAllocatedCore + 1U) % CPUGetCount();
   sLastAllocatedCore = nextCore;
 
-  SpinlockRelease(&sInterruptLock);
+  SpinlockReleaseISR(&sInterruptLock);
+  KERNEL_EXIT_CRITICAL_LOCAL(intState);
 
   return nextCore;
 }

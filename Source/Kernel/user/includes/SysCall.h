@@ -12,13 +12,13 @@
  * @brief Kernel's user entry point.
  *
  * @details Kernel system call manager. Used to register and handle system call
- * entry and exti points.
+ * entry and exit points.
  *
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __USER_SYSCALL_H_
-#define __USER_SYSCALL_H_
+#ifndef USER_SYSCALL_H_
+#define USER_SYSCALL_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -80,6 +80,6 @@ void* SystemCallDispatcher(const uint64_t kSyscallId,
                            void*          pParam3,
                            void*          pParam4);
 
-#endif /* #ifndef __USER_SYSCALL_H_ */
+#endif /* #ifndef USER_SYSCALL_H_ */
 
 /************************************ EOF *************************************/

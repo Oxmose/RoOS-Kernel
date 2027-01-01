@@ -75,7 +75,7 @@
 /*******************************************************************************
  * FUNCTIONS
  ******************************************************************************/
-void SignalInitinitalize(S_KernelThread* pThread,
+void SignalInitialize(S_KernelThread* pThread,
                          S_KernelThread* pCurrentThread)
 {
   if (pCurrentThread != NULL)
@@ -102,18 +102,26 @@ E_Return RegisterSignalHandler(const THREAD_SIGNAL_E kSignal,
 {
   E_Return         error;
   S_KernelProcess* pProcess;
+  uint32_t         intState;
+
+  if (pThread == NULL)
+  {
+    return ERR_INVALID_PARAMETER;
+  }
 
   if (pThread->type == THREAD_TYPE_USER)
   {
-    if (kSignal >= 0 &&
+    if (kSignal >= THREAD_SIGHUP &&
         kSignal < THREAD_SIG_MAX_VALUE &&
         kSignal != THREAD_SIGKILL &&
         kSignal != THREAD_SIGSTOP)
     {
       pProcess = pThread->pProcess;
-      SpinlockAcquire(&pProcess->signalLock);
+      KERNEL_ENTER_CRITICAL_LOCAL(intState);
+      SpinlockAcquireISR(&pProcess->signalLock);
       pProcess->signalHandlers[kSignal] = (void*)handler;
-      SpinlockRelease(&pProcess->signalLock);
+      SpinlockReleaseISR(&pProcess->signalLock);
+      KERNEL_EXIT_CRITICAL_LOCAL(intState);
       error = NO_ERROR;
     }
     else
@@ -136,9 +144,15 @@ E_Return SetSignalMask(S_KernelThread*       pThread,
   E_Return error;
   uint32_t intState;
 
+  if (pThread == NULL)
+  {
+    return ERR_INVALID_PARAMETER;
+  }
+
+
   if (pThread->type == THREAD_TYPE_USER)
   {
-    if (kSignal >= 0 &&
+    if (kSignal >= THREAD_SIGHUP &&
         kSignal < THREAD_SIG_MAX_VALUE &&
         kSignal != THREAD_SIGKILL &&
         kSignal != THREAD_SIGSTOP)
@@ -147,11 +161,11 @@ E_Return SetSignalMask(S_KernelThread*       pThread,
       SpinlockAcquireISR(&pThread->signalLock);
       if (kBlock == true)
       {
-        pThread->blockedSignals |= (1 << kSignal);
+        pThread->blockedSignals |= (1ULL << kSignal);
       }
       else
       {
-        pThread->blockedSignals &= ~(1 << kSignal);
+        pThread->blockedSignals &= ~(1ULL << kSignal);
       }
       SpinlockReleaseISR(&pThread->signalLock);
       KERNEL_EXIT_CRITICAL_LOCAL(intState);
@@ -176,14 +190,19 @@ E_Return SignalThread(S_KernelThread* pThread, const THREAD_SIGNAL_E kSignal)
   E_Return error;
   uint32_t intState;
 
-  if (kSignal >= 0 && kSignal < THREAD_SIG_MAX_VALUE)
+  if (pThread == NULL)
+  {
+    return ERR_INVALID_PARAMETER;
+  }
+
+  if (kSignal >= THREAD_SIGHUP && kSignal < THREAD_SIG_MAX_VALUE)
   {
     if (pThread->type == THREAD_TYPE_USER)
     {
       KERNEL_ENTER_CRITICAL_LOCAL(intState);
       SpinlockAcquireISR(&pThread->signalLock);
-      pThread->pendingSignals |= (1 << kSignal);
-      if ((pThread->blockedSignals & (1 << kSignal)) == 0 ||
+      pThread->pendingSignals |= (1ULL << kSignal);
+      if ((pThread->blockedSignals & (1ULL << kSignal)) == 0ULL ||
           kSignal == THREAD_SIGKILL ||
           kSignal == THREAD_SIGSTOP ||
           kSignal == THREAD_SIGCONT)
@@ -215,6 +234,7 @@ void SignalManage(S_KernelThread* pThread, const bool kIsSyscall)
   bool             isReturningToUser;
   S_KernelProcess* pProcess;
   uint64_t         pendingSignals;
+  uint64_t         blockedSignals;
   uint32_t         intState;
 
   isReturningToUser = kIsSyscall || CPUIsReturningToUser(pThread);
@@ -224,40 +244,65 @@ void SignalManage(S_KernelThread* pThread, const bool kIsSyscall)
     KERNEL_ENTER_CRITICAL_LOCAL(intState);
     SpinlockAcquireISR(&pThread->signalLock);
     pendingSignals = pThread->pendingSignals;
+    blockedSignals = pThread->blockedSignals;
     SpinlockReleaseISR(&pThread->signalLock);
     KERNEL_EXIT_CRITICAL_LOCAL(intState);
-    if (pendingSignals != 0)
+
+    if (pendingSignals != 0ULL)
     {
-      /* Get the next signal */
-      for (i = 0; i < THREAD_SIG_MAX_VALUE; ++i)
+      /* SIGKILL always takes highest priority */
+      if ((pendingSignals & (1ULL << THREAD_SIGKILL)) != 0ULL)
       {
-        if ((pendingSignals & (1 << i)) != 0)
+        KERNEL_ENTER_CRITICAL_LOCAL(intState);
+        SpinlockAcquireISR(&pThread->signalLock);
+        pThread->pendingSignals &= ~(1ULL << THREAD_SIGKILL);
+        SpinlockReleaseISR(&pThread->signalLock);
+        KERNEL_EXIT_CRITICAL_LOCAL(intState);
+
+        KillCurrentThread();
+      }
+
+      /* Get the next signal */
+      for (i = THREAD_SIGHUP; i < THREAD_SIG_MAX_VALUE; ++i)
+      {
+        if ((pendingSignals & (1ULL << i)) != 0)
         {
-
-          /* Manage specific cases */
-          if (i == THREAD_SIGKILL)
+          if (i == THREAD_SIGSTOP)
           {
             /* Clear the pending signal */
-            pendingSignals &= ~(1 << i);
+            KERNEL_ENTER_CRITICAL_LOCAL(intState);
+            SpinlockAcquireISR(&pThread->signalLock);
+            pThread->pendingSignals &= ~(1ULL << i);
+            if ((pThread->pendingSignals & (1ULL << THREAD_SIGCONT)) == 0ULL)
+            {
+              SetCurrentThreadToWaiting(NULL, true);
+              SpinlockReleaseISR(&pThread->signalLock);
 
-            /* Kill the thread */
-            KillCurrentThread();
-          }
-          else if (i == THREAD_SIGSTOP)
-          {
-            /* Clear the pending signal */
-            pendingSignals &= ~(1 << i);
 
-            /* Stop the thread */
-            SetCurrentThreadToWaiting(NULL, true);
+              if (kIsSyscall == true)
+              {
+                CPUSaveContextAndSchedule(pThread->pVCpu);
+              }
+              else
+              {
+                SchedulerSchedule();
+              }
+            }
+            else
+            {
+              SpinlockReleaseISR(&pThread->signalLock);
+            }
+            KERNEL_EXIT_CRITICAL_LOCAL(intState);
+
+            break;
           }
-          else if ((pThread->blockedSignals & (1 << i)) == 0)
+          else if ((blockedSignals & (1ULL << i)) == 0ULL || i == THREAD_SIGCONT)
           {
             /* Clear the pending signal */
             KERNEL_ENTER_CRITICAL_LOCAL(intState);
 
             SpinlockAcquireISR(&pThread->signalLock);
-            pThread->pendingSignals &= ~(1 << i);
+            pThread->pendingSignals &= ~(1ULL << i);
             SpinlockReleaseISR(&pThread->signalLock);
 
             pProcess = pThread->pProcess;
@@ -279,7 +324,10 @@ void SignalManage(S_KernelThread* pThread, const bool kIsSyscall)
                 CPUThreadSignalFromInt(pThread, (uintptr_t)handler, i);
               }
             }
-            else
+            else if (i != THREAD_SIGCONT &&
+                     i != THREAD_SIGCHLD &&
+                     i != THREAD_SIGURG &&
+                     i != THREAD_SIGWINCH)
             {
               /* No handler, kill the thread */
               KillCurrentThread();
@@ -357,7 +405,8 @@ void* SyscallSignalRegister(void* pParam0,
   signal  = (THREAD_SIGNAL_E)(uintptr_t)pParam0;
   handler = (T_SignalHandler)(uintptr_t)pParam1;
 
-  if (MemoryIsMappedWithFlags(handler,
+  if (handler == NULL ||
+      MemoryIsMappedWithFlags(handler,
                               sizeof(uintptr_t),
                               MEMMGR_MAP_USER |
                               MEMMGR_MAP_RO |
@@ -437,6 +486,15 @@ void* SyscallSignalReturn(void* pParam0,
   (void)pParam4;
 
   pUserContext = (void*)(uintptr_t)pParam0;
+
+  if (pUserContext == NULL ||
+      MemoryIsMappedWithFlags(pUserContext,
+                              sizeof(uintptr_t),
+                              MEMMGR_MAP_USER | MEMMGR_MAP_RW) == false)
+  {
+    return (void*)-EFAULT;
+  }
+
   CPUThreadSignalReturn(pUserContext);
 
   return (void*)-EFAULT;

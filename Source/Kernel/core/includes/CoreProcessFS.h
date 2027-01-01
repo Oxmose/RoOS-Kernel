@@ -18,8 +18,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __CORE_COREPROCESSFS_H_
-#define __CORE_COREPROCESSFS_H_
+#ifndef CORE_COREPROCESSFS_H_
+#define CORE_COREPROCESSFS_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -105,6 +105,6 @@ E_Return CoreProcessFSCreateThreadEntry(S_KernelThread* pThread);
  */
 void CoreProcessFSDeleteThreadEntry(S_KernelThread* pThread);
 
-#endif /* #ifndef __CORE_COREPROCESSFS_H_ */
+#endif /* #ifndef CORE_COREPROCESSFS_H_ */
 
 /************************************ EOF *************************************/

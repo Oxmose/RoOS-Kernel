@@ -47,22 +47,22 @@
  */
 #define HT_INITIAL_SIZE 16
 /** @brief Maximal factor size of the graveyard. */
-#define HT_MAX_GRAVEYARD_MULTIPLIER 3
+#define HT_MAX_GRAVEYARD_MULTIPLIER 3U
 /** @brief Maximal factor size of the graveyard (30% expressed as 3/10) */
-#define HT_MAX_GRAVEYARD_DIVISOR    10
+#define HT_MAX_GRAVEYARD_DIVISOR 10U
 /**
  * @brief Maximal load factor (including graveyard).
  *
  * @warning: Must always be strictly less than 1.0
 */
-#define HT_MAX_LOAD_MULTIPLIER      7
+#define HT_MAX_LOAD_MULTIPLIER 7U
 /** @brief Maximal load factor (70% expressed as 7/10) */
-#define HT_MAX_LOAD_DIVISOR         10
+#define HT_MAX_LOAD_DIVISOR 10U
 
 /** @brief FNV offset used for the hash function. */
-#define FNV_OFFSET_BASIS 14695981039346656037UL
+#define FNV_OFFSET_BASIS 14695981039346656037ULL
 /** @brief Prime used in the FNV hash. */
-#define FNV_PRIME 1099511628211UL
+#define FNV_PRIME 1099511628211ULL
 
 /*******************************************************************************
  * STRUCTURES AND TYPES
@@ -174,26 +174,38 @@ static E_Return _UHashtableSetEntry(S_UHashtable*   pTable,
   uint64_t hash;
   size_t   entryIdx;
   bool     set;
+  size_t   firstGraveyardIdx;
+  bool     hasGraveyard;
   E_Return error;
 
   /* Get the hash and ensure it does not overflow the current capacity */
-  hash     = _UHash64(kKey);
-  entryIdx = (size_t)(hash & (uint64_t)(pTable->capacity - 1));
+  hash              = _UHash64(kKey);
+  entryIdx          = (size_t)(hash & (uint64_t)(pTable->capacity - 1));
+  firstGraveyardIdx = 0;
+  hasGraveyard      = false;
 
   /* Search for the entry in the table. Note that due to the fact that our
    * load factor should always be under 1.0, there is at least one entry that
    * is NULL. Hence we cannot have an infinite loop here. */
   set = false;
-  while (pTable->ppEntries[entryIdx] != NULL &&
-        pTable->ppEntries[entryIdx]->isUsed == true)
+  while (pTable->ppEntries[entryIdx] != NULL)
   {
     /* Found the entry */
-    if (pTable->ppEntries[entryIdx]->key == kKey)
+    if (pTable->ppEntries[entryIdx]->isUsed == true)
     {
-      pTable->ppEntries[entryIdx]->pData = pData;
-      set = true;
-      error = NO_ERROR;
-      break;
+      /* Found the entry */
+      if (pTable->ppEntries[entryIdx]->key == kKey)
+      {
+        pTable->ppEntries[entryIdx]->pData = pData;
+        set = true;
+        error = NO_ERROR;
+        break;
+      }
+    }
+    else if (hasGraveyard == false)
+    {
+      firstGraveyardIdx = entryIdx;
+      hasGraveyard      = true;
     }
 
     /* Increment the index */
@@ -202,6 +214,11 @@ static E_Return _UHashtableSetEntry(S_UHashtable*   pTable,
 
   if (set == false)
   {
+    if (hasGraveyard == true)
+    {
+      entryIdx = firstGraveyardIdx;
+    }
+
     /* If we are here, we did not find the data, allocate if needed */
     if (pTable->ppEntries[entryIdx] == NULL)
     {
@@ -255,7 +272,7 @@ static void _UHashtableRehashEntry(S_UHashtable*      pTable,
    * is NULL. Hence we cannot have an infinite loop here. */
   set = false;
   while (pTable->ppEntries[entryIdx] != NULL &&
-        pTable->ppEntries[entryIdx]->isUsed == true)
+         pTable->ppEntries[entryIdx]->isUsed == true)
   {
     /* Found the entry */
     if (pTable->ppEntries[entryIdx]->key == pEntry->key)
@@ -285,11 +302,11 @@ static E_Return _UHashtableRehash(S_UHashtable* pTable, const uint32_t kGrowth)
   S_UHashtableEntry** ppOldEnt;
   E_Return            error;
 
-  newCapacity = pTable->capacity * kGrowth;
-
   /* Check if did not overflow on the size */
-  if (newCapacity >= pTable->capacity)
+  if (kGrowth > 0U && pTable->capacity <= (SIZE_MAX / kGrowth))
   {
+    newCapacity = pTable->capacity * kGrowth;
+
     /* Save old entries */
     ppOldEnt    = pTable->ppEntries;
     oldCapacity = pTable->capacity;
@@ -334,7 +351,7 @@ static E_Return _UHashtableRehash(S_UHashtable* pTable, const uint32_t kGrowth)
   }
   else
   {
-    error = ERR_UNAUTHORIZED_ACTION;;
+    error = ERR_UNAUTHORIZED_ACTION;
   }
 
   return error;
@@ -475,8 +492,8 @@ E_Return UHashtableSet(S_UHashtable*   pTable,
   if (pTable != NULL && pTable->ppEntries != NULL)
   {
     /* Check if the current load is under the threshold, double the size */
-    if ((pTable->capacity * HT_MAX_LOAD_MULTIPLIER) <=
-        (pTable->size + pTable->graveyardSize) * HT_MAX_LOAD_DIVISOR)
+    if ((pTable->size + pTable->graveyardSize) >=
+        (pTable->capacity / HT_MAX_LOAD_DIVISOR) * HT_MAX_LOAD_MULTIPLIER)
     {
       err = _UHashtableRehash(pTable, 2);
     }
@@ -514,46 +531,40 @@ E_Return UHashtableRemove(S_UHashtable*   pTable,
     entryIdx = (size_t)(hash & (uint64_t)(pTable->capacity - 1));
 
     /* Check if the graveyard load is under the threshold */
-    if ((pTable->capacity * HT_MAX_GRAVEYARD_MULTIPLIER) <
-        (pTable->graveyardSize * HT_MAX_GRAVEYARD_DIVISOR))
+    if (pTable->graveyardSize >
+        (pTable->capacity / HT_MAX_GRAVEYARD_DIVISOR) * HT_MAX_GRAVEYARD_MULTIPLIER)
     {
-      /* Rehash with a growth factor or 1 to keep the same capacity */
-      err = _UHashtableRehash(pTable, 1);
-    }
-    else
-    {
-      err = NO_ERROR;
+      /* Compact graveyard; ignore OOM so deletion still succeeds */
+      (void)_UHashtableRehash(pTable, 1);
+      entryIdx = (size_t)(hash & (uint64_t)(pTable->capacity - 1));
     }
 
-    if (err == NO_ERROR)
-    {
-      err = ERR_NOT_FOUND;
+    err = ERR_NOT_FOUND;
 
-      /* Search for the entry in the table. Note that due to the fact that our
-       * load factor should always be under 1.0, there is at least one entry
-       * that is NULL. Hence we cannot have an infinite loop here. */
-      while (pTable->ppEntries[entryIdx] != NULL)
+    /* Search for the entry in the table. Note that due to the fact that our
+      * load factor should always be under 1.0, there is at least one entry
+      * that is NULL. Hence we cannot have an infinite loop here. */
+    while (pTable->ppEntries[entryIdx] != NULL)
+    {
+      /* Found the entry */
+      if (pTable->ppEntries[entryIdx]->key == kKey &&
+          pTable->ppEntries[entryIdx]->isUsed == true)
       {
-        /* Found the entry */
-        if (pTable->ppEntries[entryIdx]->key == kKey &&
-           pTable->ppEntries[entryIdx]->isUsed == true)
+        if (ppData != NULL)
         {
-          if (ppData != NULL)
-          {
-            *ppData = pTable->ppEntries[entryIdx]->pData;
-          }
-          pTable->ppEntries[entryIdx]->isUsed = false;
-
-          ++pTable->graveyardSize;
-          --pTable->size;
-
-          err = NO_ERROR;
-          break;
+          *ppData = pTable->ppEntries[entryIdx]->pData;
         }
+        pTable->ppEntries[entryIdx]->isUsed = false;
 
-        /* Increment the index */
-        entryIdx = (entryIdx + 1) % pTable->capacity;
+        ++pTable->graveyardSize;
+        --pTable->size;
+
+        err = NO_ERROR;
+        break;
       }
+
+      /* Increment the index */
+      entryIdx = (entryIdx + 1) % pTable->capacity;
     }
   }
   else

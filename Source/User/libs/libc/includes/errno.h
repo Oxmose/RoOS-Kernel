@@ -16,8 +16,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __LIB_ERRNO_H_
-#define __LIB_ERRNO_H_
+#ifndef LIB_ERRNO_H_
+#define LIB_ERRNO_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -284,7 +284,7 @@
 /** @brief Operation would block */
 #define EWOULDBLOCK EAGAIN
 /** @brief Users can add values starting here */
-#define __ELASTERROR 2000
+#define ELASTERROR 2000
 
 /*******************************************************************************
  * STRUCTURES AND TYPES
@@ -323,6 +323,6 @@
  */
 int* GetErrno(void);
 
-#endif /* #ifndef __LIB_ERRNO_H_ */
+#endif /* #ifndef LIB_ERRNO_H_ */
 
 /************************************ EOF *************************************/

@@ -16,8 +16,8 @@
  *
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
-#ifndef __X86_64_CPUID_H_
-#define __X86_64_CPUID_H_
+#ifndef X86_64_CPUID_H_
+#define X86_64_CPUID_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -838,6 +838,16 @@ void CPUID(const uint32_t kLeaf,
            uint32_t*      pEcx,
            uint32_t*      pEdx);
 
-#endif /* #ifndef __X8664_CPUID_H_ */
+/**
+ * @brief Updates the cached CPU frequency and recalculates BogoMIPS.
+ *
+ * @details Updates the cached CPU frequency and recalculates BogoMIPS based on
+ * the new frequency.
+ *
+ * @param[in] kFreqHz The detected or calibrated CPU/TSC frequency in Hz.
+ */
+void CPUIDUpdateFrequency(const uint64_t kFreqHz);
+
+#endif /* #ifndef X8664_CPUID_H_ */
 
 /************************************ EOF *************************************/

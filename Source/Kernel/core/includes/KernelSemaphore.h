@@ -21,8 +21,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __CORE_KERNEL_SEMAPHORE_H_
-#define __CORE_KERNEL_SEMAPHORE_H_
+#ifndef CORE_KERNEL_SEMAPHORE_H_
+#define CORE_KERNEL_SEMAPHORE_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -37,13 +37,13 @@
  * CONSTANTS
  ******************************************************************************/
 /** @brief Semaphore flag: semaphore has FIFO queuing discipline. */
-#define KSEMAPHORE_FLAG_QUEUING_FIFO 0x00000001
+#define KSEMAPHORE_FLAG_QUEUING_FIFO 0x00000001U
 
 /** @brief Semaphore flag: semaphore has priority based queuing discipline. */
-#define KSEMAPHORE_FLAG_QUEUING_PRIO 0x00000002
+#define KSEMAPHORE_FLAG_QUEUING_PRIO 0x00000002U
 
 /** @brief Semaphore flag: binary semaphore. */
-#define KSEMAPHORE_FLAG_BINARY 0x00000004
+#define KSEMAPHORE_FLAG_BINARY 0x00000004U
 
 /*******************************************************************************
  * STRUCTURES AND TYPES
@@ -175,6 +175,6 @@ E_Return KernelSemaphorePostAll(S_KernelSemaphore* pSemaphore);
 E_Return KernelSemaphoreTryWait(S_KernelSemaphore* pSemaphore,
                                 int32_t*           pLockState);
 
-#endif /* #ifndef __CORE_KERNEL_SEMAPHORE_H_ */
+#endif /* #ifndef CORE_KERNEL_SEMAPHORE_H_ */
 
 /************************************ EOF *************************************/

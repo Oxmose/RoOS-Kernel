@@ -18,8 +18,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __LIB_SYSCALL_H_
-#define __LIB_SYSCALL_H_
+#ifndef LIB_SYSCALL_H_
+#define LIB_SYSCALL_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -173,6 +173,6 @@ void* Syscall(const unsigned long long kSyscallId,
               void*                    pParam3,
               void*                    pParam4);
 
-#endif /* #ifndef __LIB_SYSCALL_H_ */
+#endif /* #ifndef LIB_SYSCALL_H_ */
 
 /************************************ EOF *************************************/

@@ -18,13 +18,14 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __CORE_FAST_QUEUE_H_
-#define __CORE_FAST_QUEUE_H_
+#ifndef CORE_FAST_QUEUE_H_
+#define CORE_FAST_QUEUE_H_
 
 /*******************************************************************************
  * INCLUDES
  ******************************************************************************/
-/* None */
+#include <stddef.h>
+#include <stdbool.h>
 
 /*******************************************************************************
  * CONSTANTS
@@ -37,16 +38,16 @@
 /** @brief Queue structure. */
 typedef struct
 {
-  /** @brief Head of the queue. */
-  size_t head;
-  /** @brief Tail of the queue. */
-  size_t tail;
   /** @brief Ring buffer used to store the messages. */
   void* pBuffer;
   /** @brief Stores the maximal queue size. */
   size_t maxSize;
   /** @brief Stores the element size. */
   size_t elementSize;
+  /** @brief Head of the queue. */
+  volatile size_t head __attribute__((aligned(64)));
+  /** @brief Tail of the queue. */
+  volatile size_t tail __attribute__((aligned(64)));
 } S_FastQueue;
 
 /*******************************************************************************
@@ -101,7 +102,7 @@ void FQueueDestroy(S_FastQueue* ppQueue);
  * placed in the tail of the queue.
  *
  * @param[in, out] pQueue The queue to manage.
- * @param[in] const pData The data to enque.
+ * @param[in] kpData The data to enque.
  */
 void FQueuePush(S_FastQueue* pQueue, const void* kpData);
 
@@ -112,12 +113,12 @@ void FQueuePush(S_FastQueue* pQueue, const void* kpData);
  * that is returned is the one placed in the head of the QUEUE.
  *
  * @param[in, out] pQueue The queue to manage.
- * @param[out] pData The buffer tha received the poped data.
+ * @param[out] pData The buffer that will receive the popped data.
  *
  * @return Returns true when a data was available and read.
  */
-bool FQueuePop(S_FastQueue* pQueue, void* ppData);
+bool FQueuePop(S_FastQueue* pQueue, void* pData);
 
-#endif /* #ifndef __CORE_FAST_QUEUE_H_ */
+#endif /* #ifndef CORE_FAST_QUEUE_H_ */
 
 /************************************ EOF *************************************/

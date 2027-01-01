@@ -497,6 +497,8 @@
 #define E1000E_TDT0 0x03818U
 /** @brief Transmit Arbitration Count */
 #define E1000E_TARC 0x03840U
+/** @brief Transmit Arbitration Count Queue 1 */
+#define E1000E_TARC1 0x03940U
 /** @brief Transmit Interrupt Delay Value */
 #define E1000E_TIDV 0x03820U
 /** @brief Transmit Descriptor Control */
@@ -1325,13 +1327,30 @@
 /** @brief Interrupt Vector Assignment RX Queue 0 Vector */
 #define E1000E_RXQ0_VECTOR 0U
 /** @brief Interrupt Vector Assignment RX Queue 1 Vector */
-#define E1000E_RXQ1_VECTOR 0U
+#define E1000E_RXQ1_VECTOR 1U
 /** @brief Interrupt Vector Assignment TX Queue 0 Vector */
 #define E1000E_TXQ0_VECTOR 0U
 /** @brief Interrupt Vector Assignment TX Queue 1 Vector */
-#define E1000E_TXQ1_VECTOR 0U
+#define E1000E_TXQ1_VECTOR 1U
 /** @brief Interrupt Vector Assignment Other Traffic Control Vector */
 #define E1000E_OTC_VECTOR  0U
+
+/** @brief RSS Enable 2 Queues + IPv4/TCP IPv4 Hash */
+#define E1000E_MRQC_RSS_2Q 0x00000001U
+/** @brief RSS Field: IPv4 */
+#define E1000E_MRQC_RSS_FIELD_IPV4     (1U << 16)
+/** @brief RSS Field: IPv4/TCP */
+#define E1000E_MRQC_RSS_FIELD_IPV4_TCP (1U << 17)
+
+/** @brief TARC Enable & Default Arbitration Ratio */
+#define E1000E_TARC_COUNT_EN (1U << 10)
+/** @brief TARC0 Default Arbitration Ratio */
+#define E1000E_TARC0_DEFAULT (0x07800000U | E1000E_TARC_COUNT_EN)
+/** @brief TARC1 Default Arbitration Ratio */
+#define E1000E_TARC1_DEFAULT (0x07400000U | E1000E_TARC_COUNT_EN)
+
+/** @brief Maximum number of queues supported */
+#define E1000E_MAX_QUEUES 2U
 
 /*******************************************************************************
  * STRUCTURES AND TYPES
@@ -1467,6 +1486,54 @@ typedef struct
   void* virtAddr;
 } S_E1000EBufferDescriptor;
 
+/** @brief Per-Queue RX Ring State */
+typedef struct
+{
+  /** @brief The RX descriptor ring address. */
+  S_RXBufferDescriptor* pDescriptorRing;
+  /** @brief The addresses of the RX descriptors in use. */
+  S_E1000EBufferDescriptor* pDescriptorAddresses;
+  /** @brief The RX descriptor memory size (ring + addresses). */
+  size_t descriptorMemorySize;
+  /** @brief The index of the next RX descriptor to use. */
+  uint32_t descriptorIdx;
+  /** @brief The list of RX fragments. */
+  S_NetworkFragmentList* pFragmentList;
+  /** @brief Whether to drop packets until the end of the packet is received. */
+  bool dropUntilEOP;
+} S_E1000ERXQueue;
+
+/** @brief Per-Queue TX Ring State */
+typedef struct
+{
+  /** @brief The TX descriptor ring address. */
+  S_TXBufferDescriptor* pDescriptorRing;
+  /** @brief The addresses of the TX descriptors in use. */
+  S_NetBuffer** pDescriptorMeta;
+  /** @brief The TX descriptor memory size (ring + addresses). */
+  size_t descriptorMemorySize;
+  /** @brief The index of the next TX descriptor to use. */
+  uint32_t descriptorIdx;
+  /** @brief The index of the next TX descriptor to clean. */
+  uint32_t descriptorCleanIdx;
+  /** @brief The ticket for the next TX operation. */
+  volatile uint32_t ticket;
+  /** @brief The service index for the next TX operation. */
+  T_U32Atomic service;
+  /** @brief The lock for the TX ring. */
+  T_Spinlock ringLock;
+  /** @brief Whether the TX context is valid. */
+  bool ctxValid;
+  /** @brief The TX context descriptor. */
+  uint8_t ctxIpcss;
+  /** @brief The TX context descriptor. */
+  uint8_t ctxIpcso;
+  /** @brief The TX context descriptor. */
+  uint8_t ctxTucss;
+  /** @brief The TX context descriptor. */
+  uint8_t ctxTucso;
+} S_E1000ETXQueue;
+
 /** @brief The E1000E driver structure. */
 typedef struct S_E1000EDriver
 {
@@ -1474,6 +1541,11 @@ typedef struct S_E1000EDriver
   S_PCIDevice* pPCIDevice;
   /** @brief The PCI device identifier. */
   uint16_t deviceId;
+
+  /** @brief True if hardware supports 2 TX and 2 RX queues. */
+  bool hasDualQueues;
+  /** @brief The number of queues supported by the device. */
+  uint32_t numQueues;
 
   /** @brief The media type. */
   E_E1000EMediaType mediaType;
@@ -1486,42 +1558,20 @@ typedef struct S_E1000EDriver
   /** @brief The PHY address of the device. */
   uint8_t phyAddress;
 
-  /** @brief The RX descriptor ring address. */
-  S_RXBufferDescriptor* pRXDescriptorRing;
-  /** @brief The addresses of the RX descriptors in use. */
-  S_E1000EBufferDescriptor* pRXDescriptorAddresses;
-  /** @brief The RX descriptor memory size (ring + addresses). */
-  size_t rxDescriptorMemorySize;
-  /** @brief The index of the next RX descriptor to use. */
-  uint32_t rxDescriptorIdx;
-  /** @brief The list of RX fragments. */
-  S_NetworkFragmentList* pRXFragmentList;
-
-  /** @brief The TX descriptor ring address. */
-  S_TXBufferDescriptor* pTXDescriptorRing;
-  /** @brief The addresses of the TX descriptors in use. */
-  S_NetBuffer** pTXDescriptorMeta;
-  /** @brief The TX descriptor memory size (ring + addresses). */
-  size_t txDescriptorMemorySize;
-  /** @brief The index of the next TX descriptor to use. */
-  uint32_t txDescriptorIdx;
-  /** @brief The index of the next TX descriptor to clean. */
-  uint32_t txDescriptorCleanIdx;
-  /** @brief The ticket for the next TX operation. */
-  volatile uint32_t txTicket;
-  /** @brief The service index for the next TX operation. */
-  T_U32Atomic txService;
+  /** @brief Per-queue RX rings. */
+  S_E1000ERXQueue rxQueues[E1000E_MAX_QUEUES];
+  /** @brief Per-queue TX rings. */
+  S_E1000ETXQueue txQueues[E1000E_MAX_QUEUES];
 
   /** @brief Whether to use legacy interrupts. */
   bool useMSIXInterrupts;
-  /** @brief The interrupt line used by the device. */
-  int32_t interruptLine;
+  /** @brief The interrupt lines used by the device (1 per MSI-X vector). */
+  int32_t interruptLines[E1000E_MAX_QUEUES];
+  /** @brief The cores used by the device (1 per MSI-X vector). */
+  uint32_t handlerCores[E1000E_MAX_QUEUES];
 
   /** @brief The network device descriptor. */
   S_NetworkDevice networkDevice;
-
-  /** @brief The lock for the TX ring. */
-  T_Spinlock txRingLock;
 
   /** @brief The lock for the device configuration. */
   S_KernelMutex configLock;
@@ -1587,26 +1637,10 @@ typedef struct S_E1000EDriver
   T_Spinlock statsLock;
 
   /** @brief The task handle for the statistics operation. */
-  T_NetManagerTask statTaskHandle;
+  T_NetManagerTaskHandle statTaskHandle;
 
   /** @brief The cached value of the Interrupt Cause Read register. */
-  uint32_t cachedICR;
-  /** @brief The core that will handle the interrupts for this driver. */
-  uint32_t handlerCore;
-
-  /** @brief True if the cached TX checksum context is valid. */
-  bool    txCtxValid;
-  /** @brief The cached TX checksum context values. */
-  uint8_t txCtxIpcss;
-  /** @brief The cached TX checksum context values. */
-  uint8_t txCtxIpcso;
-  /** @brief The cached TX checksum context values. */
-  uint8_t txCtxTucss;
-  /** @brief The cached TX checksum context values. */
-  uint8_t txCtxTucso;
-
-  /** @brief True if the RX drop until EOP is enabled. */
-  bool rxDropUntilEOP;
+  T_U32Atomic cachedICR;
 
   /** @brief The next E1000E driver in the linked list. */
   struct S_E1000EDriver* pNext;
@@ -2116,8 +2150,9 @@ static bool _E1000EInterruptHandler(void);
  * processing of the interrupt in a separate context.
  *
  * @param[in] pDriverPtr Pointer to the E1000E driver instance.
+ * @param[in] kQueueIdx The queue index associated with the interrupt.
  */
-static void _HandleInterruptWorker(void* pDriverPtr);
+static void _HandleInterruptWorker(void* pDriverPtr, const uint32_t kQueueIdx);
 
 /**
  * @brief Handles the link status change for the E1000E device.
@@ -2138,10 +2173,13 @@ static void _HandleLinkStatusChange(void* pDriverPtr);
  * associated with completed transmissions.
  *
  * @param[in] pDriver The E1000E driver instance.
+ * @param[in] kQueueIdx The TX queue index to clean.
  * @param[out] pIsMoreToClean Pointer to a boolean indicating if there are more
  * transmissions to clean.
  */
-static void _CompleteTransmit(S_E1000EDriver* pDriver, bool* pIsMoreToClean);
+static void _CompleteTransmit(S_E1000EDriver* pDriver,
+                              const uint32_t  kQueueIdx,
+                              bool*           pIsMoreToClean);
 
 /**
  * @brief Handles received packets for the E1000E device.
@@ -2151,8 +2189,10 @@ static void _CompleteTransmit(S_E1000EDriver* pDriver, bool* pIsMoreToClean);
  * network stack.
  *
  * @param[in] pDriver The E1000E driver instance.
+ * @param[in] kQueueIdx The RX queue index to drain.
  */
-static void _HandleReceivedPacket(S_E1000EDriver* pDriver);
+static void _HandleReceivedPacket(S_E1000EDriver* pDriver,
+                                  const uint32_t  kQueueIdx);
 
 /**
  * @brief Updates the network statistics for the E1000E device.
@@ -2292,6 +2332,7 @@ static ssize_t _IOControlForceSpeedDuplex(S_E1000EDriver* pDriver, void* pArg);
  * any resources associated with completed transmissions.
  *
  * @param[in] pDriver The E1000E driver instance.
+ * @param[in] kQueueIdx The index of the TX queue.
  * @param[out] pOutFreeBuffers Pointer to an array where freed buffers will be
  * stored.
  * @param[in] kMaxBuffers The maximum number of buffers to reclaim.
@@ -2299,6 +2340,7 @@ static ssize_t _IOControlForceSpeedDuplex(S_E1000EDriver* pDriver, void* pArg);
  * @return The number of buffers reclaimed.
  */
 static uint32_t _ReclaimTXDescriptorsLocked(S_E1000EDriver* pDriver,
+                                            const uint32_t  kQueueIdx,
                                             S_NetBuffer**   pOutFreeBuffers,
                                             const uint32_t  kMaxBuffers);
 
@@ -2330,6 +2372,12 @@ static S_PCIDriver sX86E1000EDriver =
 static S_E1000EDriver* spDriverList = NULL;
 /** @brief E1000E driver list lock. */
 static T_Spinlock sDriverListLock = SPINLOCK_INIT_VALUE;
+/** @brief E1000E RSS key. */
+static const uint32_t skRssKey[10] =
+{
+  0x6D5A56DAU, 0x255B0EC2U, 0x4167253DU, 0x43A38FB0U, 0xD0CA2BCBU,
+  0xAE7B30B4U, 0x77CB2DA3U, 0x8030F20CU, 0x6A42B73BU, 0xBEAC01FAU
+};
 
 /*******************************************************************************
  * FUNCTIONS
@@ -2645,6 +2693,7 @@ static E_Return _Attach(S_PCIDevice* pDevice)
   S_E1000EDriver* pE1000EDriver;
   uint8_t         function;
   uint32_t        intState;
+  uint32_t        i;
 
   KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
                MODULE_NAME,
@@ -2655,9 +2704,18 @@ static E_Return _Attach(S_PCIDevice* pDevice)
   /* Chech the vendor ID and device ID */
   if (pDevice->pFunction->vendorID == INTEL_VENDOR_ID)
   {
-    pE1000EDriver = KMalloc(sizeof(S_E1000EDriver), KMALLOC_FREE_POOL);
+    pE1000EDriver = KMalloc(sizeof(S_E1000EDriver));
+    if (pE1000EDriver == NULL)
+    {
+      KERNEL_ERROR("Failed to allocate memory for E1000E driver\n");
+      return ERR_NO_MEMORY;
+    }
+
     memset(pE1000EDriver, 0, sizeof(S_E1000EDriver));
-    SPINLOCK_INIT(pE1000EDriver->txRingLock);
+    for (i = 0; i < E1000E_MAX_QUEUES; ++i)
+    {
+      SPINLOCK_INIT(pE1000EDriver->txQueues[i].ringLock);
+    }
     SPINLOCK_INIT(pE1000EDriver->statsLock);
 
     err = KernelMutexInit(&pE1000EDriver->configLock, KMUTEX_FLAG_QUEUING_PRIO);
@@ -2689,20 +2747,33 @@ static E_Return _Attach(S_PCIDevice* pDevice)
           if (err == NO_ERROR)
           {
             err = NetManagerRegisterDevice(_DevUplink,
-                                            _DevDownlink,
-                                            _TransmitPacket,
-                                            _IOControl,
-                                            _HandleInterruptWorker,
-                                            pDevice->bus,
-                                            pDevice->slot,
-                                            function,
-                                            pE1000EDriver,
-                                            &pE1000EDriver->networkDevice,
-                                            pE1000EDriver->handlerCore,
-                                            true,
-                                            pE1000EDriver->enableXSumRx);
+                                           _DevDownlink,
+                                           _TransmitPacket,
+                                           _IOControl,
+                                           _HandleInterruptWorker,
+                                           pDevice->bus,
+                                           pDevice->slot,
+                                           function,
+                                           pE1000EDriver,
+                                           &pE1000EDriver->networkDevice,
+                                           pE1000EDriver->handlerCores[0],
+                                           true,
+                                           pE1000EDriver->enableXSumRx);
             if (err == NO_ERROR)
             {
+              for (i = 1; i < pE1000EDriver->numQueues; ++i)
+              {
+                err = NetManagerRegisterDeviceQueue(&pE1000EDriver->networkDevice,
+                                                    i,
+                                                    pE1000EDriver->handlerCores[i]);
+                if (err != NO_ERROR)
+                {
+                  KERNEL_ERROR("Failed to register E1000E queue %u with manager\n", i);
+                  pE1000EDriver->numQueues = i;
+                  break;
+                }
+              }
+
               KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
                           MODULE_NAME,
                           "E1000E driver registered interface %s",
@@ -2741,6 +2812,7 @@ static E_Return _Attach(S_PCIDevice* pDevice)
         KERNEL_ERROR("Unknown device E1000E device %04X\\%04X\n",
                     pDevice->pFunction->vendorID,
                     pDevice->pFunction->deviceID);
+        KernelMutexDestroy(&pE1000EDriver->configLock);
         KFree(pE1000EDriver);
       }
     }
@@ -2763,27 +2835,31 @@ static E_Return _Attach(S_PCIDevice* pDevice)
 
 static void _Detach(S_E1000EDriver* pDriver)
 {
-  E_Return       retCode;
-  uint32_t       intState;
+  E_Return        retCode;
+  uint32_t        intState;
   S_E1000EDriver* pPrevDriver;
+  uint32_t        i;
 
   if (pDriver->isInitialized == true)
   {
     _DevDownlink(&pDriver->networkDevice);
   }
 
-  if (pDriver->interruptLine > 0)
+  for (i = 0; i < E1000E_MAX_QUEUES; ++i)
   {
-    if (pDriver->useMSIXInterrupts == true)
+    if (pDriver->interruptLines[i] > 0)
     {
-      PCISetupInterruptMSIX(pDriver->pPCIDevice, 0, 0, 0, false);
+      if (pDriver->useMSIXInterrupts == true)
+      {
+        PCISetupInterruptMSIX(pDriver->pPCIDevice, 0, i, 0, false);
+      }
+      else if (i == 0)
+      {
+        PCISetupInterruptMSI(pDriver->pPCIDevice, 0, 0, false);
+      }
+      FreeInterruptLine(pDriver->interruptLines[i]);
+      pDriver->interruptLines[i] = 0;
     }
-    else
-    {
-      PCISetupInterruptMSI(pDriver->pPCIDevice, 0, 0, false);
-    }
-    FreeInterruptLine(pDriver->interruptLine);
-    pDriver->interruptLine = 0;
   }
 
   /* Unmap the BAR */
@@ -2817,6 +2893,8 @@ static void _Detach(S_E1000EDriver* pDriver)
   SpinlockRelease(&sDriverListLock);
   KERNEL_EXIT_CRITICAL_LOCAL(intState);
 
+  KernelMutexDestroy(&pDriver->configLock);
+
   KFree(pDriver);
 }
 
@@ -2824,7 +2902,8 @@ static E_Return _ProbeDevice(const uint16_t kDeviceId, S_E1000EDriver* pDriver)
 {
   E_Return retCode;
 
-  retCode = NO_ERROR;
+  retCode                = NO_ERROR;
+  pDriver->hasDualQueues = false;
 
   pDriver->deviceId = kDeviceId;
   switch (kDeviceId)
@@ -2841,6 +2920,9 @@ static E_Return _ProbeDevice(const uint16_t kDeviceId, S_E1000EDriver* pDriver)
     case E1000E_DEV_ID_82574L:
     case E1000E_DEV_ID_82574LA:
     case E1000E_DEV_ID_82583V:
+      pDriver->hasDualQueues = true;
+      pDriver->mediaType = MEDIA_COPPER;
+      break;
     case E1000E_DEV_ID_80003ES2LAN_COPPER_DPT:
     case E1000E_DEV_ID_80003ES2LAN_COPPER:
     case E1000E_DEV_ID_ICH8_IGP_AMT:
@@ -2929,6 +3011,7 @@ static E_Return _ProbeDevice(const uint16_t kDeviceId, S_E1000EDriver* pDriver)
     case E1000E_DEV_ID_82571EB_FIBER:
     case E1000E_DEV_ID_82571EB_QUAD_FIBER:
     case E1000E_DEV_ID_82572EI_FIBER:
+      pDriver->hasDualQueues = true;
       pDriver->mediaType = MEDIA_FIBER;
       break;
 
@@ -2938,6 +3021,7 @@ static E_Return _ProbeDevice(const uint16_t kDeviceId, S_E1000EDriver* pDriver)
     case E1000E_DEV_ID_82572EI_SERDES:
     case E1000E_DEV_ID_80003ES2LAN_SERDES_DPT:
     case E1000E_DEV_ID_80003ES2LAN_SERDES:
+      pDriver->hasDualQueues = true;
       pDriver->mediaType = MEDIA_SERDES;
       break;
 
@@ -2945,6 +3029,8 @@ static E_Return _ProbeDevice(const uint16_t kDeviceId, S_E1000EDriver* pDriver)
       retCode = ERR_NOT_SUPPORTED;
       break;
   }
+
+  pDriver->numQueues = pDriver->hasDualQueues ? E1000E_MAX_QUEUES : 1U;
 
   KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
                MODULE_NAME,
@@ -3179,73 +3265,99 @@ static E_Return _AllocateDeviceResources(S_E1000EDriver* pDriver)
 
 static E_Return _AllocateDeviceRXResources(S_E1000EDriver* pDriver)
 {
-  E_Return retCode;
-  E_Return internalRetCode;
-  size_t   toAllocate;
+  E_Return         retCode;
+  E_Return         internalRetCode;
+  size_t           toAllocate;
+  uint32_t         q;
+  uint32_t         cleanupIdx;
+  S_E1000ERXQueue* pRxQ;
 
+  retCode    = NO_ERROR;
   toAllocate = ALIGN_UP(pDriver->rxBufferCount *
                         (sizeof(S_RXBufferDescriptor) +
                          sizeof(S_E1000EBufferDescriptor)),
                         KERNEL_PAGE_SIZE);
 
-  /* Allocate the RX buffer descriptor ring */
-  pDriver->rxDescriptorIdx   = 0U;
-  pDriver->pRXFragmentList   = NULL;
-  pDriver->pRXDescriptorRing = MemoryKernelAllocate(toAllocate,
-                                                    MEMMGR_MAP_KERNEL |
-                                                    MEMMGR_MAP_RW     |
-                                                    MEMMGR_MAP_CACHE_DISABLED,
-                                                    &retCode);
+  for (q = 0; q < pDriver->numQueues; ++q)
+  {
+    pRxQ = &pDriver->rxQueues[q];
+
+    /* Allocate the RX buffer descriptor ring */
+    pRxQ->descriptorIdx   = 0U;
+    pRxQ->pFragmentList   = NULL;
+    pRxQ->dropUntilEOP    = false;
+    pRxQ->pDescriptorRing = MemoryKernelAllocate(toAllocate,
+                                                 MEMMGR_MAP_KERNEL |
+                                                 MEMMGR_MAP_RW     |
+                                                 MEMMGR_MAP_CACHE_DISABLED,
+                                                 &retCode);
+    if (retCode != NO_ERROR)
+    {
+      KERNEL_ERROR("E1000E device %04X:%04X:%04X failed to create RX ring %u\n",
+                   pDriver->pPCIDevice->bus,
+                   pDriver->pPCIDevice->slot,
+                   pDriver->pPCIDevice->function,
+                   q);
+      break;
+    }
+
+    /* Allocate the RX buffer descriptor addresses */
+    memset(pRxQ->pDescriptorRing, 0, toAllocate);
+    pRxQ->pDescriptorAddresses = (void *)
+      ((uintptr_t)pRxQ->pDescriptorRing +
+       (pDriver->rxBufferCount * sizeof(S_RXBufferDescriptor)));
+    pRxQ->descriptorMemorySize = toAllocate;
+
+    KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
+                 MODULE_NAME,
+                 "E1000E device %04X:%04X:%04X RX ring %u created",
+                 pDriver->pPCIDevice->bus,
+                 pDriver->pPCIDevice->slot,
+                 pDriver->pPCIDevice->function,
+                 q);
+  }
 
   if (retCode == NO_ERROR)
   {
-    /* Allocate the RX buffer descriptor addresses */
-    memset(pDriver->pRXDescriptorRing, 0, toAllocate);
-    pDriver->pRXDescriptorAddresses = (void *)
-      ((uintptr_t)pDriver->pRXDescriptorRing +
-       (pDriver->rxBufferCount * sizeof(S_RXBufferDescriptor)));
-
-    /* Allocate the RX descriptor ring size */
-    pDriver->rxDescriptorMemorySize = toAllocate;
-    KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
-                 MODULE_NAME,
-                 "E1000E device %04X:%04X:%04X RX ring created",
-                 pDriver->pPCIDevice->bus,
-                 pDriver->pPCIDevice->slot,
-                 pDriver->pPCIDevice->function);
-
     /* Allocate the device RX buffers */
     retCode = NetManagerCreateBufferPool(pDriver->bufferSize,
-                                         pDriver->rxBufferCount,
-                                         E1000E_RX_BUFFER_ALIGNMENT,
-                                         &pDriver->networkDevice);
+                                        pDriver->rxBufferCount * pDriver->numQueues,
+                                        E1000E_RX_BUFFER_ALIGNMENT,
+                                        &pDriver->networkDevice);
     if (retCode == NO_ERROR)
     {
       KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
-                   MODULE_NAME,
-                   "E1000E device %04X:%04X:%04X RX buffer pool created",
-                   pDriver->pPCIDevice->bus,
-                   pDriver->pPCIDevice->slot,
-                   pDriver->pPCIDevice->function);
+                  MODULE_NAME,
+                  "E1000E device %04X:%04X:%04X RX buffer pool created",
+                  pDriver->pPCIDevice->bus,
+                  pDriver->pPCIDevice->slot,
+                  pDriver->pPCIDevice->function);
     }
     else
     {
-      internalRetCode = MemoryKernelFree(pDriver->pRXDescriptorRing, toAllocate);
-      E1000E_ASSERT(internalRetCode == NO_ERROR,
-                   "Failed to free RX descriptor ring",
-                   internalRetCode);
       KERNEL_ERROR("E1000E device %04X:%04X:%04X failed to create RX pool\n",
-                   pDriver->pPCIDevice->bus,
-                   pDriver->pPCIDevice->slot,
-                   pDriver->pPCIDevice->function);
+                  pDriver->pPCIDevice->bus,
+                  pDriver->pPCIDevice->slot,
+                  pDriver->pPCIDevice->function);
     }
   }
-  else
+
+  if (retCode != NO_ERROR)
   {
-    KERNEL_ERROR("E1000E device %04X:%04X:%04X failed to create RX ring\n",
-                 pDriver->pPCIDevice->bus,
-                 pDriver->pPCIDevice->slot,
-                 pDriver->pPCIDevice->function);
+    for (cleanupIdx = 0; cleanupIdx < pDriver->numQueues; ++cleanupIdx)
+    {
+      pRxQ = &pDriver->rxQueues[cleanupIdx];
+      if (pRxQ->pDescriptorRing != NULL)
+      {
+        internalRetCode = MemoryKernelFree(pRxQ->pDescriptorRing,
+                                           pRxQ->descriptorMemorySize);
+        E1000E_ASSERT(internalRetCode == NO_ERROR,
+                     "Failed to free RX descriptor ring",
+                     internalRetCode);
+        pRxQ->pDescriptorRing      = NULL;
+        pRxQ->pDescriptorAddresses = NULL;
+      }
+    }
   }
 
   return retCode;
@@ -3253,48 +3365,75 @@ static E_Return _AllocateDeviceRXResources(S_E1000EDriver* pDriver)
 
 static E_Return _AllocateDeviceTXResources(S_E1000EDriver* pDriver)
 {
-  E_Return retCode;
-  size_t   toAllocate;
+  E_Return         retCode;
+  E_Return         internalRetCode;
+  size_t           toAllocate;
+  uint32_t         q;
+  uint32_t         cleanupIdx;
+  S_E1000ETXQueue* pTxQ;
 
+  retCode    = NO_ERROR;
   toAllocate = ALIGN_UP(pDriver->txBufferCount *
                         (sizeof(S_TXBufferDescriptor) +
                          sizeof(S_NetBuffer*)),
                         KERNEL_PAGE_SIZE);
 
-  /* Allocate the TX buffer descriptor ring */
-  pDriver->txDescriptorIdx      = 0U;
-  pDriver->txDescriptorCleanIdx = 0U;
-  pDriver->txService            = 0U;
-  pDriver->txTicket             = 0U;
-
-  pDriver->pTXDescriptorRing = MemoryKernelAllocate(toAllocate,
-                                                   MEMMGR_MAP_KERNEL |
-                                                   MEMMGR_MAP_RW     |
-                                                   MEMMGR_MAP_CACHE_DISABLED,
-                                                   &retCode);
-  if (retCode == NO_ERROR)
+  for (q = 0; q < pDriver->numQueues; ++q)
   {
-    /* ALlocate the TX buffer descriptor addresses */
-    memset(pDriver->pTXDescriptorRing, 0, toAllocate);
-    pDriver->pTXDescriptorMeta = (void *)
-      ((uintptr_t)pDriver->pTXDescriptorRing +
+    pTxQ = &pDriver->txQueues[q];
+
+    /* Allocate the TX buffer descriptor ring */
+    pTxQ->descriptorIdx      = 0U;
+    pTxQ->descriptorCleanIdx = 0U;
+    pTxQ->service            = 0U;
+    pTxQ->ticket             = 0U;
+    pTxQ->ctxValid           = false;
+
+    pTxQ->pDescriptorRing = MemoryKernelAllocate(toAllocate,
+                                                 MEMMGR_MAP_KERNEL |
+                                                 MEMMGR_MAP_RW     |
+                                                 MEMMGR_MAP_CACHE_DISABLED,
+                                                 &retCode);
+    if (retCode != NO_ERROR)
+    {
+      KERNEL_ERROR("E1000E device %04X:%04X:%04X failed to create TX ring %u\n",
+                   pDriver->pPCIDevice->bus,
+                   pDriver->pPCIDevice->slot,
+                   pDriver->pPCIDevice->function,
+                   q);
+      for (cleanupIdx = 0; cleanupIdx < q; ++cleanupIdx)
+      {
+        pTxQ = &pDriver->txQueues[cleanupIdx];
+        if (pTxQ->pDescriptorRing != NULL)
+        {
+          internalRetCode = MemoryKernelFree(pTxQ->pDescriptorRing,
+                                             pTxQ->descriptorMemorySize);
+          E1000E_ASSERT(internalRetCode == NO_ERROR,
+                       "Failed to free TX descriptor ring",
+                       internalRetCode);
+          pTxQ->pDescriptorRing = NULL;
+          pTxQ->pDescriptorMeta = NULL;
+        }
+      }
+      break;
+    }
+
+    /* Allocate the TX buffer descriptor metadata */
+    memset(pTxQ->pDescriptorRing, 0, toAllocate);
+    pTxQ->pDescriptorMeta = (void *)
+      ((uintptr_t)pTxQ->pDescriptorRing +
        (pDriver->txBufferCount * sizeof(S_TXBufferDescriptor)));
-    pDriver->txDescriptorMemorySize = toAllocate;
+    pTxQ->descriptorMemorySize = toAllocate;
 
     KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
                  MODULE_NAME,
-                 "E1000E device %04X:%04X:%04X TX ring created",
+                 "E1000E device %04X:%04X:%04X TX ring %u created",
                  pDriver->pPCIDevice->bus,
                  pDriver->pPCIDevice->slot,
-                 pDriver->pPCIDevice->function);
+                 pDriver->pPCIDevice->function,
+                 q);
   }
-  else
-  {
-    KERNEL_ERROR("E1000E device %04X:%04X:%04X failed to create TX ring\n",
-                 pDriver->pPCIDevice->bus,
-                 pDriver->pPCIDevice->slot,
-                 pDriver->pPCIDevice->function);
-  }
+
   return retCode;
 }
 
@@ -3333,7 +3472,9 @@ static void _ReleaseDeviceResources(S_E1000EDriver* pDriver)
 
 static void _ReleaseDeviceRXResources(S_E1000EDriver* pDriver)
 {
-  E_Return retCode;
+  E_Return         retCode;
+  uint32_t         q;
+  S_E1000ERXQueue* pRxQ;
 
   KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
                MODULE_NAME,
@@ -3342,19 +3483,29 @@ static void _ReleaseDeviceRXResources(S_E1000EDriver* pDriver)
                pDriver->pPCIDevice->slot,
                pDriver->pPCIDevice->function);
 
-  /* Free any partially assembled RX fragment list */
-  if (pDriver->pRXFragmentList != NULL)
+  for (q = 0; q < pDriver->numQueues; ++q)
   {
-    NetManagerFreeFragmentList(pDriver->pRXFragmentList, &pDriver->networkDevice);
-    pDriver->pRXFragmentList = NULL;
-  }
+    pRxQ = &pDriver->rxQueues[q];
 
-  /* Free the RX buffer descriptor ring */
-  retCode = MemoryKernelFree(pDriver->pRXDescriptorRing,
-                             pDriver->rxDescriptorMemorySize);
-  E1000E_ASSERT(retCode == NO_ERROR,
-               "Failed to free RX descriptor ring",
-               retCode);
+    /* Free any partially assembled RX fragment list */
+    if (pRxQ->pFragmentList != NULL)
+    {
+      NetManagerFreeFragmentList(pRxQ->pFragmentList, &pDriver->networkDevice);
+      pRxQ->pFragmentList = NULL;
+    }
+
+    /* Free the RX buffer descriptor ring */
+    if (pRxQ->pDescriptorRing != NULL)
+    {
+      retCode = MemoryKernelFree(pRxQ->pDescriptorRing,
+                                 pRxQ->descriptorMemorySize);
+      E1000E_ASSERT(retCode == NO_ERROR,
+                   "Failed to free RX descriptor ring",
+                   retCode);
+      pRxQ->pDescriptorRing      = NULL;
+      pRxQ->pDescriptorAddresses = NULL;
+    }
+  }
 
   /* Release the device RX buffers */
   retCode = NetManagerReleaseBufferPool(&pDriver->networkDevice);
@@ -3365,7 +3516,9 @@ static void _ReleaseDeviceRXResources(S_E1000EDriver* pDriver)
 
 static void _ReleaseDeviceTXResources(S_E1000EDriver* pDriver)
 {
-  E_Return retCode;
+  E_Return         retCode;
+  uint32_t         q;
+  S_E1000ETXQueue* pTxQ;
 
   KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
                MODULE_NAME,
@@ -3373,22 +3526,34 @@ static void _ReleaseDeviceTXResources(S_E1000EDriver* pDriver)
                pDriver->pPCIDevice->bus,
                pDriver->pPCIDevice->slot,
                pDriver->pPCIDevice->function);
-  /* Release any uncompleted TX buffers still attached to the ring */
-  for (uint32_t i = 0; i < pDriver->txBufferCount; ++i)
+  for (q = 0; q < pDriver->numQueues; ++q)
   {
-    if (pDriver->pTXDescriptorMeta[i] != NULL)
+    pTxQ = &pDriver->txQueues[q];
+
+    /* Release any uncompleted TX buffers still attached to the ring */
+    if (pTxQ->pDescriptorMeta != NULL)
     {
-      NetManagerNotifyTXComplete(pDriver->pTXDescriptorMeta[i], false);
-      pDriver->pTXDescriptorMeta[i] = NULL;
+      for (uint32_t i = 0; i < pDriver->txBufferCount; ++i)
+      {
+        if (pTxQ->pDescriptorMeta[i] != NULL)
+        {
+          NetManagerNotifyTXComplete(pTxQ->pDescriptorMeta[i], false);
+          pTxQ->pDescriptorMeta[i] = NULL;
+        }
+      }
+    }
+    /* Free the TX buffer descriptor ring */
+    if (pTxQ->pDescriptorRing != NULL)
+    {
+      retCode = MemoryKernelFree(pTxQ->pDescriptorRing,
+                                 pTxQ->descriptorMemorySize);
+      E1000E_ASSERT(retCode == NO_ERROR,
+                   "Failed to free TX descriptor ring",
+                   retCode);
+      pTxQ->pDescriptorRing = NULL;
+      pTxQ->pDescriptorMeta = NULL;
     }
   }
-
-  /* Free the TX buffer descriptor ring */
-  retCode = MemoryKernelFree(pDriver->pTXDescriptorRing,
-                             pDriver->txDescriptorMemorySize);
-  E1000E_ASSERT(retCode == NO_ERROR,
-               "Failed to free TX descriptor ring",
-               retCode);
 }
 
 static void _InitializeControlFlow(S_E1000EDriver* pDriver)
@@ -3475,35 +3640,33 @@ static void _InitializeDeviceRX(S_E1000EDriver* pDriver)
   uintptr_t                 bufferAddress;
   uintptr_t                 physAddr;
   uint32_t                  configReg;
+  uint32_t                  regValue;
   size_t                    i;
+  uint32_t                  q;
+  uint32_t                  regOffset;
+  uint32_t                  poolOffset;
 
   /* Initialize the RX descriptor ring */
-  bufferAddress    = (uintptr_t)pDriver->networkDevice.pBufferPool;
-  pRXDescRing      = pDriver->pRXDescriptorRing;
-  pRXDescAddresses = pDriver->pRXDescriptorAddresses;
-  for (i = 0; i < pDriver->rxBufferCount; ++i)
+  bufferAddress = (uintptr_t)pDriver->networkDevice.pBufferPool;
+  for (q = 0; q < pDriver->numQueues; ++q)
   {
-    pRXDescAddresses[i].virtAddr = (void *)(bufferAddress +
-                                            i * pDriver->bufferSize);
-    physAddr = (uintptr_t)MemoryMgrGetPhysAddr(
-        (uintptr_t)pRXDescAddresses[i].virtAddr,
-        NULL,
-        NULL);
-    pRXDescAddresses[i].physAddr = physAddr;
-    pRXDescRing[i].bufferAddress = physAddr;
-    pRXDescRing[i].length = pDriver->bufferSize;
-  }
+    pRXDescRing      = pDriver->rxQueues[q].pDescriptorRing;
+    pRXDescAddresses = pDriver->rxQueues[q].pDescriptorAddresses;
+    poolOffset       = q * pDriver->rxBufferCount;
 
-  /* Initialize the RX descriptor control register */
-  configReg = _MMIORead32(E1000E_REG(pDriver->barAddress, E1000E_RXDCTL));
-  configReg &= ~(E1000E_RXDCTL_PTHRESH_MASK |
-                 E1000E_RXDCTL_HTHRESH_MASK |
-                 E1000E_RXDCTL_WTHRESH_MASK);
-  configReg |= E1000E_RXDCTL_PTHRESH_DEFAULT |
-               E1000E_RXDCTL_HTHRESH_DEFAULT |
-               E1000E_RXDCTL_WTHRESH_DEFAULT |
-               E1000E_RXDCTL_GRAN;
-  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RXDCTL), configReg);
+    for (i = 0; i < pDriver->rxBufferCount; ++i)
+    {
+      pRXDescAddresses[i].virtAddr = (void *)(bufferAddress +
+                                              (poolOffset + i) * pDriver->bufferSize);
+      physAddr = (uintptr_t)MemoryMgrGetPhysAddr(
+          (uintptr_t)pRXDescAddresses[i].virtAddr,
+          NULL,
+          NULL);
+      pRXDescAddresses[i].physAddr = physAddr;
+      pRXDescRing[i].bufferAddress = physAddr;
+      pRXDescRing[i].length = pDriver->bufferSize;
+    }
+  }
 
   configReg = E1000E_RCTL_EN | E1000E_RCTL_RDMTS_8 | E1000E_RCTL_MO_36;
   if (pDriver->enableUnicastPromiscuous == true)
@@ -3575,24 +3738,63 @@ static void _InitializeDeviceRX(S_E1000EDriver* pDriver)
     configReg |= E1000E_RCTL_SECRC;
   }
 
-  /* Write configuration to the device */
-  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RCTL), configReg);
-
   /* Initialize the RX descriptor ring status */
-  physAddr = (uintptr_t)MemoryMgrGetPhysAddr((uintptr_t)pRXDescRing,
-                                             NULL,
-                                             NULL);
-  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDBAL0),
-               physAddr & 0xFFFFFFFFU);
-  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDBAH0),
-               (physAddr >> 32) & 0xFFFFFFFFU);
-  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDLEN0),
-               pDriver->rxBufferCount * sizeof(S_RXBufferDescriptor));
-  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDH0), 0U);
-  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDT0),
-               pDriver->rxBufferCount - 1U);
   _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDH0 + 0x100U), 0);
   _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDT0 + 0x100U), 0);
+
+  for (q = 0; q < pDriver->numQueues; ++q)
+  {
+    regOffset = q * 0x100U;
+    physAddr  = (uintptr_t)MemoryMgrGetPhysAddr(
+        (uintptr_t)pDriver->rxQueues[q].pDescriptorRing,
+        NULL,
+        NULL);
+    _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDBAL0 + regOffset),
+                 physAddr & 0xFFFFFFFFU);
+    _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDBAH0 + regOffset),
+                 (physAddr >> 32) & 0xFFFFFFFFU);
+    _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDLEN0 + regOffset),
+                 pDriver->rxBufferCount * sizeof(S_RXBufferDescriptor));
+    _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDH0 + regOffset), 0U);
+    _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDT0 + regOffset),
+                 pDriver->rxBufferCount - 1U);
+
+    regValue = _MMIORead32(E1000E_REG(pDriver->barAddress, E1000E_RXDCTL + regOffset));
+    regValue &= ~(E1000E_RXDCTL_PTHRESH_MASK |
+                  E1000E_RXDCTL_HTHRESH_MASK |
+                  E1000E_RXDCTL_WTHRESH_MASK);
+    regValue |= E1000E_RXDCTL_PTHRESH_DEFAULT |
+                E1000E_RXDCTL_HTHRESH_DEFAULT |
+                E1000E_RXDCTL_WTHRESH_DEFAULT |
+                E1000E_RXDCTL_GRAN;
+    _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RXDCTL + regOffset), regValue);
+  }
+
+  /* Configure RSS when dual queues are active */
+  if (pDriver->numQueues > 1U)
+  {
+    for (i = 0; i < 10U; ++i)
+    {
+      _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RSSRK + (i * 4U)),
+                   skRssKey[i]);
+    }
+    for (i = 0; i < 32U; ++i)
+    {
+      _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RETA + (i * 4U)),
+                   0x01000100U);
+    }
+    _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_MRQC),
+                 E1000E_MRQC_RSS_2Q |
+                 E1000E_MRQC_RSS_FIELD_IPV4 |
+                 E1000E_MRQC_RSS_FIELD_IPV4_TCP);
+  }
+  else
+  {
+    _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_MRQC), 0U);
+  }
+
+  /* Enable RX only after all rings and RSS tables are programmed */
+  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RCTL), configReg);
 
   /* Initialize the interrupt throttle */
   _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDTR),
@@ -3612,37 +3814,54 @@ static void _InitializeDeviceTX(S_E1000EDriver* pDriver)
 {
   uintptr_t physAddr;
   uint32_t  regValue;
+  uint32_t  q;
+  uint32_t  regOffset;
 
   /* Initialize the TX descriptor ring status */
-  physAddr = (uintptr_t)MemoryMgrGetPhysAddr(
-      (uintptr_t)pDriver->pTXDescriptorRing,
-      NULL,
-      NULL);
-  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TDBAL),
-               physAddr & 0xFFFFFFFFU);
-  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TDBAH),
-               (physAddr >> 32) & 0xFFFFFFFFU);
-  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TDLEN),
-               pDriver->txBufferCount * sizeof(S_TXBufferDescriptor));
-  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TDH0), 0U);
-  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TDT0), 0U);
   _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TDH0 + 0x100U), 0U);
   _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TDT0 + 0x100U), 0U);
 
-  regValue = _MMIORead32(E1000E_REG(pDriver->barAddress, E1000E_TXDCTL));
-  regValue &= ~(E1000E_TXDCTL_PTHRESH_MASK |
-                E1000E_TXDCTL_HTHRESH_MASK |
-                E1000E_TXDCTL_WTHRESH_MASK);
-  regValue |= E1000E_TXDCTL_PTHRESH_DEFAULT |
-              E1000E_TXDCTL_HTHRESH_DEFAULT |
-              E1000E_TXDCTL_WTHRESH_DEFAULT |
-              E1000E_TXDCTL_GRAN;
-  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TXDCTL), regValue);
+  for (q = 0; q < pDriver->numQueues; ++q)
+  {
+    regOffset = q * 0x100U;
+    physAddr  = (uintptr_t)MemoryMgrGetPhysAddr(
+        (uintptr_t)pDriver->txQueues[q].pDescriptorRing,
+        NULL,
+        NULL);
+    _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TDBAL + regOffset),
+                 physAddr & 0xFFFFFFFFU);
+    _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TDBAH + regOffset),
+                 (physAddr >> 32) & 0xFFFFFFFFU);
+    _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TDLEN + regOffset),
+                 pDriver->txBufferCount * sizeof(S_TXBufferDescriptor));
+    _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TDH0 + regOffset), 0U);
+    _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TDT0 + regOffset), 0U);
+
+    regValue = _MMIORead32(E1000E_REG(pDriver->barAddress, E1000E_TXDCTL + regOffset));
+    regValue &= ~(E1000E_TXDCTL_PTHRESH_MASK |
+                  E1000E_TXDCTL_HTHRESH_MASK |
+                  E1000E_TXDCTL_WTHRESH_MASK);
+    regValue |= E1000E_TXDCTL_PTHRESH_DEFAULT |
+                E1000E_TXDCTL_HTHRESH_DEFAULT |
+                E1000E_TXDCTL_WTHRESH_DEFAULT |
+                E1000E_TXDCTL_GRAN;
+    _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TXDCTL + regOffset), regValue);
+  }
+
+  /* Enable TX arbitration counters (required by 82574L / QEMU for TXQ1) */
+  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TARC),
+               E1000E_TARC0_DEFAULT);
+  if (pDriver->numQueues > 1U)
+  {
+    _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TARC1),
+                 E1000E_TARC1_DEFAULT);
+  }
+
   _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TCTL),
                E1000E_TCTL_EN |
                E1000E_TCTL_PSP |
-               E1000E_TCTL_CT_ETHER |
-               E1000E_TCTL_COLD_FULL |
+               (E1000E_TCTL_CT_ETHER << E1000E_TCTL_CT_SHIFT) |
+               (E1000E_TCTL_COLD_FULL << E1000E_TCTL_COLD_SHIFT) |
                E1000E_TCTL_RTLC);
 
   /* Initialize the interrupt throttle */
@@ -3663,126 +3882,154 @@ static E_Return _SetupDeviceInterrupts(S_E1000EDriver* pDriver)
 {
   E_Return     err;
   S_PCIDevice* pDevice;
+  uint32_t     q;
+  uint32_t     cleanupIdx;
+  uint32_t     cpuCount;
 
-  pDevice = pDriver->pPCIDevice;
+  pDevice  = pDriver->pPCIDevice;
+  cpuCount = CPUGetCount();
 
-  if (pDriver->interruptLine <= 0)
+  for (q = 0; q < pDriver->numQueues; ++q)
   {
-    pDriver->interruptLine = AllocateInterruptLine();
-    pDriver->handlerCore = GetBalancedInterruptHandlerCore();
-  }
-
-  if (pDriver->interruptLine > 0)
-  {
-    /* Enable MSI for the device */
-    err = PrepareDeviceMSIInterrupt(pDevice);
-    if (err == NO_ERROR)
+    if (pDriver->interruptLines[q] <= 0)
     {
-      KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
-                   MODULE_NAME,
-                   "E1000E device %04X:%04X:%04X using MSI-X interrupts",
+      pDriver->interruptLines[q] = AllocateInterruptLine();
+      pDriver->handlerCores[q]   = GetBalancedInterruptHandlerCore();
+      if (q > 0U && cpuCount > 1U &&
+          pDriver->handlerCores[q] == pDriver->handlerCores[0])
+      {
+        pDriver->handlerCores[q] = (pDriver->handlerCores[0] + q) % cpuCount;
+      }
+    }
+
+    if (pDriver->interruptLines[q] <= 0)
+    {
+      KERNEL_ERROR("E1000E device %04X:%04X:%04X failed to allocate interrupt"
+                   " line for queue %u\n",
                    pDriver->pPCIDevice->bus,
                    pDriver->pPCIDevice->slot,
-                   pDriver->pPCIDevice->function);
-      /* Setup MSIX */
-      err = PCISetupInterruptMSIX(pDevice,
-                                  pDriver->interruptLine,
-                                  0,
-                                  pDriver->handlerCore,
-                                  true);
-      if (err == NO_ERROR)
+                   pDriver->pPCIDevice->function,
+                   q);
+      for (cleanupIdx = 0; cleanupIdx < q; ++cleanupIdx)
       {
-        pDriver->useMSIXInterrupts = true;
+        FreeInterruptLine(pDriver->interruptLines[cleanupIdx]);
+        pDriver->interruptLines[cleanupIdx] = 0;
+      }
+      return ERR_EXCEEDED_LIMIT;
+    }
+  }
 
-        KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
-                     MODULE_NAME,
-                     "E1000E device %04X:%04X:%04X MSI-X setup successful",
+  /* Enable MSI/MSI-X for the device */
+  err = PrepareDeviceMSIInterrupt(pDevice);
+  if (err == NO_ERROR)
+  {
+    pDriver->useMSIXInterrupts = true;
+    for (q = 0; q < pDriver->numQueues; ++q)
+    {
+      err = PCISetupInterruptMSIX(pDevice,
+                                  pDriver->interruptLines[q],
+                                  q,
+                                  pDriver->handlerCores[q],
+                                  true);
+      if (err != NO_ERROR)
+      {
+        KERNEL_ERROR("E1000E device %04X:%04X:%04X failed to setup MSI-X for"
+                     " queue %u\n",
                      pDriver->pPCIDevice->bus,
                      pDriver->pPCIDevice->slot,
-                     pDriver->pPCIDevice->function);
-      }
-      else
-      {
+                     pDriver->pPCIDevice->function,
+                     q);
+        for (cleanupIdx = 0; cleanupIdx < q; ++cleanupIdx)
+        {
+          PCISetupInterruptMSIX(pDevice, 0, cleanupIdx, 0, false);
+        }
         pDriver->useMSIXInterrupts = false;
+        break;
+      }
+    }
 
-        KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
+    if (pDriver->useMSIXInterrupts == false)
+    {
+      if (pDriver->numQueues > 1U && pDriver->interruptLines[1] > 0)
+      {
+        FreeInterruptLine(pDriver->interruptLines[1]);
+        pDriver->interruptLines[1] = 0;
+      }
+      pDriver->numQueues = 1U;
+      KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
                    MODULE_NAME,
                    "E1000E device %04X:%04X:%04X using MSI interrupts",
                    pDriver->pPCIDevice->bus,
                    pDriver->pPCIDevice->slot,
                    pDriver->pPCIDevice->function);
 
-        /* We do not have the MSI-X capability, fall back to MSI interrupts */
-        err = PCISetupInterruptMSI(pDevice,
-                                   pDriver->interruptLine,
-                                   pDriver->handlerCore,
-                                   true);
-        if (err != NO_ERROR)
-        {
-          KERNEL_ERROR("E1000E device %04X:%04X:%04X failed to setup MSI-X\n",
-                      pDriver->pPCIDevice->bus,
-                      pDriver->pPCIDevice->slot,
-                      pDriver->pPCIDevice->function);
-          }
+      err = PCISetupInterruptMSI(pDevice,
+                                 pDriver->interruptLines[0],
+                                 pDriver->handlerCores[0],
+                                 true);
+      if (err != NO_ERROR)
+      {
+        KERNEL_ERROR("E1000E device %04X:%04X:%04X failed to setup MSI\n",
+                     pDriver->pPCIDevice->bus,
+                     pDriver->pPCIDevice->slot,
+                     pDriver->pPCIDevice->function);
       }
     }
 
     if (err == NO_ERROR)
     {
-      /* Register the interrupt handler */
-      err = InterruptRegister(pDriver->interruptLine, _E1000EInterruptHandler);
-      if (err == NO_ERROR)
+      for (q = 0; q < pDriver->numQueues; ++q)
       {
-        InterruptSetEOI(pDriver->interruptLine);
-
-        KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
-                     MODULE_NAME,
-                     "E1000E device %04X:%04X:%04X interrupt handler registered",
-                     pDriver->pPCIDevice->bus,
-                     pDriver->pPCIDevice->slot,
-                     pDriver->pPCIDevice->function);
-      }
-      else
-      {
-        if (pDriver->useMSIXInterrupts == true)
+        err = InterruptRegister(pDriver->interruptLines[q], _E1000EInterruptHandler);
+        if (err == NO_ERROR)
         {
-          PCISetupInterruptMSIX(pDevice, 0, 0, 0, false);
+          InterruptSetEOI(pDriver->interruptLines[q]);
         }
         else
         {
-          PCISetupInterruptMSI(pDevice, 0, 0, false);
+          KERNEL_ERROR("E1000E device %04X:%04X:%04X failed to register"
+                       " handler for queue %u\n",
+                       pDriver->pPCIDevice->bus,
+                       pDriver->pPCIDevice->slot,
+                       pDriver->pPCIDevice->function,
+                       q);
+          break;
         }
-        FreeInterruptLine(pDriver->interruptLine);
-        pDriver->interruptLine = 0;
-        KERNEL_ERROR("E1000E device %04X:%04X:%04X failed to register"
-                     " handler\n",
-                     pDriver->pPCIDevice->bus,
-                     pDriver->pPCIDevice->slot,
-                     pDriver->pPCIDevice->function);
       }
-    }
-    else
-    {
-      FreeInterruptLine(pDriver->interruptLine);
-      pDriver->interruptLine = 0;
-      KERNEL_ERROR("E1000E device %04X:%04X:%04X failed to setup interrupts\n",
-                   pDriver->pPCIDevice->bus,
-                   pDriver->pPCIDevice->slot,
-                   pDriver->pPCIDevice->function);
     }
   }
   else
   {
-    KERNEL_ERROR("E1000E device %04X:%04X:%04X failed to allocate interrupt"
-                 " line\n",
+    KERNEL_ERROR("E1000E device %04X:%04X:%04X failed to prepare MSI/MSI-X"
+                 " interrupts\n",
                  pDriver->pPCIDevice->bus,
                  pDriver->pPCIDevice->slot,
                  pDriver->pPCIDevice->function);
-    err = ERR_EXCEEDED_LIMIT;
+  }
+
+  if (err != NO_ERROR)
+  {
+    for (q = 0; q < E1000E_MAX_QUEUES; ++q)
+    {
+      if (pDriver->interruptLines[q] > 0)
+      {
+        if (pDriver->useMSIXInterrupts == true)
+        {
+          PCISetupInterruptMSIX(pDevice, 0, q, 0, false);
+        }
+        else if (q == 0U)
+        {
+          PCISetupInterruptMSI(pDevice, 0, 0, false);
+        }
+        FreeInterruptLine(pDriver->interruptLines[q]);
+        pDriver->interruptLines[q] = 0;
+      }
+    }
   }
 
   return err;
 }
+
 
 static void _SetPhyForced(S_E1000EDriver* pDriver)
 {
@@ -4331,9 +4578,10 @@ static E_Return _DevDownlink(S_NetworkDevice* pNetworkDevice)
 
 static E_Return _DevUplinkSafe(S_E1000EDriver* pDriver)
 {
-  E_Return retCode;
-  uint32_t regValue;
-  uint32_t intEnabled;
+  E_Return         retCode;
+  uint32_t         regValue;
+  uint32_t         intEnabled;
+  uint32_t         i;
 
   if (pDriver->isInitialized == false)
   {
@@ -4380,15 +4628,22 @@ static E_Return _DevUplinkSafe(S_E1000EDriver* pDriver)
                     E1000E_CTRL_EXT_PBA  |
                     E1000E_CTRL_EXT_EIAME;
         intEnabled = E1000E_ENABLED_INTERRUPTS_MSIX;
+        _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_IAM),
+                     E1000E_IMS_LSC | E1000E_IMS_OTH);
+        _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_EIAC),
+                     E1000E_IMS_RXQ0 | E1000E_IMS_RXQ1 |
+                     E1000E_IMS_TXQ0 | E1000E_IMS_TXQ1);
       }
       else
       {
         regValue |= E1000E_CTRL_EXT_IAME;
         intEnabled = E1000E_ENABLED_INTERRUPTS_MSI;
+
+        _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_IAM),
+                     E1000E_IMS_LSC | E1000E_IMS_OTH);
+        _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_EIAC), 0U);
       }
       _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_CTRL_EXT), regValue);
-      _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_IAM), intEnabled);
-      _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_EIAC), 0);
 
       /* Setup the interrupt throttle */
       _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_ITR),
@@ -4399,13 +4654,19 @@ static E_Return _DevUplinkSafe(S_E1000EDriver* pDriver)
       regValue &= ~(E1000E_RXCSUM_IPOFL | E1000E_RXCSUM_TUOFL | E1000E_RXCSUM_PCDD);
       if (pDriver->enableXSumRx == true)
       {
-        regValue |= E1000E_RXCSUM_IPOFL  |
-                    E1000E_RXCSUM_TUOFL  |
-                    E1000E_RXCSUM_PCDD;
+        regValue |= E1000E_RXCSUM_IPOFL | E1000E_RXCSUM_TUOFL;
+        if (pDriver->numQueues == 1U)
+        {
+          regValue |= E1000E_RXCSUM_PCDD;
+        }
       }
       _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RXCSUM), regValue);
 
-      pDriver->txCtxValid = false;
+      for (i = 0; i < E1000E_MAX_QUEUES; ++i)
+      {
+        pDriver->txQueues[i].ctxValid     = false;
+        pDriver->rxQueues[i].dropUntilEOP = false;
+      }
 
       /* Initialize the device's control flow */
       _InitializeControlFlow(pDriver);
@@ -4425,22 +4686,32 @@ static E_Return _DevUplinkSafe(S_E1000EDriver* pDriver)
       _InitializePhy(pDriver);
       _HandleLinkStatusChange(pDriver);
 
-      /* Start the periodic stats task */
-      pDriver->statTaskHandle = NetManagerAddPeriodicTask(_UpdateStatistics,
-                                                pDriver,
-                                                E1000E_STAT_UPDATE_INTERVAL_NS,
-                                                pDriver->handlerCore);
-
       /* Initialize the device's RX and TX */
       _InitializeDeviceRX(pDriver);
       _InitializeDeviceTX(pDriver);
 
+      pDriver->isInitialized = true;
+
+      /* Start the periodic stats task */
+      pDriver->statTaskHandle = NetManagerAddPeriodicTask(_UpdateStatistics,
+                                                pDriver,
+                                                E1000E_STAT_UPDATE_INTERVAL_NS,
+                                                pDriver->handlerCores[0]);
+      if (pDriver->statTaskHandle == NET_MGR_TASK_HANDLE_INVALID)
+      {
+        KERNEL_ERROR("E1000E device %04X:%04X:%04X failed to start periodic "
+                     "statistics task\n",
+                     pDriver->pPCIDevice->bus,
+                     pDriver->pPCIDevice->slot,
+                     pDriver->pPCIDevice->function);
+        _DevDownlinkSafe(pDriver);
+        retCode = ERR_NO_MEMORY;
+      }
+
       /* Enable all interrupts */
+      AtomicExchange32(&pDriver->cachedICR, 0U);
       regValue = _MMIORead32(E1000E_REG(pDriver->barAddress, E1000E_ICR));
       _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_IMS), intEnabled);
-
-      pDriver->rxDropUntilEOP = false;
-      pDriver->isInitialized = true;
 
       KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
                    MODULE_NAME,
@@ -4575,6 +4846,8 @@ static E_Return _WaitForTransactionCompletion(S_E1000EDriver* pDriver)
   E_Return retCode;
   size_t   waitCount;
   bool     isNotComplete;
+  bool     queueNotComplete;
+  uint32_t i;
 
   KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
                MODULE_NAME,
@@ -4604,7 +4877,12 @@ static E_Return _WaitForTransactionCompletion(S_E1000EDriver* pDriver)
     {
       SleepNs(E1000E_TRANSACTION_WAIT_NS, NULL);
       /* Clear the pending transmit */
-      _CompleteTransmit(pDriver, &isNotComplete);
+      isNotComplete = false;
+      for (i = 0; i < pDriver->numQueues; ++i)
+      {
+        _CompleteTransmit(pDriver, i, &queueNotComplete);
+        isNotComplete = isNotComplete || queueNotComplete;
+      }
       ++waitCount;
     } while (isNotComplete == true &&
              waitCount < E1000E_TRANSACTION_WAIT_COUNT);
@@ -4656,6 +4934,7 @@ static ssize_t _TransmitPacket(struct S_NetworkDevice* pDevice,
   bool                   forceRS;
   bool                   useOffload;
   bool                   needNewCtx;
+  bool                   newNeedCtx;
   uint8_t                popts;
   uint8_t                ipcss;
   uint8_t                ipcso;
@@ -4664,10 +4943,17 @@ static ssize_t _TransmitPacket(struct S_NetworkDevice* pDevice,
   uint8_t                tucmd;
   S_TXContextDescriptor* pCtxDesc;
   S_TXExtDataDescriptor* pExtDesc;
+  uint32_t               qIdx;
+  S_E1000ETXQueue*       pTxQ;
 
   pDriver = (S_E1000EDriver *)pDevice->pDriverData;
 
   AtomicIncrement32(&pDriver->txOperationRunning);
+
+  ipcss = 0U;
+  ipcso = 0U;
+  tucss = 0U;
+  tucso = 0U;
 
   if (pDriver->isInitialized == true)
   {
@@ -4707,31 +4993,34 @@ static ssize_t _TransmitPacket(struct S_NetworkDevice* pDevice,
       useOffload = false;
     }
 
-    SpinlockAcquire(&pDriver->txRingLock);
+    qIdx = CPUGetId() % pDriver->numQueues;
+    pTxQ = &pDriver->txQueues[qIdx];
+
+    SpinlockAcquire(&pTxQ->ringLock);
 
     /* Check if a new transmit context is needed */
     if (useOffload == true)
     {
-      if (pDriver->txCtxValid == false ||
-          pDriver->txCtxIpcss != ipcss ||
-          pDriver->txCtxIpcso != ipcso ||
-          pDriver->txCtxTucss != tucss ||
-          pDriver->txCtxTucso != tucso)
+      if (pTxQ->ctxValid == false ||
+          pTxQ->ctxIpcss != ipcss ||
+          pTxQ->ctxIpcso != ipcso ||
+          pTxQ->ctxTucss != tucss ||
+          pTxQ->ctxTucso != tucso)
       {
         needNewCtx = true;
       }
     }
 
     sentBytes = 0;
-    tailIdx = pDriver->txDescriptorIdx;
-    if (tailIdx >= pDriver->txDescriptorCleanIdx)
+    tailIdx = pTxQ->descriptorIdx;
+    if (tailIdx >= pTxQ->descriptorCleanIdx)
     {
       availableDescriptors = (pDriver->txBufferCount - 1U) -
-                             (tailIdx - pDriver->txDescriptorCleanIdx);
+                             (tailIdx - pTxQ->descriptorCleanIdx);
     }
     else
     {
-      availableDescriptors = pDriver->txDescriptorCleanIdx - tailIdx - 1U;
+      availableDescriptors = pTxQ->descriptorCleanIdx - tailIdx - 1U;
     }
     requiredPackets = (kpBuffer->length + E1000E_TX_BUFFER_SIZE - 1U) /
                       E1000E_TX_BUFFER_SIZE;
@@ -4743,26 +5032,41 @@ static ssize_t _TransmitPacket(struct S_NetworkDevice* pDevice,
 
     if (availableDescriptors < requiredPackets)
     {
-      inlineCount = _ReclaimTXDescriptorsLocked(pDriver, inlineFree, 64U);
+      inlineCount = _ReclaimTXDescriptorsLocked(pDriver, qIdx, inlineFree, 64U);
       if (inlineCount > 0)
       {
-        SpinlockRelease(&pDriver->txRingLock);
+        SpinlockRelease(&pTxQ->ringLock);
         for (k = 0; k < inlineCount; ++k)
         {
           NetManagerNotifyTXComplete(inlineFree[k], true);
         }
-        SpinlockAcquire(&pDriver->txRingLock);
+        SpinlockAcquire(&pTxQ->ringLock);
+
+        /* Re-evaluate context requirement after re-acquiring txRingLock */
+        if (useOffload == true)
+        {
+          newNeedCtx = (pTxQ->ctxValid == false ||
+                        pTxQ->ctxIpcss != ipcss ||
+                        pTxQ->ctxIpcso != ipcso ||
+                        pTxQ->ctxTucss != tucss ||
+                        pTxQ->ctxTucso != tucso);
+          if (newNeedCtx != needNewCtx)
+          {
+            requiredPackets = newNeedCtx ? (requiredPackets + 1U) : (requiredPackets - 1U);
+            needNewCtx = newNeedCtx;
+          }
+        }
 
         /* Recompute tailIdx and availableDescriptors after reclamation */
-        tailIdx = pDriver->txDescriptorIdx;
-        if (tailIdx >= pDriver->txDescriptorCleanIdx)
+        tailIdx = pTxQ->descriptorIdx;
+        if (tailIdx >= pTxQ->descriptorCleanIdx)
         {
           availableDescriptors = (pDriver->txBufferCount - 1U) -
-                                 (tailIdx - pDriver->txDescriptorCleanIdx);
+                                 (tailIdx - pTxQ->descriptorCleanIdx);
         }
         else
         {
-          availableDescriptors = pDriver->txDescriptorCleanIdx - tailIdx - 1U;
+          availableDescriptors = pTxQ->descriptorCleanIdx - tailIdx - 1U;
         }
       }
     }
@@ -4776,20 +5080,20 @@ static ssize_t _TransmitPacket(struct S_NetworkDevice* pDevice,
                 ((tailIdx % (E1000E_TX_CLEAN_BUDGET / 2U)) == 0U);
 
       /* Update the transmit descriptor tail */
-      pDriver->txDescriptorIdx = (tailIdx + requiredPackets) %
-                                 pDriver->txBufferCount;
+      pTxQ->descriptorIdx = (tailIdx + requiredPackets) %
+                            pDriver->txBufferCount;
 
       if (needNewCtx == true)
       {
-        pDriver->txCtxValid = true;
-        pDriver->txCtxIpcss = ipcss;
-        pDriver->txCtxIpcso = ipcso;
-        pDriver->txCtxTucss = tucss;
-        pDriver->txCtxTucso = tucso;
+        pTxQ->ctxValid = true;
+        pTxQ->ctxIpcss = ipcss;
+        pTxQ->ctxIpcso = ipcso;
+        pTxQ->ctxTucss = tucss;
+        pTxQ->ctxTucso = tucso;
       }
 
       /* Get the transmit ticket for this burst */
-      transmitTicket = pDriver->txTicket++;
+      transmitTicket = pTxQ->ticket++;
 
       /* Emit Context Descriptor if offload parameters changed */
       if (needNewCtx == true)
@@ -4804,7 +5108,7 @@ static ssize_t _TransmitPacket(struct S_NetworkDevice* pDevice,
           tucmd |= E1000E_TX_TUCMD_TCP;
         }
 
-        pCtxDesc = (S_TXContextDescriptor*)&pDriver->pTXDescriptorRing[tailIdx];
+        pCtxDesc = (S_TXContextDescriptor*)&pTxQ->pDescriptorRing[tailIdx];
         pCtxDesc->ipcss     = ipcss;
         pCtxDesc->ipcso     = ipcso;
         pCtxDesc->ipcse     = (ipcss > 0) ?
@@ -4817,7 +5121,7 @@ static ssize_t _TransmitPacket(struct S_NetworkDevice* pDevice,
         pCtxDesc->hdrlen    = 0;
         pCtxDesc->mss       = 0;
 
-        pDriver->pTXDescriptorMeta[tailIdx] = NULL;
+        pTxQ->pDescriptorMeta[tailIdx] = NULL;
         tailIdx = (tailIdx + 1) % pDriver->txBufferCount;
       }
 
@@ -4845,6 +5149,10 @@ static ssize_t _TransmitPacket(struct S_NetworkDevice* pDevice,
             NULL,
             NULL);
 
+        E1000E_ASSERT(physAddr != MEMMGR_PHYS_ADDR_ERROR,
+                      "Failed to translate TX buffer physical address",
+                      ERR_INVALID_VALUE);
+
         /* Get the packet size and setup driver */
         packetSize = MIN(kpBuffer->length - sentBytes, E1000E_TX_BUFFER_SIZE);
 
@@ -4862,18 +5170,18 @@ static ssize_t _TransmitPacket(struct S_NetworkDevice* pDevice,
             regValue |= E1000E_TX_CMD_RS;
           }
 
-          pDriver->pTXDescriptorMeta[tailIdx] = kpBuffer;
+          pTxQ->pDescriptorMeta[tailIdx] = kpBuffer;
         }
         else
         {
-          pDriver->pTXDescriptorMeta[tailIdx] = NULL;
+          pTxQ->pDescriptorMeta[tailIdx] = NULL;
         }
 
 
         /* Send the packet */
         if (useOffload == true)
         {
-          pExtDesc = (S_TXExtDataDescriptor*)&pDriver->pTXDescriptorRing[tailIdx];
+          pExtDesc = (S_TXExtDataDescriptor*)&pTxQ->pDescriptorRing[tailIdx];
           pExtDesc->bufferAddress = physAddr;
           pExtDesc->cmdAndLen     = ((uint32_t)packetSize & 0xFFFFFU) |
                                     (E1000E_TX_DTYP_DATA << 20) |
@@ -4884,10 +5192,10 @@ static ssize_t _TransmitPacket(struct S_NetworkDevice* pDevice,
         }
         else
         {
-          pDriver->pTXDescriptorRing[tailIdx].bufferAddress = physAddr;
-          pDriver->pTXDescriptorRing[tailIdx].length        = packetSize;
-          pDriver->pTXDescriptorRing[tailIdx].cmd           = regValue;
-          pDriver->pTXDescriptorRing[tailIdx].status        = 0U;
+          pTxQ->pDescriptorRing[tailIdx].bufferAddress = physAddr;
+          pTxQ->pDescriptorRing[tailIdx].length        = packetSize;
+          pTxQ->pDescriptorRing[tailIdx].cmd           = regValue;
+          pTxQ->pDescriptorRing[tailIdx].status        = 0U;
         }
 
         /* Update the transmit descriptor tail */
@@ -4895,25 +5203,26 @@ static ssize_t _TransmitPacket(struct S_NetworkDevice* pDevice,
       }
 
       /* Publish updated descriptor index after all descriptors are written */
-      pDriver->txDescriptorIdx = tailIdx;
-      SpinlockRelease(&pDriver->txRingLock);
+      pTxQ->descriptorIdx = tailIdx;
+      SpinlockRelease(&pTxQ->ringLock);
 
       /* Wait for the transmit service to complete */
-      while (AtomicLoad32(&pDriver->txService) != transmitTicket)
+      while (AtomicLoad32(&pTxQ->service) != transmitTicket)
       {
         CPUPause();
       }
 
       /* Update the transmit descriptor tail */
       CPUMemoryFenceRelease();
-      _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TDT0), tailIdx);
+      _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_TDT0 + (qIdx * 0x100U)),
+                   tailIdx);
 
       /* Increment the transmit service */
-      AtomicIncrement32(&pDriver->txService);
+      AtomicIncrement32(&pTxQ->service);
     }
     else
     {
-      SpinlockRelease(&pDriver->txRingLock);
+      SpinlockRelease(&pTxQ->ringLock);
 
       /* Check if we will be able to satisfy the request */
       if (requiredPackets < pDriver->txBufferCount)
@@ -5028,18 +5337,27 @@ static bool _E1000EInterruptHandler(void)
   uint32_t        status;
   S_E1000EDriver* pDriver;
   uint32_t        intEnabled;
+  uint32_t        vecIdx;
 
   /* Get the current thread */
   pCurrentThread = GetCurrentThread();
   intId = CPUGetContextInterruptNumber(pCurrentThread);
 
   /* Find the E1000E driver associated with this interrupt */
+  vecIdx = 0U;
   SpinlockAcquireISR(&sDriverListLock);
   pDriver = spDriverList;
   while (pDriver != NULL)
   {
-    if (pDriver->interruptLine == (int32_t)intId)
+    if (pDriver->interruptLines[0] == (int32_t)intId)
     {
+      vecIdx = 0U;
+      break;
+    }
+    if (pDriver->numQueues > 1U &&
+        pDriver->interruptLines[1] == (int32_t)intId)
+    {
+      vecIdx = 1U;
       break;
     }
     pDriver = pDriver->pNext;
@@ -5051,28 +5369,37 @@ static bool _E1000EInterruptHandler(void)
   {
     if (pDriver->useMSIXInterrupts == true)
     {
-      intEnabled = E1000E_ENABLED_INTERRUPTS_MSIX;
+      /* Never read ICR in MSI-X mode: EIAC auto-clears RXQ/TXQ bits per vector
+       * without stealing pending bits belonging to the other MSI-X vector. */
+      if (vecIdx == 0U)
+      {
+        status = (E1000E_IMS_RXQ0 | E1000E_IMS_TXQ0);
+        if (((_MMIORead32(E1000E_REG(pDriver->barAddress, E1000E_STATUS)) &
+              E1000E_STATUS_LU) != 0U) != pDriver->isLinkUp)
+        {
+          status |= E1000E_IMS_LSC;
+        }
+      }
+      else
+      {
+        status = (E1000E_IMS_RXQ1 | E1000E_IMS_TXQ1);
+      }
+      AtomicOr32(&pDriver->cachedICR, status);
+      NetManagerSubmitQueueTask(&pDriver->networkDevice, vecIdx);
     }
     else
     {
       intEnabled = E1000E_ENABLED_INTERRUPTS_MSI;
-    }
-    status = _MMIORead32(E1000E_REG(pDriver->barAddress, E1000E_ICR));
-    KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
-                 MODULE_NAME,
-                 "E1000E %04X:%04X:%04X interrupt status: 0x%08X",
-                 pDriver->pPCIDevice->bus,
-                 pDriver->pPCIDevice->slot,
-                 pDriver->pPCIDevice->function,
-                 status);
-    if ((status & intEnabled) != 0)
-    {
-      AtomicOr32(&pDriver->cachedICR, status);
-      NetManagerSubmitTask(&pDriver->networkDevice);
-    }
-    else
-    {
-      _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_IMS), intEnabled);
+      status = _MMIORead32(E1000E_REG(pDriver->barAddress, E1000E_ICR));
+      if ((status & intEnabled) != 0)
+      {
+        AtomicOr32(&pDriver->cachedICR, status);
+        NetManagerSubmitTask(&pDriver->networkDevice);
+      }
+      else
+      {
+        _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_IMS), intEnabled);
+      }
     }
   }
 
@@ -5082,7 +5409,7 @@ static bool _E1000EInterruptHandler(void)
   return true;
 }
 
-static void _HandleInterruptWorker(void* pDriverPtr)
+static void _HandleInterruptWorker(void* pDriverPtr, const uint32_t kQueueIdx)
 {
   S_E1000EDriver* pDriver;
   uint32_t        icrStatus;
@@ -5091,6 +5418,7 @@ static void _HandleInterruptWorker(void* pDriverPtr)
   uint32_t        intOther;
   uint32_t        intEnabled;
   uint32_t        pendingICR;
+  uint32_t        queueMask;
 
   pDriver = (S_E1000EDriver *)pDriverPtr;
 
@@ -5099,67 +5427,84 @@ static void _HandleInterruptWorker(void* pDriverPtr)
     return;
   }
 
+  KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
+               MODULE_NAME,
+               "E1000E device %04X:%04X:%04X handling interrupt on queue %u",
+               pDriver->pPCIDevice->bus,
+               pDriver->pPCIDevice->slot,
+               pDriver->pPCIDevice->function,
+               kQueueIdx);
+
   if (pDriver->useMSIXInterrupts == true)
   {
-    intEnabled = E1000E_ENABLED_INTERRUPTS_MSIX;
+    if (kQueueIdx == 0U)
+    {
+      queueMask = E1000E_IMS_RXQ0 | E1000E_IMS_TXQ0 | E1000E_IMS_LSC | E1000E_IMS_OTH;
+    }
+    else
+    {
+      queueMask = E1000E_IMS_RXQ1 | E1000E_IMS_TXQ1;
+    }
+
+    do
+    {
+      icrStatus = AtomicLoad32(&pDriver->cachedICR);
+      if ((icrStatus & queueMask) == 0U)
+      {
+        break;
+      }
+    } while (AtomicCompareExchange32(&pDriver->cachedICR,
+                                     icrStatus,
+                                     icrStatus & ~queueMask) != icrStatus);
+    icrStatus &= queueMask;
+    if (icrStatus != 0U)
+    {
+      _CompleteTransmit(pDriver, kQueueIdx, NULL);
+      _HandleReceivedPacket(pDriver, kQueueIdx);
+
+      intOther = E1000E_IMS_OTH | E1000E_IMS_LSC;
+      if (kQueueIdx == 0U && (icrStatus & intOther) != 0U)
+      {
+        _HandleLinkStatusChange(pDriver);
+        _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_ICR), intOther);
+        _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_IMS), intOther);
+      }
+    }
   }
   else
   {
     intEnabled = E1000E_ENABLED_INTERRUPTS_MSI;
-  }
-
-  KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
-               MODULE_NAME,
-               "E1000E device %04X:%04X:%04X handling interrupt",
-               pDriver->pPCIDevice->bus,
-               pDriver->pPCIDevice->slot,
-               pDriver->pPCIDevice->function);
-
-  /* Catch if status is 0, which means no interrupt is pending (spurious) */
-  icrStatus = AtomicExchange32(&pDriver->cachedICR, 0U);
-  if (icrStatus != 0)
-  {
-    if (pDriver->useMSIXInterrupts == true)
-    {
-      intRx = E1000E_IMS_RXQ0;
-      intTx = E1000E_IMS_TXQ0;
-      intOther = E1000E_IMS_OTH | E1000E_IMS_LSC;
-    }
-    else
+    icrStatus  = AtomicExchange32(&pDriver->cachedICR, 0U);
+    if (icrStatus != 0U)
     {
       intRx = E1000E_IMS_RXT0;
       intTx = E1000E_IMS_TXDW;
       intOther = E1000E_IMS_LSC;
+      if ((icrStatus & intTx) != 0U)
+      {
+        _CompleteTransmit(pDriver, 0U, NULL);
+      }
+      if ((icrStatus & intRx) != 0U)
+      {
+        _HandleReceivedPacket(pDriver, 0U);
+      }
+      if ((icrStatus & intOther) != 0U)
+      {
+        _HandleLinkStatusChange(pDriver);
+      }
     }
 
-    if (icrStatus & intTx)
+    /* Re-enable the interrupt in the device */
+    _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_IMS), intEnabled);
+
+    /* Read ICR to potentially handle new interrupts */
+    pendingICR = _MMIORead32(E1000E_REG(pDriver->barAddress, E1000E_ICR));
+    if ((pendingICR & intEnabled) != 0U)
     {
-      /* Handle transmit Complete */
-      _CompleteTransmit(pDriver, NULL);
+      _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_IMC), intEnabled);
+      AtomicOr32(&pDriver->cachedICR, pendingICR);
+      NetManagerSubmitTask(&pDriver->networkDevice);
     }
-
-    if (icrStatus & intRx)
-    {
-      /* Handle the received packet */
-      _HandleReceivedPacket(pDriver);
-    }
-
-    if (icrStatus & intOther)
-    {
-      _HandleLinkStatusChange(pDriver);
-    }
-  }
-
-  /* Re-enable the interrupt in the device */
-  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_IMS), intEnabled);
-
-  /* Read ICR to potentially handle new interrupts */
-  pendingICR = _MMIORead32(E1000E_REG(pDriver->barAddress, E1000E_ICR));
-  if ((pendingICR & intEnabled) != 0U)
-  {
-    _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_IMC), intEnabled);
-    AtomicOr32(&pDriver->cachedICR, pendingICR);
-    NetManagerSubmitTask(&pDriver->networkDevice);
   }
 }
 
@@ -5230,17 +5575,21 @@ static void _HandleLinkStatusChange(void* pDriverPtr)
   AtomicDecrement32(&pDriver->linkOperationRunning);
 }
 
-static void _CompleteTransmit(S_E1000EDriver* pDriver, bool* pIsMoreToClean)
+static void _CompleteTransmit(S_E1000EDriver* pDriver,
+                              const uint32_t  kQueueIdx,
+                              bool*           pIsMoreToClean)
 {
-  uint32_t                 cleanIdx;
-  uint32_t                 scanIdx;
-  uint32_t                 lastDoneIdx;
-  uint32_t                 finishedIdx;
-  uint32_t                 nextIdx;
-  S_NetBuffer*             freeBuffers[E1000E_TX_CLEAN_BUDGET];
-  uint32_t                 freeCount;
-  S_KernelThread*          pCurThread;
+  uint32_t         cleanIdx;
+  uint32_t         scanIdx;
+  uint32_t         lastDoneIdx;
+  uint32_t         finishedIdx;
+  uint32_t         nextIdx;
+  S_NetBuffer*     freeBuffers[E1000E_TX_CLEAN_BUDGET];
+  uint32_t         freeCount;
+  S_KernelThread*  pCurThread;
+  S_E1000ETXQueue* pTxQ;
 
+  pTxQ = &pDriver->txQueues[kQueueIdx];
   AtomicIncrement32(&pDriver->txCompleteOperationRunning);
 
   KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
@@ -5255,9 +5604,9 @@ static void _CompleteTransmit(S_E1000EDriver* pDriver, bool* pIsMoreToClean)
     freeCount = 0;
 
     /* Check if there is anything to clean */
-    SpinlockAcquire(&pDriver->txRingLock);
-    nextIdx  = pDriver->txDescriptorIdx;
-    cleanIdx = pDriver->txDescriptorCleanIdx;
+    SpinlockAcquire(&pTxQ->ringLock);
+    nextIdx  = pTxQ->descriptorIdx;
+    cleanIdx = pTxQ->descriptorCleanIdx;
 
     if (cleanIdx != nextIdx)
     {
@@ -5267,7 +5616,7 @@ static void _CompleteTransmit(S_E1000EDriver* pDriver, bool* pIsMoreToClean)
 
       while (scanIdx != nextIdx)
       {
-        if ((pDriver->pTXDescriptorRing[scanIdx].status & E1000E_TXD_STAT_DD) ==
+        if ((pTxQ->pDescriptorRing[scanIdx].status & E1000E_TXD_STAT_DD) ==
             E1000E_TXD_STAT_DD)
         {
           lastDoneIdx = scanIdx;
@@ -5291,10 +5640,10 @@ static void _CompleteTransmit(S_E1000EDriver* pDriver, bool* pIsMoreToClean)
                       cleanIdx);
 
           /* Clean the descriptor */
-          pDriver->pTXDescriptorRing[cleanIdx].status = 0;
+          pTxQ->pDescriptorRing[cleanIdx].status = 0;
 
           /* Release the buffer */
-          if (pDriver->pTXDescriptorMeta[cleanIdx] != NULL)
+          if (pTxQ->pDescriptorMeta[cleanIdx] != NULL)
           {
             KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
                         MODULE_NAME,
@@ -5303,10 +5652,10 @@ static void _CompleteTransmit(S_E1000EDriver* pDriver, bool* pIsMoreToClean)
                         pDriver->pPCIDevice->bus,
                         pDriver->pPCIDevice->slot,
                         pDriver->pPCIDevice->function,
-                        pDriver->pTXDescriptorMeta[cleanIdx],
-                        pDriver->pTXDescriptorMeta[cleanIdx]->length);
-            freeBuffers[freeCount] = pDriver->pTXDescriptorMeta[cleanIdx];
-            pDriver->pTXDescriptorMeta[cleanIdx] = NULL;
+                        pTxQ->pDescriptorMeta[cleanIdx],
+                        pTxQ->pDescriptorMeta[cleanIdx]->length);
+            freeBuffers[freeCount] = pTxQ->pDescriptorMeta[cleanIdx];
+            pTxQ->pDescriptorMeta[cleanIdx] = NULL;
             ++freeCount;
           }
 
@@ -5317,10 +5666,10 @@ static void _CompleteTransmit(S_E1000EDriver* pDriver, bool* pIsMoreToClean)
             break;
           }
         }
-        pDriver->txDescriptorCleanIdx = cleanIdx;
+        pTxQ->descriptorCleanIdx = cleanIdx;
       }
     }
-    SpinlockRelease(&pDriver->txRingLock);
+    SpinlockRelease(&pTxQ->ringLock);
 
     /* Release the buffers */
     for (nextIdx = 0; nextIdx < freeCount; ++nextIdx)
@@ -5355,18 +5704,19 @@ static void _CompleteTransmit(S_E1000EDriver* pDriver, bool* pIsMoreToClean)
                 pDriver->pPCIDevice->bus,
                 pDriver->pPCIDevice->slot,
                 pDriver->pPCIDevice->function,
-                (pDriver->txDescriptorCleanIdx !=
-                 pDriver->txDescriptorIdx) ? "true" : "false",
-                pDriver->txDescriptorCleanIdx,
-                pDriver->txDescriptorIdx);
-    *pIsMoreToClean = (pDriver->txDescriptorCleanIdx !=
-                       pDriver->txDescriptorIdx);
+                (pTxQ->descriptorCleanIdx !=
+                 pTxQ->descriptorIdx) ? "true" : "false",
+                pTxQ->descriptorCleanIdx,
+                pTxQ->descriptorIdx);
+    *pIsMoreToClean = (pTxQ->descriptorCleanIdx !=
+                       pTxQ->descriptorIdx);
   }
 
   AtomicDecrement32(&pDriver->txCompleteOperationRunning);
 }
 
-static void _HandleReceivedPacket(S_E1000EDriver* pDriver)
+static void _HandleReceivedPacket(S_E1000EDriver* pDriver,
+                                  const uint32_t  kQueueIdx)
 {
   uint32_t               pktIdx;
   uint16_t               pktSize;
@@ -5382,10 +5732,14 @@ static void _HandleReceivedPacket(S_E1000EDriver* pDriver)
   S_KernelThread*        pCurThread;
   uint8_t                rxStatus;
   uint8_t                rxError;
+  S_E1000ERXQueue*       pRxQ;
+  uint32_t               rdtReg;
 
-  pktIdx = pDriver->rxDescriptorIdx;
-  pRXDescRing = pDriver->pRXDescriptorRing;
-  pFragmentList = pDriver->pRXFragmentList;
+  pRxQ          = &pDriver->rxQueues[kQueueIdx];
+  rdtReg        = E1000E_RDT0 + (kQueueIdx * 0x100U);
+  pktIdx        = pRxQ->descriptorIdx;
+  pRXDescRing   = pRxQ->pDescriptorRing;
+  pFragmentList = pRxQ->pFragmentList;
 
   AtomicIncrement32(&pDriver->rxOperationRunning);
 
@@ -5408,7 +5762,7 @@ static void _HandleReceivedPacket(S_E1000EDriver* pDriver)
                   pDriver->pPCIDevice->function);
 
       /* Check if we should drop the packet */
-      if (pDriver->rxDropUntilEOP == true)
+      if (pRxQ->dropUntilEOP == true)
       {
         KERNEL_DEBUG(E1000E_DRIVER_DEBUG_ENABLED,
                     MODULE_NAME,
@@ -5416,10 +5770,9 @@ static void _HandleReceivedPacket(S_E1000EDriver* pDriver)
                     pDriver->pPCIDevice->bus,
                     pDriver->pPCIDevice->slot,
                     pDriver->pPCIDevice->function);
-
         if ((rxStatus & E1000E_RXD_STAT_EOP) != 0)
         {
-          pDriver->rxDropUntilEOP = false;
+          pRxQ->dropUntilEOP = false;
         }
 
         /* Drop the packet and recycle it directly */
@@ -5454,14 +5807,14 @@ static void _HandleReceivedPacket(S_E1000EDriver* pDriver)
           if (pFragmentList != NULL)
           {
             NetManagerFreeFragmentList(pFragmentList, &pDriver->networkDevice);
-            pDriver->pRXFragmentList = NULL;
+            pRxQ->pFragmentList = NULL;
             pFragmentList = NULL;
           }
 
           /* Set to drop the rest of the packets*/
           if ((rxStatus & E1000E_RXD_STAT_EOP) == 0)
           {
-            pDriver->rxDropUntilEOP = true;
+            pRxQ->dropUntilEOP = true;
           }
 
           /* Drop the packet and recycle it directly */
@@ -5479,8 +5832,8 @@ static void _HandleReceivedPacket(S_E1000EDriver* pDriver)
 
       /* Get the packet size and buffer addresses */
       pktSize = pRXDescRing[pktIdx].length;
-      physAddr = pDriver->pRXDescriptorAddresses[pktIdx].physAddr;
-      virtAddr = (uintptr_t)pDriver->pRXDescriptorAddresses[pktIdx].virtAddr;
+      physAddr = pRxQ->pDescriptorAddresses[pktIdx].physAddr;
+      virtAddr = (uintptr_t)pRxQ->pDescriptorAddresses[pktIdx].virtAddr;
 
       /* Compose the fragment list */
       if (pFragmentList == NULL)
@@ -5495,7 +5848,7 @@ static void _HandleReceivedPacket(S_E1000EDriver* pDriver)
           pFragmentList->pFragments[0].checksumFlags = 0U;
           pFragmentList->fragmentCount = 1U;
 
-          pDriver->pRXFragmentList = pFragmentList;
+          pRxQ->pFragmentList = pFragmentList;
         }
         else
         {
@@ -5533,8 +5886,9 @@ static void _HandleReceivedPacket(S_E1000EDriver* pDriver)
         }
 
         /* Get a free packet buffer */
-        isFreeBufferAvailable = FQueuePop(pDriver->networkDevice.pFreeBufferQueue,
-                                          &packetBuffer);
+
+        isFreeBufferAvailable = NetManagerPopFreeBuffer(&pDriver->networkDevice,
+                                                        &packetBuffer);
 
         /* Check if the packet is complete */
         if ((pRXDescRing[pktIdx].status & E1000E_RXD_STAT_EOP) == E1000E_RXD_STAT_EOP)
@@ -5542,16 +5896,16 @@ static void _HandleReceivedPacket(S_E1000EDriver* pDriver)
           /* Process the complete packet */
           NetManagerProcessReceivedPacket(pFragmentList,
                                           &pDriver->networkDevice);
-          pDriver->pRXFragmentList = NULL;
+          pRxQ->pFragmentList = NULL;
           pFragmentList = NULL;
         }
         else if (pFragmentList->fragmentCount >= NET_MGR_MAX_FRAGMENT_COUNT)
         {
           /* Oversized fragmented frame: drop fragment list and drain until EOP */
           NetManagerFreeFragmentList(pFragmentList, &pDriver->networkDevice);
-          pDriver->pRXFragmentList = NULL;
+          pRxQ->pFragmentList = NULL;
           pFragmentList = NULL;
-          pDriver->rxDropUntilEOP = true;
+          pRxQ->dropUntilEOP = true;
           ++pDriver->stats.rxDropped;
         }
       }
@@ -5563,9 +5917,9 @@ static void _HandleReceivedPacket(S_E1000EDriver* pDriver)
       if (isFreeBufferAvailable == true)
       {
         /* Replace the received packet buffer */
-        pDriver->pRXDescriptorAddresses[pktIdx].virtAddr = (void *)
+        pRxQ->pDescriptorAddresses[pktIdx].virtAddr = (void *)
             packetBuffer.virtAddr;
-        pDriver->pRXDescriptorAddresses[pktIdx].physAddr =
+        pRxQ->pDescriptorAddresses[pktIdx].physAddr =
             packetBuffer.physAddr;
         pRXDescRing[pktIdx].bufferAddress = packetBuffer.physAddr;
         pRXDescRing[pktIdx].length   = pDriver->bufferSize;
@@ -5575,17 +5929,23 @@ static void _HandleReceivedPacket(S_E1000EDriver* pDriver)
       }
       else
       {
-        if (pDriver->pRXFragmentList != NULL)
+        if (pRxQ->pFragmentList != NULL)
         {
+          /* Exclude the current descriptor buffer since it stays in the RX ring */
+          if (pRxQ->pFragmentList->fragmentCount > 0U)
+          {
+            --pRxQ->pFragmentList->fragmentCount;
+          }
+
           /* Drop the fragment list */
-          NetManagerFreeFragmentList(pDriver->pRXFragmentList,
+          NetManagerFreeFragmentList(pRxQ->pFragmentList,
                                      &pDriver->networkDevice);
-          pDriver->pRXFragmentList = NULL;
+          pRxQ->pFragmentList = NULL;
           pFragmentList = NULL;
         }
         if ((rxStatus & E1000E_RXD_STAT_EOP) == 0)
         {
-          pDriver->rxDropUntilEOP = true;
+          pRxQ->dropUntilEOP = true;
         }
 
         /* Backpressure: drop the packet */
@@ -5616,10 +5976,10 @@ static void _HandleReceivedPacket(S_E1000EDriver* pDriver)
     }
 
     /* Update the receive descriptor index */
-    pDriver->rxDescriptorIdx = pktIdx;
+    pRxQ->descriptorIdx = pktIdx;
     if (pollBudget == E1000E_POLL_MAX_BUDGET)
     {
-      _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDT0), tail & 0xFFFFU);
+      _MMIOWrite32(E1000E_REG(pDriver->barAddress, rdtReg), tail & 0xFFFFU);
       /* We still have packets to read, simply yield */
       pCurThread = GetCurrentThread();
       CPUSaveContextAndSchedule(pCurThread->pVCpu);
@@ -5634,7 +5994,7 @@ static void _HandleReceivedPacket(S_E1000EDriver* pDriver)
                pDriver->pPCIDevice->function,
                tail);
 
-  _MMIOWrite32(E1000E_REG(pDriver->barAddress, E1000E_RDT0), tail & 0xFFFFU);
+  _MMIOWrite32(E1000E_REG(pDriver->barAddress, rdtReg), tail & 0xFFFFU);
 
   AtomicDecrement32(&pDriver->rxOperationRunning);
 }
@@ -5712,12 +6072,8 @@ static ssize_t _IOControlGetStats(S_E1000EDriver* pDriver, void* pArg)
   S_KernelThread* pCurThread;
 
   pCurThread = GetCurrentThread();
-  mapFlags = MEMMGR_MAP_KERNEL | MEMMGR_MAP_RW;
-  if (pCurThread->type == THREAD_TYPE_USER)
-  {
-    mapFlags |= MEMMGR_MAP_USER;
-  }
-
+  mapFlags = ((pCurThread->type == THREAD_TYPE_USER) ?
+              MEMMGR_MAP_USER : MEMMGR_MAP_KERNEL) | MEMMGR_MAP_RW;
   /* Validate parameters */
   if (pArg != NULL &&
       MemoryIsMappedWithFlags(pArg,
@@ -5767,11 +6123,8 @@ static ssize_t _IOControlSetMACAddress(S_E1000EDriver* pDriver, void* pArg)
   S_KernelThread* pCurThread;
 
   pCurThread = GetCurrentThread();
-  mapFlags = MEMMGR_MAP_KERNEL | MEMMGR_MAP_RW;
-  if (pCurThread->type == THREAD_TYPE_USER)
-  {
-    mapFlags |= MEMMGR_MAP_USER;
-  }
+  mapFlags = ((pCurThread->type == THREAD_TYPE_USER) ?
+              MEMMGR_MAP_USER : MEMMGR_MAP_KERNEL) | MEMMGR_MAP_RW;
 
   /* Validate parameters */
   if (pArg != NULL &&
@@ -5851,12 +6204,8 @@ static ssize_t _IOControlGetMACAddress(S_E1000EDriver* pDriver, void* pArg)
   S_KernelThread* pCurThread;
 
   pCurThread = GetCurrentThread();
-  mapFlags = MEMMGR_MAP_KERNEL | MEMMGR_MAP_RW;
-  if (pCurThread->type == THREAD_TYPE_USER)
-  {
-    mapFlags |= MEMMGR_MAP_USER;
-  }
-
+  mapFlags = ((pCurThread->type == THREAD_TYPE_USER) ?
+              MEMMGR_MAP_USER : MEMMGR_MAP_KERNEL) | MEMMGR_MAP_RW;
 
   /* Validate parameters */
   if (pArg != NULL &&
@@ -5896,11 +6245,8 @@ static ssize_t _IOControlSetLoopbackMode(S_E1000EDriver* pDriver, void* pArg)
   S_KernelThread* pCurThread;
 
   pCurThread = GetCurrentThread();
-  mapFlags = MEMMGR_MAP_KERNEL | MEMMGR_MAP_RW;
-  if (pCurThread->type == THREAD_TYPE_USER)
-  {
-    mapFlags |= MEMMGR_MAP_USER;
-  }
+  mapFlags = ((pCurThread->type == THREAD_TYPE_USER) ?
+              MEMMGR_MAP_USER : MEMMGR_MAP_KERNEL) | MEMMGR_MAP_RW;
 
   /* Validate parameters */
   if (pArg != NULL &&
@@ -5964,11 +6310,8 @@ static ssize_t _IOControlGetLinkStatus(S_E1000EDriver* pDriver, void* pArg)
   S_KernelThread* pCurThread;
 
   pCurThread = GetCurrentThread();
-  mapFlags = MEMMGR_MAP_KERNEL | MEMMGR_MAP_RW;
-  if (pCurThread->type == THREAD_TYPE_USER)
-  {
-    mapFlags |= MEMMGR_MAP_USER;
-  }
+  mapFlags = ((pCurThread->type == THREAD_TYPE_USER) ?
+              MEMMGR_MAP_USER : MEMMGR_MAP_KERNEL) | MEMMGR_MAP_RW;
 
   /* Validate parameters */
   if (pArg != NULL &&
@@ -6059,11 +6402,8 @@ static ssize_t _IOControlForceSpeedDuplex(S_E1000EDriver* pDriver, void* pArg)
   S_KernelThread*      pCurThread;
 
   pCurThread = GetCurrentThread();
-  mapFlags = MEMMGR_MAP_KERNEL | MEMMGR_MAP_RW;
-  if (pCurThread->type == THREAD_TYPE_USER)
-  {
-    mapFlags |= MEMMGR_MAP_USER;
-  }
+  mapFlags = ((pCurThread->type == THREAD_TYPE_USER) ?
+              MEMMGR_MAP_USER : MEMMGR_MAP_KERNEL) | MEMMGR_MAP_RW;
 
   /* Validate parameters */
   if (pArg != NULL &&
@@ -6149,19 +6489,22 @@ static ssize_t _IOControlForceSpeedDuplex(S_E1000EDriver* pDriver, void* pArg)
 }
 
 static uint32_t _ReclaimTXDescriptorsLocked(S_E1000EDriver* pDriver,
+                                            const uint32_t  kQueueIdx,
                                             S_NetBuffer**   pOutFreeBuffers,
                                             const uint32_t  kMaxBuffers)
 {
-  uint32_t scanIdx;
-  uint32_t nextIdx;
-  uint32_t cleanIdx;
-  uint32_t lastDoneIdx;
-  uint32_t finishedIdx;
-  uint32_t freeCount;
+  uint32_t         scanIdx;
+  uint32_t         nextIdx;
+  uint32_t         cleanIdx;
+  uint32_t         lastDoneIdx;
+  uint32_t         finishedIdx;
+  uint32_t         freeCount;
+  S_E1000ETXQueue* pTxQ;
 
+  pTxQ      = &pDriver->txQueues[kQueueIdx];
   freeCount = 0;
-  nextIdx   = pDriver->txDescriptorIdx;
-  cleanIdx  = pDriver->txDescriptorCleanIdx;
+  nextIdx   = pTxQ->descriptorIdx;
+  cleanIdx  = pTxQ->descriptorCleanIdx;
 
   if (cleanIdx != nextIdx)
   {
@@ -6171,7 +6514,7 @@ static uint32_t _ReclaimTXDescriptorsLocked(S_E1000EDriver* pDriver,
 
     while (scanIdx != nextIdx)
     {
-      if ((pDriver->pTXDescriptorRing[scanIdx].status & E1000E_TXD_STAT_DD) ==
+      if ((pTxQ->pDescriptorRing[scanIdx].status & E1000E_TXD_STAT_DD) ==
           E1000E_TXD_STAT_DD)
       {
         lastDoneIdx = scanIdx;
@@ -6185,12 +6528,12 @@ static uint32_t _ReclaimTXDescriptorsLocked(S_E1000EDriver* pDriver,
       while (freeCount < kMaxBuffers)
       {
         finishedIdx = cleanIdx;
-        pDriver->pTXDescriptorRing[cleanIdx].status = 0U;
+        pTxQ->pDescriptorRing[cleanIdx].status = 0;
 
-        if (pDriver->pTXDescriptorMeta[cleanIdx] != NULL)
+        if (pTxQ->pDescriptorMeta[cleanIdx] != NULL)
         {
-          pOutFreeBuffers[freeCount] = pDriver->pTXDescriptorMeta[cleanIdx];
-          pDriver->pTXDescriptorMeta[cleanIdx] = NULL;
+          pOutFreeBuffers[freeCount] = pTxQ->pDescriptorMeta[cleanIdx];
+          pTxQ->pDescriptorMeta[cleanIdx] = NULL;
           ++freeCount;
         }
 
@@ -6201,7 +6544,7 @@ static uint32_t _ReclaimTXDescriptorsLocked(S_E1000EDriver* pDriver,
           break;
         }
       }
-      pDriver->txDescriptorCleanIdx = cleanIdx;
+      pTxQ->descriptorCleanIdx = cleanIdx;
     }
   }
 

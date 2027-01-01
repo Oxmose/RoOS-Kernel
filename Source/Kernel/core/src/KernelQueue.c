@@ -96,14 +96,14 @@
 /*******************************************************************************
  * FUNCTIONS
  ******************************************************************************/
-S_KernelQueueNode* KQueueCreateNode(void* pData, S_ProcessHeap* pHeapPool)
+S_KernelQueueNode* KQueueCreateNode(void* pData, S_KernelHeap* pHeapPool)
 {
   S_KernelQueueNode* pNewNode;
 
   if (pHeapPool == NULL)
   {
     /* Create new queue */
-    pNewNode = KMalloc(sizeof(S_KernelQueueNode), KMALLOC_FREE_POOL);
+    pNewNode = KMalloc(sizeof(S_KernelQueueNode));
   }
   else
   {
@@ -114,7 +114,7 @@ S_KernelQueueNode* KQueueCreateNode(void* pData, S_ProcessHeap* pHeapPool)
   {
     /* Init the structure */
     memset(pNewNode, 0, sizeof(S_KernelQueueNode));
-    pNewNode->pData     = pData;
+    pNewNode->pData      = pData;
     pNewNode->pAllocPool = pHeapPool;
   }
 
@@ -155,14 +155,14 @@ void KQueueDestroyNode(S_KernelQueueNode** ppNode)
   *ppNode = NULL;
 }
 
-S_KernelQueue* KQueueCreate(S_ProcessHeap* pHeapPool)
+S_KernelQueue* KQueueCreate(S_KernelHeap* pHeapPool)
 {
   S_KernelQueue* pNewQueue;
 
   if (pHeapPool == NULL)
   {
     /* Create new queue */
-    pNewQueue = KMalloc(sizeof(S_KernelQueue), KMALLOC_FREE_POOL);
+    pNewQueue = KMalloc(sizeof(S_KernelQueue));
   }
   else
   {
@@ -186,7 +186,9 @@ void KQueueDestroy(S_KernelQueue** ppQueue)
                 ERR_INVALID_PARAMETER,
                 false);
 
-  KQUEUE_ASSERT(((*ppQueue)->pHead == NULL && (*ppQueue)->pTail == NULL),
+  KQUEUE_ASSERT(((*ppQueue)->pHead == NULL &&
+                 (*ppQueue)->pTail == NULL &&
+                 (*ppQueue)->size == 0),
                 "Tried to delete a non empty queue",
                 ERR_UNAUTHORIZED_ACTION,
                 (*ppQueue)->pAllocPool != NULL);
@@ -213,6 +215,10 @@ void KQueuePush(S_KernelQueueNode* pNode, S_KernelQueue* pQueue)
                 "Tried to push an enlisted node",
                 ERR_UNAUTHORIZED_ACTION,
                 pNode->pAllocPool != NULL);
+  KQUEUE_ASSERT(pNode != pQueue->pHead && pNode != pQueue->pTail,
+                "Cycle detected in KQueue",
+                ERR_UNAUTHORIZED_ACTION,
+                pNode->pAllocPool != NULL);
 
   /* If this queue is empty */
   if (pQueue->pHead == NULL)
@@ -234,13 +240,6 @@ void KQueuePush(S_KernelQueueNode* pNode, S_KernelQueue* pQueue)
 
   ++pQueue->size;
   pNode->pQueuePtr = pQueue;
-
-  KQUEUE_ASSERT((pNode->pNext != pNode->pPrev ||
-                 pNode->pNext == NULL         ||
-                 pNode->pPrev == NULL),
-                "Cycle detected in KQueue",
-                ERR_UNAUTHORIZED_ACTION,
-                pNode->pAllocPool != NULL);
 }
 
 
@@ -256,6 +255,10 @@ void KQueuePushPrio(S_KernelQueueNode* pNode,
                 false);
   KQUEUE_ASSERT(pNode->pQueuePtr == NULL,
                 "Tried to push an enlisted node",
+                ERR_UNAUTHORIZED_ACTION,
+                pNode->pAllocPool != NULL);
+  KQUEUE_ASSERT(pNode != pQueue->pHead && pNode != pQueue->pTail,
+                "Cycle detected in KQueue",
                 ERR_UNAUTHORIZED_ACTION,
                 pNode->pAllocPool != NULL);
 
@@ -305,13 +308,6 @@ void KQueuePushPrio(S_KernelQueueNode* pNode,
 
   ++pQueue->size;
   pNode->pQueuePtr = pQueue;
-
-  KQUEUE_ASSERT((pNode->pNext != pNode->pPrev ||
-                 pNode->pNext == NULL ||
-                 pNode->pPrev == NULL),
-                "Cycle detected in KQueue",
-                ERR_UNAUTHORIZED_ACTION,
-                pNode->pAllocPool != NULL);
 }
 
 S_KernelQueueNode* KQueuePop(S_KernelQueue* pQueue)
@@ -415,10 +411,10 @@ void KQueueRemove(S_KernelQueue* pQueue, S_KernelQueueNode* pNode)
 
 size_t KQueueSize(const S_KernelQueue* kpQueue)
 {
-  KQUEUE_ASSERT(kpQueue != NULL,
-                "Cannot get size of NULL kqueue",
-                ERR_INVALID_PARAMETER,
-                false);
+  if (kpQueue == NULL)
+  {
+    return 0;
+  }
 
   return kpQueue->size;
 }
@@ -447,6 +443,7 @@ void KQueueClean(S_KernelQueue* pQueue)
 
   pQueue->pHead = NULL;
   pQueue->pTail = NULL;
+  pQueue->size  = 0;
 }
 
 /************************************ EOF *************************************/

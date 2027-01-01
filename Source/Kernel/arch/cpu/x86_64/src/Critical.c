@@ -41,7 +41,7 @@
  * Misc CPU Definitions
  **************************/
 /** @brief CPU flags interrupt enabled flag. */
-#define CPU_RFLAGS_IF 0x000000200
+#define CPU_RFLAGS_IF 0x000000200U
 
 /*******************************************************************************
  * STRUCTURES AND TYPES
@@ -77,11 +77,10 @@
  ******************************************************************************/
 void CPUInterruptEnable(void)
 {
-  __asm__ __volatile__("mfence\n\t"
-                        "sti\n\t"
-                        :
-                        :
-                        : "memory");
+  __asm__ __volatile__("sti\n\t"
+                       :
+                       :
+                       : "memory");
 }
 
 uint32_t CPUInterruptDisable(void)
@@ -91,18 +90,12 @@ uint32_t CPUInterruptDisable(void)
 
   /* Save current state */
   __asm__ __volatile__("pushfq\n\t"
+                       "cli\n\t"
                        "pop %0\n\t"
-                       : "=g" (flags)
+                       : "=r" (flags)
                        :
                        : "memory");
   prevState = ((flags & CPU_RFLAGS_IF) != 0);
-
-  /* Clear interrupt */
-  __asm__ __volatile__("cli\n\t"
-                       "mfence\n\t"
-                       :
-                       :
-                       : "memory");
 
   return prevState;
 }

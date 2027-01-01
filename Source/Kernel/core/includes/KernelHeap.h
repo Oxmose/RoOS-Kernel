@@ -1,13 +1,13 @@
 /*******************************************************************************
  * @file KernelHeap.h
  *
- * @see KernelHeap.h
+ * @see KernelHeap.c
  *
  * @author Alexy Torres Aurora Dugo
  *
  * @date 28/06/2026
  *
- * @version 1.0
+ * @version 2.0
  *
  * @brief Kernel's heap allocator.
  *
@@ -20,8 +20,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __CORE_KHEAP_H_
-#define __CORE_KHEAP_H_
+#ifndef CORE_KHEAP_H_
+#define CORE_KHEAP_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -29,83 +29,42 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <Critical.h>
+#include <KernelError.h>
 
 /*******************************************************************************
  * CONSTANTS
  ******************************************************************************/
-/** @brief Num size. */
-#define NUM_SIZES 32
+/** @brief Number of free-list size bins. */
+#define KHEAP_NUM_BINS 25U
+/** @brief Maximum allocation size. */
+#define KHEAP_MAX_ALLOC_SIZE 0x2000000ULL
 
 /*******************************************************************************
  * STRUCTURES AND TYPES
  ******************************************************************************/
-
-/** @brief Defines the allowed memory pool for memory allocation. */
-typedef enum
-{
-  /** @brief Free non allowed pool. */
-  KMALLOC_NO_FREE_POOL,
-  /** @brief Free allowed pool. */
-  KMALLOC_FREE_POOL
-} E_KMallocPool;
-
-/** @brief Kernel's heap allocator list node. */
-typedef struct List
-{
-  /** @brief Next node of the list. */
-  struct List* pNext;
-  /** @brief Previous node of the list. */
-  struct List* pPrev;
-} S_List;
-
-/** @brief Kernel's heap allocator memory chunk representation. */
-typedef struct
-{
-  /** @brief Memory chunk list. */
-  S_List all;
-
-  /** @brief Used flag. */
-  int32_t used;
-
-  /**
-   * @brief If used, the union contains the chunk's data, else a list of free
-   * memory.
-   */
-  union
-  {
-    uint8_t pData[0];
-    S_List  free;
-  };
-} S_Chunk;
-
 /** @brief Defines the information for a process heap. */
 typedef struct
 {
-  /** @brief The base address of the heap. */
-  uintptr_t baseAddress;
-  /** @brief The end address of the heap. */
-  uintptr_t endAddress;
-
-  /** @brief The current offset of the heap. */
-  uintptr_t currentHead;
-
-  /** @brief Kernel's heap free memory chunks. */
-  S_Chunk* spFreeChunk[NUM_SIZES];
-  /** @brief Kernel's heap spFirstChunk memory chunk. */
-  S_Chunk* spFirstChunk;
-  /** @brief Kernel's heap spLastChunk memory chunk. */
-  S_Chunk* spLastChunk;
+  /** @brief Linked list of mapped heap arenas. */
+  void* pFirstArena;
+  /** @brief Free block lists indexed by size class. */
+  void* pFreeBins[KHEAP_NUM_BINS];
 
   /** @brief Quantity of free memory in the kernel's heap. */
-  size_t sMemFree;
+  size_t memFree;
   /** @brief Quantity of used memory in the kernel's heap. */
-  size_t sMemUsed;
-  /** @brief Quantity of memory used to store meta data in the kernel's heap. */
-  size_t sMemMeta;
+  size_t memUsed;
+  /** @brief Quantity of metadata memory in the heap. */
+  size_t memMeta;
+
+  /** @brief Tells if the heap can dynamically map new arenas. */
+  bool canExpand;
+  /** @brief Re-entrancy guard while requesting pages from VMM. */
+  bool isExpanding;
 
   /** @brief Kernel's heap spinlock. */
   T_Spinlock lock;
-} S_ProcessHeap;
+} S_KernelHeap;
 
 /*******************************************************************************
  * MACROS
@@ -137,6 +96,14 @@ typedef struct
 void KernelHeapInit(void);
 
 /**
+ * @brief Enables dynamic heap expansion via the kernel memory manager.
+ *
+ * @details Must be called once the kernel memory manager is initialized and
+ * ready to serve MemoryKernelAllocate requests.
+ */
+void KernelHeapEnableExpansion(void);
+
+/**
  * @brief Create a Process Heap for the provided process.
  *
  * @details Create a Process Heap for the provided process. This will initialize
@@ -147,7 +114,7 @@ void KernelHeapInit(void);
  *
  * @return The success or error status is returned.
  */
-E_Return CreateProcessHeap(S_ProcessHeap** ppHeap);
+E_Return CreateProcessHeap(S_KernelHeap** ppHeap);
 
 /**
  * @brief Destroys a process heap.
@@ -155,9 +122,21 @@ E_Return CreateProcessHeap(S_ProcessHeap** ppHeap);
  * @details Destroys a process heap. This will release the allocated memory
  * back to the kernel space.
  *
- * @param[out] pHeap The heap to destroy.
+ * @param[in, out] pHeap The heap to destroy.
  */
-void DestroyProcessHeap(S_ProcessHeap* pHeap);
+void DestroyProcessHeap(S_KernelHeap* pHeap);
+
+/**
+ * @brief Allocate memory from the heap that cannot be freed.
+ *
+ * @details Allocate a chunk of memory form the kernel heap and returns the
+ * start address of the chunk. The allocated memory cannot be freed.
+ *
+ * @param[in] kSize The number of byte to allocate.
+ *
+ * @return A pointer to the start address of the allocated memory is returned.
+ */
+void* KMallocNoFree(const size_t kSize);
 
 /**
  * @brief Allocate memory from the kernel heap.
@@ -166,12 +145,20 @@ void DestroyProcessHeap(S_ProcessHeap* pHeap);
  * start address of the chunk.
  *
  * @param[in] kSize The number of byte to allocate.
- * @param[in] kPool The heap pool to use for the allocation.
  *
  * @return A pointer to the start address of the allocated memory is returned.
- * If the memory cannot be allocated, a kernel panic is raised.
  */
-void* KMalloc(const size_t kSize, const E_KMallocPool kPool);
+void* KMalloc(const size_t kSize);
+
+/**
+ * @brief Free allocated memory from the kernel heap.
+ *
+ * @details Releases allocated memory. If the pointer is NULL or has not been
+ * allocated previously from the heap, nothing is done.
+ *
+ * @param[in, out] ptr The start address of the memory area to free.
+ */
+void KFree(void* ptr);
 
 /**
  * @brief Allocate memory from the user heap.
@@ -185,17 +172,7 @@ void* KMalloc(const size_t kSize, const E_KMallocPool kPool);
  *
  * @return A pointer to the start address of the allocated memory is returned.
  */
-void* KMallocUser(const size_t kSize,  S_ProcessHeap* pHeap);
-
-/**
- * @brief Free allocated memory from the kernel heap.
- *
- * @details Releases allocated memory. If the pointer is NULL or has not been
- * allocated previously from the heap, nothing is done.
- *
- * @param[in, out] ptr The start address of the memory area to free.
- */
-void KFree(void* ptr);
+void* KMallocUser(const size_t kSize,  S_KernelHeap* pHeap);
 
 /**
  * @brief Free allocated memory from the user heap.
@@ -207,8 +184,8 @@ void KFree(void* ptr);
  * @param[in] pHeap The heap to use for the allocation. Can be set to NULL if
  * the current process heap is to be used.
  */
-void KFreeUser(void* ptr, S_ProcessHeap* pHeap);
+void KFreeUser(void* ptr, S_KernelHeap* pHeap);
 
-#endif /* #ifndef __CORE_KHEAP_H_ */
+#endif /* #ifndef CORE_KHEAP_H_ */
 
 /************************************ EOF *************************************/

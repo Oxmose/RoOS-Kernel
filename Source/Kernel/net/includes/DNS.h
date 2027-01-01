@@ -18,8 +18,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __NET_DNS_H_
-#define __NET_DNS_H_
+#ifndef NET_DNS_H_
+#define NET_DNS_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -108,6 +108,6 @@ int32_t DNSResolveIPv6(const char* kpHostname, uint8_t* pResolvedIP);
  */
 void DNSFlushCache(void);
 
-#endif /* #ifndef __NET_DNS_H_ */
+#endif /* #ifndef NET_DNS_H_ */
 
 /************************************ EOF *************************************/

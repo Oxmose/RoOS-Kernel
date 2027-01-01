@@ -14,8 +14,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __LIB_STDDEF_H_
-#define __LIB_STDDEF_H_
+#ifndef LIB_STDDEF_H_
+#define LIB_STDDEF_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -34,6 +34,21 @@
  * STRUCTURES AND TYPES
  ******************************************************************************/
 
+#ifdef ARCH_64_BITS
+#define SIZE_MAX UINT64_MAX
+#elif defined(ARCH_32_BITS)
+#define SIZE_MAX UINT32_MAX
+#else
+#error Architecture is not supported by the standard library
+#endif
+
+#ifdef ARCH_64_BITS
+#define SSIZE_MAX INT64_MAX
+#elif defined(ARCH_32_BITS)
+#define SSIZE_MAX INT32_MAX
+#else
+#error Architecture is not supported by the standard library
+#endif
 
 /**
  * @brief Defines size_t type as a renaming for __SIZE_TYPE__.
@@ -140,6 +155,6 @@ typedef uint32_t uintptr_t;
 
 /* None */
 
-#endif /* #ifndef __LIB_STDDEF_H_ */
+#endif /* #ifndef LIB_STDDEF_H_ */
 
 /************************************ EOF *************************************/

@@ -18,8 +18,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __FS_DISKMANAGER_H_
-#define __FS_DISKMANAGER_H_
+#ifndef FS_DISKMANAGER_H_
+#define FS_DISKMANAGER_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -181,6 +181,9 @@ void DiskManagerInit(void);
  * @param[in] pReadOperation The read operation for the device.
  * @param[in] pWriteOperation The write operation for the device.
  * @param[in] pIOCTLOperation The I/O control operation for the device.
+ * @param[in] pSectorSizeOperation The get sector size operation for the device.
+ * @param[in] pSectorCountOperation The get sector count operation for the
+ * device.
  * @param[in] pDriverData The driver data for the device.
  * @param[out] pDiskDriver Pointer to the VFS driver handle for the device. This
  * will be used to un-register the device with the VFS.
@@ -210,6 +213,6 @@ E_Return DiskManagerAddDevice(const E_DiskType           kDeviceType,
  */
 E_Return DiskManagerRemoveDevice(T_VFSDriver diskDriver);
 
-#endif /* #ifndef __FS_DISKMANAGER_H_ */
+#endif /* #ifndef FS_DISKMANAGER_H_ */
 
 /************************************ EOF *************************************/

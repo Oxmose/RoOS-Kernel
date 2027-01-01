@@ -18,8 +18,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __NET_UDP_H_
-#define __NET_UDP_H_
+#ifndef NET_UDP_H_
+#define NET_UDP_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -328,6 +328,6 @@ int32_t UDPClose(const T_UDPHandle kHandle);
  */
 void UDPHandleICMPError(const S_ICMPErrorInfo* kpErrorInfo);
 
-#endif /* #ifndef __NET_UDP_H_ */
+#endif /* #ifndef NET_UDP_H_ */
 
 /************************************ EOF *************************************/

@@ -16,8 +16,8 @@
  * @copyright Alexy Torres Aurora Dugo
  ******************************************************************************/
 
-#ifndef __CORE_CTRL_BLOCK_H_
-#define __CORE_CTRL_BLOCK_H_
+#ifndef CORE_CTRL_BLOCK_H_
+#define CORE_CTRL_BLOCK_H_
 
 /*******************************************************************************
  * INCLUDES
@@ -127,7 +127,7 @@ typedef struct S_KernelProcess
   /** @brief Stores the memory management data for the process */
   void* pMemoryData;
   /** @brief Stores the information for the process heap. */
-  S_ProcessHeap* pHeap;
+  S_KernelHeap* pHeap;
 
   /**************************************
    * Signal management
@@ -344,6 +344,6 @@ typedef struct S_CPULocalData
 
 /* None */
 
-#endif /* #ifndef __CORE_CTRL_BLOCK_H_ */
+#endif /* #ifndef CORE_CTRL_BLOCK_H_ */
 
 /************************************ EOF *************************************/

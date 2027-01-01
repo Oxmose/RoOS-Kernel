@@ -258,9 +258,11 @@ void testPingPong(void)
   memcpy(threadAttr.name, "Ping", 5);
 
   Syscall(SYSCALL_ID_THREAD_CREATE, (void*)&pThread1, (void*)&threadAttr, PingPongRoutine, (void*)0, (void*)0);
+  printf("Created ping\n");
 
   memcpy(threadAttr.name, "Pong", 5);
   Syscall(SYSCALL_ID_THREAD_CREATE, (void*)&pThread2, (void*)&threadAttr, PingPongRoutine, (void*)1, (void*)0);
+  printf("Created pong\n");
 }
 
 int main(void)
@@ -278,8 +280,8 @@ int main(void)
 
   printf("Starting signal test with Interrupts\n");
   testSignalInterrupt();
-
-  sleep(5);
+  printf("Signal test completed\n");
+  sleep(2);
   testPingPong();
 
   while (1)

@@ -27,6 +27,7 @@
  ******************************************************************************/
 /* Included headers */
 #include <CPU.h>
+#include <string.h>
 #include <VirtualFS.h>
 #include <Scheduler.h>
 #include <ELFManager.h>
@@ -119,6 +120,7 @@ static ssize_t _ReadLine(const int32_t kFd, char* pBuffer, const size_t kSize)
 {
   ssize_t read;
   ssize_t readBytes;
+  char    discard;
 
   read = 0;
   while ((size_t)read < kSize - 1)
@@ -142,6 +144,20 @@ static ssize_t _ReadLine(const int32_t kFd, char* pBuffer, const size_t kSize)
     ++read;
   }
 
+  /* If buffer filled before newline/EOF, drain remainder and report overflow */
+  if (readBytes > 0 && (size_t)read == (kSize - 1) && pBuffer[read - 1] != '\n')
+  {
+    do
+    {
+      readBytes = VFSRead(kFd, &discard, 1);
+    } while (readBytes > 0 && discard != '\n');
+
+    if (readBytes >= 0)
+    {
+      return (ssize_t)kSize;
+    }
+  }
+
   if (readBytes >= 0)
   {
     pBuffer[read] = 0;
@@ -162,8 +178,10 @@ static E_Return _CreateInit(void)
   char*            pInitPath;
   char             pBuffer[512];
   ssize_t          readBytes;
+  size_t           pathLen;
   uintptr_t        entryPoint;
   E_Return         error;
+  int32_t          closeRet;
   S_CPUMask        cpuMask;
   const char       pName[32] = "init";
   uint32_t         i;
@@ -174,18 +192,33 @@ static E_Return _CreateInit(void)
   {
     /* Read the configuration */
     pInitPath = NULL;
+    error     = ERR_NOT_FOUND;
     while (true)
     {
       readBytes = _ReadLine(fileFd, pBuffer, 512);
-      if (readBytes > 0 &&readBytes < 512)
+      if (readBytes > 0 && readBytes < 512)
       {
         /* Try to get the init configuration */
         if (strncmp(pBuffer,
-                   CONF_INIT_PATH_VAR_NAME,
-                   CONF_INIT_PATH_VAR_NAME_LEN) == 0)
+                    CONF_INIT_PATH_VAR_NAME,
+                    CONF_INIT_PATH_VAR_NAME_LEN) == 0)
         {
-            pInitPath = pBuffer + CONF_INIT_PATH_VAR_NAME_LEN;
-            break;
+          pInitPath = pBuffer + CONF_INIT_PATH_VAR_NAME_LEN;
+          while (*pInitPath == ' ' || *pInitPath == '\t')
+          {
+            ++pInitPath;
+          }
+          pathLen   = strlen(pInitPath);
+          while (pathLen > 0U &&
+                 (pInitPath[pathLen - 1U] == '\n' ||
+                  pInitPath[pathLen - 1U] == '\r' ||
+                  pInitPath[pathLen - 1U] == ' '  ||
+                  pInitPath[pathLen - 1U] == '\t'))
+          {
+            pInitPath[--pathLen] = '\0';
+          }
+          error = NO_ERROR;
+          break;
         }
       }
       else if (readBytes < 0)
@@ -204,63 +237,60 @@ static E_Return _CreateInit(void)
         error = ERR_INVALID_VALUE;
         break;
       }
-
     }
 
-    fileFd = VFSClose(fileFd);
-    if (fileFd >=  0)
+    closeRet = VFSClose(fileFd);
+    if (closeRet < 0)
     {
-      if (pInitPath != NULL)
-      {
-        KERNEL_INFO("Loading init from %s\n", pInitPath);
+      KERNEL_ERROR("Failed to close init configuration, error %d\n", closeRet);
+    }
 
-        /* Create the init process */
-        error = CreateInitProcess(&pInitProcess);
+    if (error == NO_ERROR && pInitPath != NULL && pInitPath[0] != '\0')
+    {
+      KERNEL_INFO("Loading init from %s\n", pInitPath);
+
+      /* Create the init process */
+      error = CreateInitProcess(&pInitProcess);
+      if (error == NO_ERROR)
+      {
+        error = ELFManagerLoadElf(pInitPath, &entryPoint, pInitProcess);
         if (error == NO_ERROR)
         {
-          error = ELFManagerLoadElf(pInitPath, &entryPoint, pInitProcess);
+          /* Create the init thread */
+          CPU_MASK_RESET(cpuMask);
+          for (i = 0; i < CPUGetCount(); ++i)
+          {
+            CPU_MASK_SET(cpuMask, i);
+          }
+          error = CreateThread(&pInitThread,
+                               false,
+                               INIT_MAIN_THREAD_PRIO,
+                               pName,
+                               KERNEL_STACK_SIZE,
+                               cpuMask,
+                               (void*)entryPoint,
+                               NULL,
+                               pInitProcess);
           if (error == NO_ERROR)
           {
-            /* Create the init thread */
-            CPU_MASK_RESET(cpuMask);
-            for (i = 0; i < CPUGetCount(); ++i)
-            {
-              CPU_MASK_SET(cpuMask, i);
-            }
-            error = CreateThread(&pInitThread,
-                                 false,
-                                 INIT_MAIN_THREAD_PRIO,
-                                 pName,
-                                 KERNEL_STACK_SIZE,
-                                 cpuMask,
-                                 (void*)entryPoint,
-                                 NULL,
-                                 pInitProcess);
-            if (error == NO_ERROR)
-            {
-              KERNEL_INFO("Init thread created\n");
-            }
-            else
-            {
-              KERNEL_ERROR("Failed to create init thread, error %d\n", error);
-            }
+            KERNEL_INFO("Init thread created\n");
           }
           else
           {
-            KERNEL_ERROR("Failed to load init ELF, error %d\n", error);
+            KERNEL_ERROR("Failed to create init thread, error %d\n", error);
           }
         }
         else
         {
-          KERNEL_ERROR("Failed to create init process, error %d\n", error);
+          KERNEL_ERROR("Failed to load init ELF, error %d\n", error);
         }
       }
       else
       {
-        KERNEL_ERROR("Failed to close init configuration, error %d\n", fileFd);
+        KERNEL_ERROR("Failed to create init process, error %d\n", error);
       }
     }
-    else
+    else if (error == ERR_NOT_FOUND || error == NO_ERROR)
     {
       KERNEL_ERROR("Failed to get init path from configuration\n");
       error = ERR_INVALID_VALUE;
@@ -274,6 +304,7 @@ static E_Return _CreateInit(void)
 
   return error;
 }
+
 
 void UserInit(void)
 {
