@@ -64,11 +64,8 @@
  *
  * @details X86 64 CPU kernel entry point. Initializes the hardware and software
  * before starting the scheduler.
- *
- * @param[in] mb2Magic Multiboot2 magic number.
- * @param[in] mb2InfoAddr Multiboot2 information structure physical address.
  */
-void X64KernelEntry(uint32_t mb2Magic, uint32_t mb2InfoAddr);
+void X64KernelEntry(void);
 
 #endif /* #ifndef X86_KERNEL_ENTRY_H_ */
 

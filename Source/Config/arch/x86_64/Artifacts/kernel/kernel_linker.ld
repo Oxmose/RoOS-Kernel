@@ -24,22 +24,23 @@ MEMORY
     LOW_STARTUP_CODE    (rx) :   ORIGIN = 0x0000000000100000,    LENGTH = 4K
 
     KERNEL_CODE         (rx) :   ORIGIN = 0xffffffff80101000,    LENGTH = 512K
-    KERNEL_RO_DATA      (r)  :   ORIGIN = 0xFFFFFFFF80182000,    LENGTH = 256K
-    KERNEL_RW_DATA      (rw) :   ORIGIN = 0xFFFFFFFF80202000,    LENGTH = 512K
+    KERNEL_MB_DATA      (r)  :   ORIGIN = 0xffffffff80181000,    LENGTH = 16K
+    KERNEL_RO_DATA      (r)  :   ORIGIN = 0xffffffff80185000,    LENGTH = 256K
+    KERNEL_RW_DATA      (rw) :   ORIGIN = 0xffffffff801c5000,    LENGTH = 512K
 
     /* 1 page / frame left blank to catch overflow */
-    KERNEL_STACKS       (rw) :   ORIGIN = 0xFFFFFFFF80283000,    LENGTH = 128K
+    KERNEL_STACKS       (rw) :   ORIGIN = 0xffffffff80245000,    LENGTH = 128K
 
     /* 1 page / frame left blank to catch overflow */
-    KERNEL_NON_FREE_HEAP(rw) :   ORIGIN = 0xFFFFFFFF802A4000,    LENGTH = 256K
-    KERNEL_HEAP         (rw) :   ORIGIN = 0xFFFFFFFF802E4000,    LENGTH = 256K
+    KERNEL_NON_FREE_HEAP(rw) :   ORIGIN = 0xffffffff80265000,    LENGTH = 256K
+    KERNEL_HEAP         (rw) :   ORIGIN = 0xffffffff802a5000,    LENGTH = 256K
 
     /* 1 page / frame left blank to catch overflow */
-    KERNEL_END_PAGE     (r)  :   ORIGIN = 0xFFFFFFFF80325000,    LENGTH = 1K
+    KERNEL_END_PAGE     (r)  :   ORIGIN = 0xffffffff802e5000,    LENGTH = 1K
 
-    KERNEL_TEST_BUFFER  (rw) :   ORIGIN = 0xFFFFFFFF80326000,    LENGTH = 256K
+    KERNEL_TEST_BUFFER  (rw) :   ORIGIN = 0xffffffff802e5400,    LENGTH = 256K
 
-    KERNEL_RAMDISK      (rw) :   ORIGIN = 0xFFFFFFFF803A6000,    LENGTH = 512K
+    KERNEL_RAMDISK      (rw) :   ORIGIN = 0xffffffff80325400,    LENGTH = 512K
 }
 
 /* Memory layout */
@@ -184,3 +185,6 @@ _KERNEL_TEST_BUFFER_SIZE = LENGTH(KERNEL_TEST_BUFFER);
 
 _KERNEL_MEMORY_START = ORIGIN(LOW_STARTUP_CODE) + KERNEL_MEM_OFFSET;
 _KERNEL_MEMORY_END   = ORIGIN(KERNEL_END_PAGE);
+
+_KERNEL_MB_DATA_BASE = ORIGIN(KERNEL_MB_DATA);
+_KERNEL_MB_DATA_SIZE = LENGTH(KERNEL_MB_DATA);

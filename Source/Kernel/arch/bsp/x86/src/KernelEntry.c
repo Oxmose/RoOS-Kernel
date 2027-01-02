@@ -32,6 +32,7 @@
 #include <UserInit.h>
 #include <Scheduler.h>
 #include <VirtualFS.h>
+#include <Multiboot.h>
 #include <KernelHeap.h>
 #include <DeviceTree.h>
 #include <NetManager.h>
@@ -110,7 +111,7 @@ extern uintptr_t _KERNEL_DEV_TREE_BASE;
 /*******************************************************************************
  * FUNCTIONS
  ******************************************************************************/
-void X64KernelEntry(uint32_t mb2Magic, uint32_t mb2InfoAddr)
+void X64KernelEntry(void)
 {
   /* Start testing framework */
   TEST_FRAMEWORK_START();
@@ -119,9 +120,6 @@ void X64KernelEntry(uint32_t mb2Magic, uint32_t mb2InfoAddr)
   /* Enable the debug output port */
   DebugOutputInit();
 #endif
-
-  KERNEL_INFO("MB2 Magic: 0x%X\n", mb2Magic);
-  KERNEL_INFO("MB2 Info Addr: 0x%X\n", mb2InfoAddr);
 
   KERNEL_INFO("Starting kernel...\n");
 
@@ -141,6 +139,10 @@ void X64KernelEntry(uint32_t mb2Magic, uint32_t mb2InfoAddr)
   /* Initialize the CPU */
   CPUInit();
   KERNEL_SUCCESS("CPU initialized.\n");
+
+  /* Initialize the multiboot data */
+  MultibootInit();
+  KERNEL_SUCCESS("Multiboot data initialized.\n");
 
   /* Initialize the memory manager */
   MemoryInit();

@@ -33,6 +33,8 @@ FLAGS    equ ((1<<0) | (1<<1))
 MAGIC    equ 0xE85250D6
 CHECKSUM equ -(MAGIC + FLAGS)
 
+MULTIBOOT2_MAGIC equ 0x36d76289
+
 ;-------------------------------------------------------------------------------
 ; MACRO DEFINE
 ;-------------------------------------------------------------------------------
@@ -47,6 +49,8 @@ KERNEL_PDP_ENTRY  equ (KERNEL_MEM_OFFSET >> 30)
 ;-------------------------------------------------------------------------------
 extern _START_BSS_ADDR
 extern _END_BSS_ADDR
+extern _KERNEL_MB_DATA_BASE
+extern _KERNEL_MB_DATA_SIZE
 
 ;-------------------------------------------------------------------------------
 ; EXTERN FUNCTIONS
@@ -109,9 +113,9 @@ __kInit:
   ; Make sure interrupts are disabled
   cli
 
-  ; Preserve Multiboot2 magic (EAX) and info struct physical pointer (EBX)
-  mov [_multibootMagic], eax
-  mov [_multibootInfoPtr], ebx
+  call __kInitValidateMultiboot
+
+  call __kInitCopyMultiboot2Info
 
   ; Check for 64 bits compatibility
   jmp __kInitCheckLMAvailable
@@ -231,6 +235,38 @@ __kInitSetXCR0:
 
   ; Far jump to 64 bit mode
   jmp (_gdtTmp.code_64 - _gdtTmp):__kInit64bEntry
+
+__kInitValidateMultiboot:
+  ; Validate the Multiboot2 magic number
+  cmp eax, MULTIBOOT2_MAGIC
+  jne __invalidMB2Magic
+  ret
+
+__invalidMB2Magic:
+  xor eax, eax
+  xor ebx, ebx
+  mov ecx, _noInvalidMB2MagicMessage
+  jmp __kInitKernelError
+
+__kInitCopyMultiboot2Info:
+  mov esi, ebx
+  ; Get the size of the Multiboot2 info structure
+  mov ecx, [esi]
+  mov ebx, _KERNEL_MB_DATA_SIZE
+  cmp ebx, ecx
+  jb  __kInitMB2InfoTooLarge
+
+  ; Copy the Multiboot2 info structure to the kernel memory
+  mov edi, _KERNEL_MB_DATA_BASE - KERNEL_MEM_OFFSET
+  cld
+  rep movsb
+  ret
+
+__kInitMB2InfoTooLarge:
+  xor eax, eax
+  xor ebx, ebx
+  mov ecx, _mb2InfoTooLargeMessage
+  jmp __kInitKernelError
 
 ;-------------------------------------------------------------------------------
 ; ARCH
@@ -354,7 +390,6 @@ __kInitKernelErrorEnd:
   hlt
   jmp  __kInitKernelErrorEnd
 
-
 ;-------------------------------------------------------------------------------
 ; DATA
 ;-------------------------------------------------------------------------------
@@ -364,6 +399,14 @@ _noLMMessage:
 
 _noXSAVEMessage:
   db "CPU does not support required XSAVE feature."
+  db 0
+
+_noInvalidMB2MagicMessage:
+  db "Invalid Multiboot2 magic number."
+  db 0
+
+_mb2InfoTooLargeMessage:
+  db "Multiboot2 info structure is too large to fit in kernel memory."
   db 0
 
 align 4

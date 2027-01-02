@@ -746,12 +746,19 @@ extern uint8_t _KERNEL_HEAP_BASE;
 extern uint8_t _KERNEL_HEAP_SIZE;
 /** @brief Kernel symbols mapping: Heap no free address start. */
 extern uint8_t _KERNEL_NON_FREE_HEAP_BASE;
-/** @brief Kernel symbols mapping: Heap no free address end. */
+/** @brief Kernel symbols mapping: Heap no free size. */
 extern uint8_t _KERNEL_NON_FREE_HEAP_SIZE;
 /** @brief Kernel symbols mapping: Kernel total memory start. */
 extern uint8_t _KERNEL_MEMORY_START;
 /** @brief Kernel symbols mapping: Kernel total memory end. */
 extern uint8_t _KERNEL_MEMORY_END;
+/** @brief Kernel symbols mapping: Kernel multiboot data start. */
+extern uint8_t _KERNEL_MB_DATA_BASE;
+/** @brief Kernel symbols mapping: Kernel multiboot data end. */
+extern uint8_t _KERNEL_MB_DATA_END;
+/** @brief Kernel symbols mapping: Kernel multiboot data size. */
+extern uint8_t _KERNEL_MB_DATA_SIZE;
+
 
 #ifdef _TESTING_FRAMEWORK_ENABLED
 /** @brief Kernel symbols mapping: Test buffer start. */
@@ -2642,6 +2649,14 @@ static void _MapKernel(void)
                    (uintptr_t)&_START_TEXT_ADDR,
                    (uintptr_t)&_END_TEXT_ADDR,
                    MEMMGR_MAP_RO | MEMMGR_MAP_EXEC);
+
+  /* Maps the multiboot info */
+  _MapKernelRegion(&kernelSectionStart,
+                   &kernelSectionEnd,
+                   (uintptr_t)&_KERNEL_MB_DATA_BASE,
+                   (uintptr_t)&_KERNEL_MB_DATA_BASE +
+                       (uintptr_t)&_KERNEL_MB_DATA_SIZE,
+                   MEMMGR_MAP_RW);
 
   /* Map kernel RO data */
   _MapKernelRegion(&kernelSectionStart,
